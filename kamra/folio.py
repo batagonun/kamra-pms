@@ -1253,7 +1253,14 @@ def void_charge(folio_name: str, charge_row: str, reason: str = "") -> dict:
 	                     f"{removed['description']} "
 	                     f"{money_text(folio.property, removed['amount'])}"
 	                     + (f" - {reason}" if reason else ""))
-	return {"folio": folio.name, "removed": removed, "reversal": folio.charges[-1].name,
+	reversal = folio.charges[-1].name
+	# the service charge posted with an F&B line goes with it
+	voided = voided_rows(folio)
+	for c in list(folio.charges):
+		if c.get("idempotency_key") == f"svc:{row.name}" and not voided.get(c.name):
+			void_charge(folio.name, c.name, reason)
+			folio.reload()
+	return {"folio": folio.name, "removed": removed, "reversal": reversal,
 	        "balance": folio.balance}
 
 

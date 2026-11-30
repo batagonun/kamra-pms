@@ -1565,6 +1565,41 @@ def add_folio_charge(folio: str, charge_type: str, description: str,
 	                          gst_rate, posting_date, is_alcohol, reservation)
 
 
+def _post_fnb_service_charge(doc, charge):
+	"""Where the country pack adds the service charge to restaurant bills
+	(Egypt's 12%), put it on its own line right after the F&B charge, taxed
+	at the same rate. The line carries the charge it belongs to, so voiding
+	the charge voids its service line too (folio.void_charge)."""
+	from kamra.localization import fnb_service_charge
+	sc = fnb_service_charge(doc.property, charge.charge_type)
+	if not sc or float(charge.amount or 0) <= 0:
+		return
+	label, pct = sc
+	from kamra.ledger import record_charge_ledger
+	amount = round(float(charge.amount) * pct / 100, 2)
+	doc.append("charges", {
+		"posting_date": charge.posting_date,
+		"charge_type": charge.charge_type,
+		"transaction_code": charge.transaction_code,
+		"reservation": charge.reservation,
+		"description": f"{label} {pct:g}% - {charge.description or charge.charge_type}"[:140],
+		"qty": 1,
+		"rate": amount,
+		"amount": amount,
+		"gst_rate": float(charge.gst_rate or 0),
+		"is_alcohol": charge.is_alcohol,
+		"auto_posted": 1,
+		"idempotency_key": f"svc:{charge.name}",
+	})
+	from kamra.folio import _recalculate
+	_recalculate(doc)
+	doc.save()
+	try:
+		record_charge_ledger(doc, doc.charges[-1].as_dict())
+	except Exception:
+		frappe.log_error(title="ledger charge write failed")
+
+
 def _refuse_opening_balance(charge_type: str):
 	"""An opening balance is carried over by the go-live import only - a
 	hand-posted one would look like an old-system balance to the audit."""
@@ -1620,6 +1655,7 @@ def _post_folio_charge(folio: str, charge_type: str, description: str,
 		record_charge_ledger(doc, charge.as_dict())
 	except Exception:
 		frappe.log_error(title="ledger charge write failed")
+	_post_fnb_service_charge(doc, charge)
 	from kamra.localization import money_text
 	from kamra.savings import log_action
 	log_action("post_charge", "Folio", doc.name, doc.property,

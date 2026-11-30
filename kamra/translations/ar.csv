@@ -335,3 +335,8 @@ That is too little to take anything from stock.,الكمية أقل من أن ي
 Every recipe line needs a quantity above zero.,يحتاج كل سطر في الوصفة إلى كمية أكبر من الصفر.
 {0} belongs to another property.,{0} يتبع منشأة أخرى.
 "Only deliveries, stock takes, wastage and production batches can be cancelled.",يمكن إلغاء عمليات الاستلام والجرد والهدر ودفعات الإنتاج فقط.
+VAT,ضريبة القيمة المضافة
+Tax Invoice,فاتورة ضريبية
+Tax Registration No.,رقم التسجيل الضريبي
+Provisional Bill,فاتورة مبدئية
+Tax Invoice - the service charge is shown as its own line and VAT is charged on it. This is a computer-generated invoice.,فاتورة ضريبية - تظهر رسوم الخدمة في سطر مستقل وتُحتسب عليها ضريبة القيمة المضافة. هذه فاتورة صادرة إلكترونيًا.
