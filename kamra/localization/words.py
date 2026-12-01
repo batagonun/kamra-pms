@@ -37,6 +37,8 @@ CURRENCY_WORDS = {
 	"SGD": ("Dollars", "Cents"),
 	"LKR": ("Rupees", "Cents"),
 	"NPR": ("Rupees", "Paisa"),
+	"EGP": ("Egyptian Pounds", "Piastres"),
+	"SAR": ("Riyals", "Halalas"),
 }
 
 

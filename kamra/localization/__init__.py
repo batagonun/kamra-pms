@@ -160,6 +160,27 @@ def tax_split(pack, prop_doc, buyer_tax_id: str | None = None):
 	return pack.invoice_context(prop_doc)["split"]
 
 
+# F&B lines that carry the property's service charge where the pack says so
+SERVICE_CHARGED_TYPES = ("Food & Beverage", "Minibar")
+
+
+def fnb_service_charge(property: str | None, charge_type: str | None):
+	"""(label, percent) of the service charge added to an F&B or minibar
+	line posted to a guest bill, or None. Only packs that set
+	FNB_SERVICE_CHARGE (Egypt) add it; the percent is the property's room
+	levy percent, so rooms and restaurants carry the same service charge.
+	POS outlets have their own service charge and do not come here."""
+	if not property or charge_type not in SERVICE_CHARGED_TYPES:
+		return None
+	if not getattr(pack_for(property), "FNB_SERVICE_CHARGE", False):
+		return None
+	prop = frappe.get_cached_doc("Property", property)
+	pct = float(prop.get("room_levy_percent") or 0)
+	if not pct:
+		return None
+	return (prop.get("room_levy_label") or "Service charge", pct)
+
+
 def invoice_tax_note(pack) -> str:
 	"""A line under the invoice on how tax is shown (India: GST inclusive),
 	or "" where the pack has none."""
