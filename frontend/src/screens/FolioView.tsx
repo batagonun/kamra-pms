@@ -821,7 +821,9 @@ export default function FolioView() {
               }
             >
               {translate(doc?.title) ?? (folio.invoice_number ? t("Invoice") : t("Provisional Bill"))}
-              {doc?.title_local && (
+              {/* the local-language title, unless the desk already reads the
+                  title in that language (an Arabic desk in Egypt or Saudi Arabia) */}
+              {doc?.title_local && doc.title_local !== translate(doc.title) && (
                 <>
                   <span aria-hidden className="mx-2 opacity-50">·</span>
                   <span dir="rtl" lang="ar" className="normal-case tracking-normal">
