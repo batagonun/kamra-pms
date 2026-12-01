@@ -70,8 +70,8 @@ Handed over to,سُلّم إلى
 Handover,التسليم
 Handover notes,ملاحظات التسليم
 Hotel Manager pack,حزمة مدير الفندق
-Housekeeping pack,حزمة التدبير المنزلي
-Housekeeping tasks,مهام التدبير الفندقي
+Housekeeping pack,حزمة الإشراف الداخلي
+Housekeeping tasks,مهام الإشراف الداخلي
 In house by room type,النزلاء المقيمون حسب نوع الغرفة
 In-house guests,الضيوف داخل الفندق
 Invoice,فاتورة
@@ -153,7 +153,7 @@ Service,الخدمة
 Service tickets,تذاكر الخدمة
 Commission,العمولة
 Share %,الحصة %
-Shift,المناوبة
+Shift,الوردية
 Shift date,تاريخ الوردية
 Shift handover,تسليم الوردية
 Shift handovers,تسليم الورديات
@@ -251,10 +251,10 @@ Monthly,شهري
 Shop,المتجر
 Revenue by department,الإيرادات حسب القسم
 Department,القسم
-"Rooms, each outlet, banquets and each minor department (laundry, spa, taxi...), as on the night audit report.",الغرف وكل منفذ والمآدب وكل قسم تشغيلي فرعي (الغسيل والسبا والتاكسي...)، كما في تقرير تدقيق الليل.
+"Rooms, each outlet, banquets and each minor department (laundry, spa, taxi...), as on the night audit report.",الغرف وكل منفذ والحفلات وكل قسم تشغيلي فرعي (الغسيل والسبا والتاكسي...)، كما في تقرير تدقيق الليل.
 Food and beverage on folios,الطعام والمشروبات على الفواتير
 Meal plans and minibar,خطط الوجبات والميني بار
-Banquets,المآدب
+Banquets,الحفلات
 Laundry,الغسيل
 Spa,السبا
 Taxi,تاكسي
@@ -416,14 +416,14 @@ The level runs from 1 (head of department) to 9.,المستوى من 1 (رئيس
 {0} {1} does not exist.,{0} {1} غير موجود.
 Executive Housekeeper,مدير الإشراف الداخلي
 Assistant Executive Housekeeper,مساعد مدير الإشراف الداخلي
-Floor Supervisor,مشرفة دور
+Floor Supervisor,مشرف دور
 Public Area Supervisor,مشرف مناطق عامة
 Evening/Night Supervisor,مشرف وردية مسائية/ليلية
 Linen and Uniform Room,غرفة المفروشات والزي
-Room Attendant,عاملة غرف
+Room Attendant,عامل غرف
 Houseman,عامل أدوار
 Public Area Attendant,عامل مناطق عامة
-Turndown Attendant,عاملة خدمة مسائية
+Turndown Attendant,عامل خدمة مسائية
 Morning,صباحية
 Evening,مسائية
 Night,ليلية
