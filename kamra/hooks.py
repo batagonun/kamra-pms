@@ -62,6 +62,9 @@ scheduler_events = {
 		# 08:30 - the banquet team's morning list: follow-ups gone quiet,
 		# tentative holds about to lapse, payments due, event orders missing
 		"30 8 * * *": ["kamra.banquet.run_banquet_reminders"],
+		# 20:00 - tomorrow's housekeeping assignment from the approved plan,
+		# so the board and the section sheets are ready in the morning
+		"0 20 * * *": ["kamra.hk_assignment.generate_tomorrow_all"],
 		# 04:15 - wipe the public demo so it cannot be used as a live PMS
 		# (no-op unless kamra_demo_mode is on and the site is a playground)
 		"15 4 * * *": ["kamra.scripts.reset_demo.scheduled"],
@@ -283,7 +286,7 @@ _PROPERTY_SCOPED = (
 	"Channel Provider Connection", "City Ledger Account", "City Ledger Entry",
 	"Copilot Conversation", "Credit Note", "Discount Voucher", "ERPNext Sync Log", "Exchange Rate",
 	"Exchange Transaction", "Experience", "External POS Charge", "Floor", "Folio", "Folio Ledger Entry",
-	"HK Area", "HK Building", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
+	"HK Area", "HK Assignment Plan", "HK Building", "HK Daily Assignment", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
 	"HK Supervision Group",
 	"Folio Reprint", "Group Booking", "Holiday Package", "Housekeeping Task", "Hurdle Rate",
 	"Ingredient", "Ingredient Ledger Entry", "Ingredient Stock", "Kamra Custom Report", "Kamra Notification", "Kitchen Printer",
@@ -316,6 +319,9 @@ permission_query_conditions = {
 	# both apply (Frappe ANDs a doctype's conditions): chats stay their owner's
 	"Copilot Conversation": ["kamra.authz.property_query_conditions",
 	                         "kamra.authz.copilot_query_conditions"],
+	# an attendant lists only their own day's sections
+	"HK Daily Assignment": ["kamra.authz.property_query_conditions",
+	                        "kamra.hk_assignment.daily_query_conditions"],
 }
 
 has_permission = {
@@ -323,6 +329,8 @@ has_permission = {
 	"Itinerary": "kamra.authz.itinerary_has_permission",
 	**{dt: "kamra.authz.property_has_permission" for dt in _PROPERTY_SCOPED},
 	**{dt: "kamra.authz.connection_has_permission" for dt in _CONNECTION_SCOPED},
+	"HK Daily Assignment": ["kamra.authz.property_has_permission",
+	                        "kamra.hk_assignment.daily_has_permission"],
 }
 
 # Document Events

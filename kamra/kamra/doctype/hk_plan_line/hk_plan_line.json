@@ -1,0 +1,126 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-01 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "section",
+  "supervision_group",
+  "staff",
+  "shift",
+  "substitute",
+  "sat",
+  "sun",
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri"
+ ],
+ "fields": [
+  {
+   "fieldname": "section",
+   "fieldtype": "Link",
+   "label": "Section",
+   "options": "HK Section",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "supervision_group",
+   "fieldtype": "Link",
+   "label": "Supervision group",
+   "options": "HK Supervision Group",
+   "in_list_view": 1,
+   "columns": 2,
+   "description": "For a supervisor's line, instead of a section."
+  },
+  {
+   "fieldname": "staff",
+   "fieldtype": "Link",
+   "label": "Staff",
+   "options": "HK Staff",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "shift",
+   "fieldtype": "Link",
+   "label": "Shift",
+   "options": "HK Shift",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "substitute",
+   "fieldtype": "Link",
+   "label": "Substitute on days off",
+   "options": "HK Staff",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "sat",
+   "fieldtype": "Check",
+   "label": "Sat",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "sun",
+   "fieldtype": "Check",
+   "label": "Sun",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "mon",
+   "fieldtype": "Check",
+   "label": "Mon",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "tue",
+   "fieldtype": "Check",
+   "label": "Tue",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "wed",
+   "fieldtype": "Check",
+   "label": "Wed",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "thu",
+   "fieldtype": "Check",
+   "label": "Thu",
+   "default": "1",
+   "in_list_view": 0
+  },
+  {
+   "fieldname": "fri",
+   "fieldtype": "Check",
+   "label": "Fri",
+   "default": "1",
+   "in_list_view": 0
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "HK Plan Line",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "permissions": []
+}
