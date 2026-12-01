@@ -286,7 +286,7 @@ _PROPERTY_SCOPED = (
 	"Channel Provider Connection", "City Ledger Account", "City Ledger Entry",
 	"Copilot Conversation", "Credit Note", "Discount Voucher", "ERPNext Sync Log", "Exchange Rate",
 	"Exchange Transaction", "Experience", "External POS Charge", "Floor", "Folio", "Folio Ledger Entry",
-	"HK Area", "HK Assignment Plan", "HK Building", "HK Daily Assignment", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
+	"HK Area", "HK Assignment Plan", "HK Building", "HK Daily Assignment", "HK Section Sheet", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
 	"HK Supervision Group",
 	"Folio Reprint", "Group Booking", "Holiday Package", "Housekeeping Task", "Hurdle Rate",
 	"Ingredient", "Ingredient Ledger Entry", "Ingredient Stock", "Kamra Custom Report", "Kamra Notification", "Kitchen Printer",
@@ -322,6 +322,8 @@ permission_query_conditions = {
 	# an attendant lists only their own day's sections
 	"HK Daily Assignment": ["kamra.authz.property_query_conditions",
 	                        "kamra.hk_assignment.daily_query_conditions"],
+	"HK Section Sheet": ["kamra.authz.property_query_conditions",
+	                     "kamra.hk_sheet.sheet_query_conditions"],
 }
 
 has_permission = {
@@ -331,6 +333,8 @@ has_permission = {
 	**{dt: "kamra.authz.connection_has_permission" for dt in _CONNECTION_SCOPED},
 	"HK Daily Assignment": ["kamra.authz.property_has_permission",
 	                        "kamra.hk_assignment.daily_has_permission"],
+	"HK Section Sheet": ["kamra.authz.property_has_permission",
+	                     "kamra.hk_sheet.sheet_has_permission"],
 }
 
 # Document Events

@@ -11,6 +11,9 @@
   "front_office",
   "housekeeping",
   "reservation",
+  "code",
+  "source",
+  "section_sheet",
   "column_break_a",
   "status",
   "case_owner",
@@ -65,6 +68,29 @@
    "fieldtype": "Link",
    "label": "Reservation",
    "options": "Reservation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "code",
+   "fieldtype": "Select",
+   "label": "Code",
+   "options": "\nSkip\nSleeper\nSleep-out",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Skip: guest gone without checking out. Sleeper: someone in a room shown vacant. Sleep-out: room kept but not used overnight."
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Source",
+   "options": "Manual\nSection sheet",
+   "default": "Manual"
+  },
+  {
+   "fieldname": "section_sheet",
+   "fieldtype": "Link",
+   "label": "Section sheet",
+   "options": "HK Section Sheet",
    "read_only": 1
   },
   {
@@ -128,7 +154,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-23 10:00:00.000000",
+ "modified": "2026-12-01 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Room Discrepancy",

@@ -1,0 +1,137 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-01 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "room",
+  "room_number",
+  "room_type",
+  "morning_code",
+  "fo_occupancy",
+  "movement",
+  "pax",
+  "vip",
+  "observed_occupancy",
+  "evening_status",
+  "dnd",
+  "service_refused",
+  "discrepancy",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "room",
+   "fieldtype": "Link",
+   "label": "Room",
+   "options": "Room",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "room_number",
+   "fieldtype": "Data",
+   "label": "Room no.",
+   "read_only": 1
+  },
+  {
+   "fieldname": "room_type",
+   "fieldtype": "Data",
+   "label": "Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "morning_code",
+   "fieldtype": "Data",
+   "label": "Morning status",
+   "in_list_view": 1,
+   "columns": 1,
+   "read_only": 1,
+   "description": "VC / VD / OC / OD / OOO when the sheet was printed."
+  },
+  {
+   "fieldname": "fo_occupancy",
+   "fieldtype": "Data",
+   "label": "Front office",
+   "read_only": 1
+  },
+  {
+   "fieldname": "movement",
+   "fieldtype": "Data",
+   "label": "Today",
+   "read_only": 1,
+   "description": "ARR (arrival), DEP (departure), SO (stayover), DU (day use)."
+  },
+  {
+   "fieldname": "pax",
+   "fieldtype": "Int",
+   "label": "Guests",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vip",
+   "fieldtype": "Check",
+   "label": "VIP",
+   "read_only": 1
+  },
+  {
+   "fieldname": "observed_occupancy",
+   "fieldtype": "Select",
+   "label": "Found",
+   "in_list_view": 1,
+   "columns": 2,
+   "options": "\nOccupied\nOccupied, bed not used\nVacant"
+  },
+  {
+   "fieldname": "evening_status",
+   "fieldtype": "Select",
+   "label": "Evening status",
+   "in_list_view": 1,
+   "columns": 1,
+   "options": "\nClean\nDirty\nInspected\nOut of Order"
+  },
+  {
+   "fieldname": "dnd",
+   "fieldtype": "Check",
+   "label": "DND",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "service_refused",
+   "fieldtype": "Check",
+   "label": "Service refused",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "discrepancy",
+   "fieldtype": "Select",
+   "label": "Discrepancy",
+   "options": "\nSkip\nSleeper\nSleep-out",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes, lost and found, maintenance"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "HK Sheet Line",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "permissions": []
+}
