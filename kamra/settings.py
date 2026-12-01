@@ -313,6 +313,31 @@ MODULES: tuple[Module, ...] = (
 				  hint="Supervisors can fail an inspection with a reason. The board shows the pass "
 				       "rate and turn time by attendant and room type."),
 			)),
+			Section("sections", "Work by section", "How room tasks follow the housekeeping layout and the daily assignment.", (
+				S("hk_auto_assign_section", "Assign tasks by section", "check", 1,
+				  hint="A new room task goes to the attendant working that room's section today, "
+				       "and an inspection to the section's supervisor. Without an assignment it "
+				       "stays in the pool."),
+				S("hk_generate_stayover", "Make stayover cleans every morning", "check", 0,
+				  hint="One stayover clean per occupied room at 06:30, leaving out departures and "
+				       "rooms that already have an open clean."),
+				S("hk_dnd_cutoff", "DND follow-up after", "time", "14:00",
+				  hint="A room still on Do Not Disturb after this time is sent to its supervisor to "
+				       "follow up. After 24 hours the managers get a safety alert."),
+				S("hk_escalate_supervisor", "Tell the supervisor about overdue rooms", "check", 1,
+				  hint="An overdue task also goes to the supervisor of the room's section, alongside "
+				       "the front desk."),
+			)),
+			Section("credits", "Workload credits", "How much work each room counts for. An attendant's daily quota is set on the grade (15 by default).", (
+				S("hk_credit_checkout", "Checkout room", "number", 1.0, min=0, max=10),
+				S("hk_credit_stayover", "Stayover room", "number", 0.5, min=0, max=10),
+				S("hk_credit_touchup", "Vacant clean room, touch-up", "number", 0.2, min=0, max=10),
+				S("hk_credit_turndown", "Turndown", "number", 0.2, min=0, max=10),
+				S("hk_credit_vip", "VIP extra", "number", 0.25, min=0, max=10),
+				S("hk_credit_suite_types", "Suite room types", "text", "STE",
+				  hint="Room type codes, separated by commas, that count as suites."),
+				S("hk_credit_suite_factor", "Suite factor", "number", 1.5, min=1, max=5, unit="x"),
+			)),
 			Section("laundry", "Laundry", "", (
 				S("laundry_express_multiplier", "Express price", "number", 1.5, min=1, max=5, unit="x regular",
 				  hint="Used when a rate card line leaves its express price blank."),

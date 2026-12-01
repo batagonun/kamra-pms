@@ -52,6 +52,13 @@ def _escalate(task, level, overdue_min):
 	        f"({task.priority}) is {int(overdue_min)} min past due - "
 	        f"escalated to {who}.")
 	_notify_role(task.property, _ESCALATION_ROLE.get(level, "Hotel Admin"), body)
+	if level == 1:
+		# the section's supervisor hears about it too (kamra.hk_tasks)
+		try:
+			from kamra.hk_tasks import notify_supervisor_overdue
+			notify_supervisor_overdue(task, body)
+		except Exception:
+			frappe.log_error(title="Supervisor overdue alert failed")
 	from kamra.savings import log_action
 	log_action("hk_escalation", "Housekeeping Task", task.name, task.property,
 	           rationale=body)

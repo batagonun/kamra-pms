@@ -459,8 +459,16 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 			         (sec.sort_order or 0) if sec else 0, natural_key(sec.section_code if sec else "")),
 		})
 	rows.sort(key=lambda x: (x["shift"] or "", x["sort"]))
+	from kamra.hk_tasks import section_credits
+	total_credits = 0.0
 	for x in rows:
 		x.pop("sort")
+		# workload: credits of the section's rooms today against the quota
+		if x["kind"] == "section" and x["section_type"] == "Rooms":
+			c = section_credits(property, x["section"], day, x["staff"])
+			x["planned_credits"], x["done_credits"], x["quota"] = c["planned"], c["done"], c["quota"]
+			x["over_quota"] = bool(c["quota"] and c["planned"] > c["quota"])
+			total_credits += c["planned"]
 	covered = {r["section"] for r in rows if r["section"]}
 	uncovered = [{"name": s.name, "section_code": s.section_code, "section_name": s.section_name,
 	              "section_type": s.section_type, "rooms": room_counts.get(s.name, 0)}
@@ -481,10 +489,26 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 		"property": property, "work_date": day, "weekday": DAY_NAMES[getdate(day).weekday()],
 		"plan": plan, "rows": rows, "uncovered_sections": uncovered,
 		"off": off, "free": free, "shifts": shifts,
+		"credits": {"planned": round(total_credits, 2),
+		            "default_quota": _default_quota(property),
+		            "staff_needed": _staff_needed(total_credits, _default_quota(property)),
+		            "over_quota": sum(1 for r in rows if r.get("over_quota"))},
 		"counts": {"rows": len(rows), "gaps": sum(1 for r in rows if not r["staff"]),
 		           "changes": sum(1 for r in rows if r["source"] == "Daily change"),
 		           "on_duty": len(on_duty), "off": len(off), "free": len(free)},
 	}
+
+
+def _default_quota(property: str) -> float:
+	"""The room attendant grade's quota (15 credits unless changed)."""
+	q = frappe.db.get_value("HK Grade", {"property": property, "grade_code": "RA"}, "credit_quota") \
+		or frappe.db.get_value("HK Grade", {"property": property, "works_in": "Rooms", "level": 5}, "credit_quota")
+	return float(q or 15)
+
+
+def _staff_needed(credits: float, quota: float) -> int:
+	import math
+	return int(math.ceil(credits / quota)) if quota and credits else 0
 
 
 def _business_date(property: str) -> str:

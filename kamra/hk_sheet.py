@@ -112,7 +112,10 @@ def issue_sheet(daily_assignment: str, key_issued: int = 0) -> dict:
 	                            fields=["name", "room_type_code"], as_list=True))
 	moves = _movement(da.property, rooms, da.work_date)
 	lines = []
-	for room in sorted(rooms, key=lambda r: natural_key(info[r].room_number)):
+	from kamra.hk_tasks import rank
+	order = sorted(rooms, key=lambda r: rank(moves.get(r, {}).get("movement"), moves.get(r, {}).get("vip"),
+	                                         info[r].room_number))
+	for room in order:  # arrivals and VIPs first, then departures (kamra.hk_tasks.rank)
 		r, m = info[room], moves.get(room, {})
 		lines.append({
 			"room": room, "room_number": r.room_number, "room_type": codes.get(r.room_type) or r.room_type,

@@ -47,6 +47,34 @@ const SUPERVISOR_ROLES = ["Housekeeping Supervisor", "Front Desk", "Hotel Admin"
 
 const isVideo = (url: string) => /\.(mp4|mov|webm|m4v|3gp|avi)$/i.test(url)
 
+interface SectionRoom {
+  room: string
+  room_number: string
+  room_type: string
+  code: string
+  movement: string | null
+  vip: number
+  credits: number
+  task: string | null
+  task_type: string | null
+  task_status: string | null
+  dnd: number
+}
+interface MySection {
+  work_date: string
+  staff: string | null
+  staff_name?: string
+  sections: {
+    daily_assignment: string
+    section_code: string | null
+    section_name: string | null
+    rooms: SectionRoom[]
+    planned_credits: number
+    done_credits: number
+    quota: number
+  }[]
+}
+
 interface HkRoom {
   name: string
   room_number: string
@@ -78,7 +106,8 @@ export default function HkApp() {
   const [logErr, setLogErr] = useState<string | null>(null)
   const [data, setData] = useState<{ tasks: HkTask[]; rooms: HkRoom[] } | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [view, setView] = useState<"mine" | "pool" | "rooms" | "laundry">("mine")
+  const [view, setView] = useState<"mine" | "section" | "pool" | "rooms" | "laundry">("mine")
+  const [mySection, setMySection] = useState<MySection | null>(null)
   const [rejecting, setRejecting] = useState<string | null>(null)
   // a supervisor failing an inspection says why (kamra.housekeeping.hk_fail_inspection)
   const [failing, setFailing] = useState<string | null>(null)
@@ -112,6 +141,30 @@ export default function HkApp() {
       property: getCurrentProperty(),
     }).then(setData)
   }, [])
+
+  const loadSection = useCallback(() => {
+    call<MySection>("kamra.hk_tasks.my_section", { property: getCurrentProperty() })
+      .then(setMySection)
+      .catch((e) => setNotice(serverError(e)))
+  }, [])
+
+  useEffect(() => {
+    if (auth === "ok" && view === "section") loadSection()
+  }, [auth, view, loadSection])
+
+  async function toggleDnd(room: string, on: boolean) {
+    setBusy(room)
+    setNotice(null)
+    try {
+      await call("kamra.hk_tasks.mark_dnd", { property: getCurrentProperty(), room, on: on ? 1 : 0 })
+      loadSection()
+      load()
+    } catch (e) {
+      setNotice(serverError(e))
+    } finally {
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     if (auth !== "ok") return
@@ -457,6 +510,58 @@ export default function HkApp() {
           </>
         )}
 
+        {view === "section" && (
+          <>
+            {mySection && mySection.sections.length === 0 && (
+              <p className="rounded-2xl border border-dashed border-zinc-300 p-8 text-center text-zinc-400">
+                {mySection.staff ? t("You have no section today.") : t("Your login is not linked to a housekeeping staff record.")}
+              </p>
+            )}
+            {mySection?.sections.map((sec) => (
+              <section key={sec.daily_assignment} className="mb-5">
+                <div className="mb-2 flex items-baseline gap-2 px-1">
+                  <h2 className="text-lg font-bold"><bdi>{sec.section_code}</bdi></h2>
+                  {sec.section_name && <span className="text-sm text-zinc-500">{sec.section_name}</span>}
+                  <span className="ms-auto text-sm tabular-nums text-zinc-600">
+                    {t("Credits")}: <span dir="ltr">{sec.done_credits} / {sec.planned_credits}</span>
+                    {sec.quota ? <> · {t("quota {n}", { n: String(sec.quota) })}</> : null}
+                  </span>
+                </div>
+                <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-300 bg-white">
+                  {sec.rooms.map((r) => (
+                    <li key={r.room} className={cn("flex items-center gap-3 px-3 py-2.5", r.dnd ? "bg-zinc-100" : "")}>
+                      <span className="w-14 text-xl font-bold tabular-nums" dir="ltr">{r.room_number}</span>
+                      <span className="w-12 rounded border border-zinc-400 text-center text-sm font-semibold" dir="ltr">{r.code}</span>
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="flex items-center gap-1">
+                          {r.vip ? <Star className="size-3.5 fill-amber-400 text-amber-400" aria-label={translate("VIP")} /> : null}
+                          {r.movement && <span className="font-medium" dir="ltr">{r.movement}</span>}
+                          <span className="text-zinc-400" dir="ltr">{r.room_type}</span>
+                        </span>
+                        <span className="block truncate text-xs text-zinc-500">
+                          {r.task_type ? `${t(r.task_type)} · ${t(r.task_status ?? "")}` : t("No open task")}
+                        </span>
+                      </span>
+                      <button
+                        disabled={busy === r.room}
+                        onClick={() => toggleDnd(r.room, !r.dnd)}
+                        aria-pressed={!!r.dnd}
+                        className={cn("rounded-lg border px-2.5 py-1.5 text-xs font-bold",
+                          r.dnd ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 text-zinc-600")}
+                      >
+                        DND
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            <p className="mt-2 text-center text-xs text-zinc-400">
+              {t("Rooms in working order: arrivals and VIPs first, then departures. Tap DND when the sign is on the door.")}
+            </p>
+          </>
+        )}
+
         {view === "pool" && (
           <>
             <p className="mb-3 px-1 text-sm text-zinc-500">
@@ -525,10 +630,11 @@ export default function HkApp() {
         {view === "laundry" && <HkLaundry rooms={data?.rooms ?? []} />}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-zinc-200 bg-white">
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-zinc-200 bg-white">
         {(
           [
             ["mine", t("My Tasks{n}", { n: mine.length ? ` (${mine.length})` : "" })],
+            ["section", t("My section")],
             ["pool", t("Available{n}", { n: pool.length ? ` (${pool.length})` : "" })],
             ["rooms", t("Rooms")],
             ["laundry", t("Laundry")],

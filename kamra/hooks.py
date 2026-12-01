@@ -50,6 +50,8 @@ scheduler_events = {
 		"*/15 * * * *": [
 			"kamra.folio.nightly_audit_all_properties",
 			"kamra.housekeeping.escalate_overdue_tasks",
+			# rooms still on DND after the cut-off go to their supervisor
+			"kamra.hk_tasks.dnd_followup",
 			"kamra.reservation_state.expire_holds",
 			# group blocks past their cutoff give unpicked rooms back to sale
 			"kamra.group_blocks.release_expired_blocks",
@@ -65,6 +67,8 @@ scheduler_events = {
 		# 20:00 - tomorrow's housekeeping assignment from the approved plan,
 		# so the board and the section sheets are ready in the morning
 		"0 20 * * *": ["kamra.hk_assignment.generate_tomorrow_all"],
+		# 06:30 - stayover cleans for occupied rooms (off unless turned on)
+		"30 6 * * *": ["kamra.hk_tasks.generate_stayovers_all"],
 		# 04:15 - wipe the public demo so it cannot be used as a live PMS
 		# (no-op unless kamra_demo_mode is on and the site is a playground)
 		"15 4 * * *": ["kamra.scripts.reset_demo.scheduled"],

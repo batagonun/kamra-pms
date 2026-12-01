@@ -6,7 +6,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { CalendarRange, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
+import { BedDouble, CalendarRange, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { Button } from "../components/ui/button"
@@ -39,6 +39,10 @@ interface Row {
   sheet_status: string
   sheet: string | null
   sheet_version: number | null
+  planned_credits?: number
+  done_credits?: number
+  quota?: number
+  over_quota?: boolean
 }
 interface Board {
   work_date: string
@@ -50,6 +54,7 @@ interface Board {
   free: Person[]
   shifts: { name: string; shift_name: string }[]
   counts: Record<string, number>
+  credits?: { planned: number; default_quota: number; staff_needed: number; over_quota: number }
 }
 interface StaffOpt { name: string; full_name: string; grade_name: string | null; level: number | null }
 
@@ -160,6 +165,14 @@ export default function HkDaily() {
               <Printer className="size-4" /> {t("Print all sheets")}
             </Button>
           )}
+          {canPrint && (
+            <Button variant="outline" disabled={busy}
+              onClick={() => run("kamra.hk_tasks.generate_stayovers", { property: getCurrentProperty(), work_date: day },
+                (r) => t("Stayover cleans: {c} made, {s} rooms left out (leaving today or already open).",
+                  { c: String((r.tasks as string[]).length), s: String(r.skipped) }))}>
+              <BedDouble className="size-4" /> {t("Make stayover cleans")}
+            </Button>
+          )}
           {canEdit && (
             <Button disabled={busy || !board?.plan}
               onClick={() => run("kamra.hk_assignment.generate_daily", { property: getCurrentProperty(), work_date: day },
@@ -176,13 +189,16 @@ export default function HkDaily() {
 
       {board && (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
             {[
               [t(board.weekday), board.work_date],
               [t("Plan"), board.plan?.plan_name ?? t("No approved plan")],
               [t("On duty"), board.counts.on_duty],
               [t("Without staff"), board.counts.gaps + board.uncovered_sections.length],
               [t("Daily changes"), board.counts.changes],
+              [t("Credits / attendants needed"), board.credits
+                ? `${board.credits.planned} / ${board.credits.staff_needed}`
+                : "—"],
             ].map(([k, v]) => (
               <div key={String(k)} className="rounded-lg border border-zinc-300 bg-white p-3">
                 <div className="text-xs text-zinc-500">{k}</div>
@@ -230,6 +246,14 @@ export default function HkDaily() {
                               <td className="border border-zinc-900 px-2 py-1 text-center tabular-nums">
                                 {r.kind === "group" ? "—" : r.section_type === "Areas"
                                   ? t("{n} areas", { n: r.areas }) : t("{n} rooms", { n: r.rooms })}
+                                {r.quota !== undefined && (
+                                  <div className={cn("text-xs", r.over_quota ? "font-bold underline" : "text-zinc-600")}
+                                    title={t("Credits: planned / quota, done")}>
+                                    <div dir="ltr">{r.planned_credits} / {r.quota}</div>
+                                    <div>{t("done {n}", { n: String(r.done_credits ?? 0) })}</div>
+                                    {r.over_quota && <div>{t("Over quota")}</div>}
+                                  </div>
+                                )}
                               </td>
                               <td className="min-w-48 border border-zinc-900 px-1 py-1">
                                 {canEdit ? (
