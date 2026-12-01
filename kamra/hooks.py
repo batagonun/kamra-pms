@@ -56,6 +56,8 @@ scheduler_events = {
 			"kamra.no_show.release_non_guaranteed_arrivals",
 			# day-use past planned ETD → front-desk bell once per stay
 			"kamra.day_use.alert_overdue_day_use",
+			# Egyptian e-invoices: read back statuses, retry failed sends
+			"kamra.eta.poll_pending",
 		],
 		# 08:30 - the banquet team's morning list: follow-ups gone quiet,
 		# tentative holds about to lapse, payments due, event orders missing

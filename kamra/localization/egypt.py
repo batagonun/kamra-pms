@@ -15,10 +15,9 @@ the bill reads room + service charge + VAT on both.
     Number; with an Arabic desk the total is spelled in Arabic
 
 Rates are configurable per property. Confirm them with the hotel's tax
-adviser before going live. The Egyptian Tax Authority's e-invoice and
-e-receipt systems (ETA) are out of scope for this pack: a connected
-service can wire them later through the on_invoice_issued hooks, as the
-Saudi pack does for ZATCA.
+adviser before going live. Issued and cancelled bills are handed to the
+Egyptian Tax Authority's e-invoicing system (kamra.eta) once ETA Settings
+is enabled for the property; restaurant e-receipts are not covered.
 """
 
 from decimal import Decimal
@@ -107,3 +106,23 @@ def locale(prop_doc) -> dict:
 		"tax_id_label": _("Tax Registration No."),
 		"tax_rates": tax_rate_options(prop_doc.name),
 	}
+
+
+# ── ETA e-invoicing (kamra.eta) ──────────────────────────────────────────
+# No on_pos_bill_paid / on_pos_refund here: POS e-receipts are a separate
+# ETA system, and pos_outlet checks for the hook by name.
+
+def on_invoice_issued(folio_name: str):
+	from kamra import eta
+	return eta.issue_for_folio(folio_name)
+
+
+def on_invoice_cancelled(folio_name: str, invoice_number: str, reason: str):
+	from kamra import eta
+	return eta.credit_note_for_folio(folio_name, invoice_number, reason)
+
+
+def invoice_print_block(source_doctype: str, source_name: str,
+                        number: str | None = None):
+	from kamra import eta
+	return eta.print_block(source_doctype, source_name, number)
