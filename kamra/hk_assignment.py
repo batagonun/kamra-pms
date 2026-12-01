@@ -497,7 +497,7 @@ def generate_tomorrow_all() -> None:
 		day = add_days(_business_date(prop), 1)
 		try:
 			generate_for(prop, day)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- scheduler job commits each property's work; reviewed as intentional
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"Housekeeping assignment {prop} {day}")

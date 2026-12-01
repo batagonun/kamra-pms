@@ -31,7 +31,7 @@ class TestHkAssignment(AuditTestCase):
 		make_property(PROP_A)
 		make_property(PROP_B)
 		make_room_type(PROP_A, "HKA")
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		hk_layout.ensure_defaults(PROP_A)
 		self.shift = frappe.db.get_value("HK Shift", {"property": PROP_A, "start_time": "07:00:00"})
 		self.s1 = _section(PROP_A, "1-A")
@@ -172,7 +172,7 @@ class TestHkAssignment(AuditTestCase):
 		frappe.db.set_value("HK Staff", self.soad, "user", u)
 		self._plan([self._line(self.s1, self.soad), self._line(self.s2, self.nadia)])
 		hk_assignment.generate_daily(PROP_A, MON)
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		rows = frappe.get_list("HK Daily Assignment", filters={"work_date": MON}, pluck="staff")
 		self.assertEqual(rows, [self.soad])
 		other = frappe.db.get_value("HK Daily Assignment", {"work_date": MON, "section": self.s2})
@@ -186,7 +186,7 @@ class TestHkAssignment(AuditTestCase):
 		self._plan([self._line(self.s1, self.soad)])
 		hk_assignment.generate_daily(PROP_A, MON)
 		u = ensure_user("hk.assign.fs@example.com", ["Housekeeping Supervisor"])
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		self.assertEqual(hk_assignment.get_daily_board(PROP_A, MON)["counts"]["rows"], 1)
 		with self.assertRaises(frappe.PermissionError):
 			hk_assignment.set_assignment(PROP_A, MON, self.nadia, "x", section=self.s1, shift=self.shift)
