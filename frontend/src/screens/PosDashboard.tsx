@@ -15,6 +15,7 @@ import { cur, moneyLocale } from "../lib/money"
 import { cn } from "../lib/utils"
 import { t as translate, tn, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: unknown) =>
   Number(n ?? 0).toLocaleString(moneyLocale(), { maximumFractionDigits: 0 })
 
@@ -154,10 +155,10 @@ export default function PosDashboard() {
           </select>
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <input type="date" aria-label={translate("From")} className={inputCls} value={date} max={today()}
+          <DateInput aria-label={translate("From")} className={inputCls} value={date} max={today()}
             onChange={(e) => setDate(e.target.value || today())} />
           <span className="text-sm text-zinc-400">→</span>
-          <input type="date" aria-label={translate("To")} className={inputCls} value={toDate || date}
+          <DateInput aria-label={translate("To")} className={inputCls} value={toDate || date}
             min={date} max={today()}
             onChange={(e) => setToDate(e.target.value === date ? "" : e.target.value)} />
           <Link to="/pos"

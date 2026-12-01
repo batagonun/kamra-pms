@@ -404,7 +404,7 @@ export default function Setup() {
               >
                 <option value="" disabled>{t("Select")}</option>
                 {countries.map((c) => (
-                  <option key={c.country} value={c.country}>{c.country}</option>
+                  <option key={c.country} value={c.country}>{t(c.country)}</option>
                 ))}
                 <option value="__other">{t("Other country")}</option>
               </select>
@@ -538,7 +538,7 @@ export default function Setup() {
                   </option>
                   {countries.map((c) => (
                     <option key={c.country} value={c.country}>
-                      {c.country}
+                      {t(c.country)}
                     </option>
                   ))}
                   <option value="__other">{t("Other country")}</option>

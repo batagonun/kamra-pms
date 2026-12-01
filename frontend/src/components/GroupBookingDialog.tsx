@@ -15,6 +15,7 @@ import { useT } from "../lib/i18n"
 import { Button } from "./ui/button"
 import PhoneInput from "./PhoneInput"
 
+import { DateInput } from "./ui/date-input"
 /** New group booking (corporate, wedding, event), in the order the desk
  *  works a group: the group, its room blocks, the rooming list, then
  *  billing. One call to kamra.api.create_group_with_rooming_list books the
@@ -467,13 +468,13 @@ export default function GroupBookingDialog(props: {
               <div />
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-zinc-600">{t("Arrival")}</span>
-                <input type="date" className={inputCls} value={g.check_in_date} min={today}
+                <DateInput className={inputCls} value={g.check_in_date} min={today}
                   onChange={(e) => setG({ ...g, check_in_date: e.target.value,
                     check_out_date: g.check_out_date > e.target.value ? g.check_out_date : addDay(e.target.value) })} />
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm font-medium text-zinc-600">{t("Departure")}</span>
-                <input type="date" className={inputCls} value={g.check_out_date} min={addDay(g.check_in_date)}
+                <DateInput className={inputCls} value={g.check_out_date} min={addDay(g.check_in_date)}
                   onChange={(e) => setG({ ...g, check_out_date: e.target.value })} />
               </label>
               <fieldset className="sm:col-span-2">
@@ -665,12 +666,12 @@ export default function GroupBookingDialog(props: {
                           onChange={(e) => setGuest(s.key, { others: e.target.value })} />
                         {datesOn && (
                           <div className="mt-1 flex items-center gap-1 text-xs">
-                            <input type="date" className={`${inputCls} py-1 text-xs`} aria-label={t("Arrival for room {n}", { n: String(i + 1) })}
+                            <DateInput className={`${inputCls} py-1 text-xs`} aria-label={t("Arrival for room {n}", { n: String(i + 1) })}
                               min={g.check_in_date} max={nights[nights.length - 1]}
                               value={rooming[s.key]?.check_in_date || s.auto.ci}
                               onChange={(e) => setGuest(s.key, { check_in_date: e.target.value })} />
                             →
-                            <input type="date" className={`${inputCls} py-1 text-xs`} aria-label={t("Departure for room {n}", { n: String(i + 1) })}
+                            <DateInput className={`${inputCls} py-1 text-xs`} aria-label={t("Departure for room {n}", { n: String(i + 1) })}
                               min={addDay(rooming[s.key]?.check_in_date || s.auto.ci)} max={g.check_out_date}
                               value={rooming[s.key]?.check_out_date || s.auto.co}
                               onChange={(e) => setGuest(s.key, { check_out_date: e.target.value })} />

@@ -211,3 +211,33 @@ select:disabled {
     padding: 0 !important;
   }
 }
+
+/* Right-to-left screens mirror physical alignment. Many tables align their
+   headers with text-left and their amounts with text-right; in Arabic the
+   header belongs on the right and the amount on the left, as a mirrored
+   page reads. Unlayered, so it outranks the utilities it mirrors. */
+[dir="rtl"] .text-left {
+  text-align: right;
+}
+[dir="rtl"] .text-right {
+  text-align: left;
+}
+@media (width >= 40rem) {
+  [dir="rtl"] .sm\:text-left {
+    text-align: right;
+  }
+  [dir="rtl"] .sm\:text-right {
+    text-align: left;
+  }
+}
+
+/* Arabic date fields draw their own text (components/ui/date-input): hide
+   the browser's half-translated template underneath it. */
+.kamra-date-ar::-webkit-datetime-edit {
+  opacity: 0;
+}
+/* the field draws its calendar icon on the reading end; the whole field
+   opens the calendar, so the browser's own icon is not needed */
+.kamra-date-ar::-webkit-calendar-picker-indicator {
+  opacity: 0;
+}

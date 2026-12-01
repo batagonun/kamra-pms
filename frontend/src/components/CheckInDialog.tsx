@@ -35,6 +35,7 @@ import {
 } from "./StepFlow"
 
 
+import { DateInput } from "./ui/date-input"
 /* Guided check-in: one decision per screen, in the property's order
    (Settings > Front desk > Check-in steps). Only the room hard-blocks
    check-in; other "required" steps are soft — Skip / check in anyway and
@@ -926,9 +927,8 @@ export default function CheckInDialog(props: {
                     </label>
                     <label className="block">
                       <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Valid until")}</span>
-                      <input
+                      <DateInput
                         className={inputCls}
-                        type="date"
                         value={details.visa_expiry_date}
                         onChange={(e) => {
                           setDetails((d) => ({ ...d, visa_expiry_date: e.target.value }))

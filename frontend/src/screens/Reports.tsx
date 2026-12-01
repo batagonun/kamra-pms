@@ -8,6 +8,7 @@ import { cur, fmtAmount } from "../lib/money"
 import { useT, serverLang, t as translate } from "../lib/i18n"
 import { useAuth } from "../lib/auth"
 
+import { DateInput } from "../components/ui/date-input"
 const VOID_REPORT_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 const EDIT_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 // kamra.reports.manager_flash: the hotel's figures, not the front desk's
@@ -643,8 +644,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
             </p>
             <label className="text-xs text-zinc-500">
               {t("From")}
-              <input
-                type="date"
+              <DateInput
                 className="ms-1 rounded-lg border border-zinc-300 px-2 py-1"
                 value={fromDate}
                 onChange={(e) => e.target.value && setFromDate(e.target.value)}
@@ -652,8 +652,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
             </label>
             <label className="text-xs text-zinc-500">
               {t("To")}
-              <input
-                type="date"
+              <DateInput
                 className="ms-1 rounded-lg border border-zinc-300 px-2 py-1"
                 value={toDate}
                 onChange={(e) => e.target.value && setToDate(e.target.value)}
@@ -731,8 +730,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
               <div className="flex gap-2">
                 <label className="flex-1">
                   <span className="text-xs uppercase tracking-wider text-zinc-500">{t("From")}</span>
-                  <input
-                    type="date"
+                  <DateInput
                     className="mt-1 w-full rounded-lg border border-zinc-300 px-2 py-1.5"
                     value={fromDate}
                     onChange={(e) => e.target.value && setFromDate(e.target.value)}
@@ -740,8 +738,7 @@ export default function Reports({ initialTab = "saved" }: { initialTab?: Tab }) 
                 </label>
                 <label className="flex-1">
                   <span className="text-xs uppercase tracking-wider text-zinc-500">{t("To")}</span>
-                  <input
-                    type="date"
+                  <DateInput
                     className="mt-1 w-full rounded-lg border border-zinc-300 px-2 py-1.5"
                     value={toDate}
                     onChange={(e) => e.target.value && setToDate(e.target.value)}
@@ -1042,8 +1039,7 @@ function FlashPanel(props: {
   return (
     <div>
       <div className="mb-4 flex flex-wrap justify-end gap-2 print:hidden">
-        <input
-          type="date"
+        <DateInput
           aria-label={t("From")}
           className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm sm:flex-none"
           value={from || date}
@@ -1051,8 +1047,7 @@ function FlashPanel(props: {
           onChange={(e) => setFrom(e.target.value === date ? "" : e.target.value)}
         />
         <span className="self-center text-sm text-zinc-400">→</span>
-        <input
-          type="date"
+        <DateInput
           aria-label={t("Report date")}
           className="min-w-0 flex-1 rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm sm:flex-none"
           value={date}

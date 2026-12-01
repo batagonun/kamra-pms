@@ -12,6 +12,7 @@ import { Button } from "../components/ui/button"
 import { useT, t as translate } from "../lib/i18n"
 
 
+import { DateInput } from "../components/ui/date-input"
 interface Row {
   when: string
   actor: string
@@ -92,16 +93,14 @@ export default function VoidAllowanceReport() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <input
-            type="date"
+          <DateInput
             aria-label={t("From")}
             className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
           <span className="text-xs text-zinc-400">{t("to")}</span>
-          <input
-            type="date"
+          <DateInput
             aria-label={t("To")}
             className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
             value={to}

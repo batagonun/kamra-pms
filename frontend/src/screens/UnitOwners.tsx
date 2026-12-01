@@ -11,6 +11,7 @@ import { fmtAmount } from "../lib/money"
 import { useAuth } from "../lib/auth"
 import { tn, useT } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const ADMIN = ["Hotel Admin", "System Manager", "Administrator"]
 
 interface OwnerRow {
@@ -293,7 +294,7 @@ function DeskPanel() {
             </div>
             {costFor === row.name && (
               <div className="mt-2 flex w-full flex-wrap gap-2">
-                <input type="date" className={inputCls + " max-w-40"} value={cost.date}
+                <DateInput className={inputCls + " max-w-40"} value={cost.date}
                   onChange={(e) => setCost({ ...cost, date: e.target.value })} />
                 <input className={inputCls + " max-w-60"} placeholder={t("What the cost is for")}
                   value={cost.description} onChange={(e) => setCost({ ...cost, description: e.target.value })} />
@@ -421,8 +422,8 @@ function AllPropertiesPanel({ onOpen }: { onOpen: (property: string) => void }) 
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <input type="date" aria-label={t("From")} className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
-        <input type="date" aria-label={t("To")} className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
+        <DateInput aria-label={t("From")} className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <DateInput aria-label={t("To")} className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {data && (
@@ -548,8 +549,8 @@ function PortalPanel() {
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
-        <input type="date" className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
-        <input type="date" className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
+        <DateInput className={inputCls} value={from} onChange={(e) => setFrom(e.target.value)} />
+        <DateInput className={inputCls} value={to} onChange={(e) => setTo(e.target.value)} />
       </div>
       {error && <p className="text-sm text-red-700">{error}</p>}
       {data && (
@@ -607,8 +608,8 @@ function PortalPanel() {
                 ))}
               </select>
               <div className="flex gap-2">
-                <input type="date" className={inputCls} value={holdFrom} onChange={(e) => setHoldFrom(e.target.value)} />
-                <input type="date" className={inputCls} value={holdTo} onChange={(e) => setHoldTo(e.target.value)} />
+                <DateInput className={inputCls} value={holdFrom} onChange={(e) => setHoldFrom(e.target.value)} />
+                <DateInput className={inputCls} value={holdTo} onChange={(e) => setHoldTo(e.target.value)} />
               </div>
               <button type="button" disabled={busy || !holdRoom}
                 className="rounded-lg bg-zinc-900 px-3 py-2 text-sm text-white disabled:opacity-50"
@@ -641,8 +642,8 @@ function PortalPanel() {
                 {data.units.map((unit) => <option key={unit.room} value={unit.room}>{unit.room_number}</option>)}
               </select>
               <div className="flex gap-2">
-                <input type="date" className={inputCls} value={book.from} onChange={(e) => setBook({ ...book, from: e.target.value })} />
-                <input type="date" className={inputCls} value={book.to} onChange={(e) => setBook({ ...book, to: e.target.value })} />
+                <DateInput className={inputCls} value={book.from} onChange={(e) => setBook({ ...book, from: e.target.value })} />
+                <DateInput className={inputCls} value={book.to} onChange={(e) => setBook({ ...book, to: e.target.value })} />
               </div>
               <div className="flex gap-2">
                 <input className={inputCls} placeholder={t("Guest name")} value={book.guest}
@@ -671,8 +672,8 @@ function PortalPanel() {
                 {(data.priceable_types ?? []).map((rt) => <option key={rt.room_type} value={rt.room_type}>{rt.name}</option>)}
               </select>
               <div className="flex gap-2">
-                <input type="date" className={inputCls} value={price.from} onChange={(e) => setPrice({ ...price, from: e.target.value })} />
-                <input type="date" className={inputCls} value={price.to} onChange={(e) => setPrice({ ...price, to: e.target.value })} />
+                <DateInput className={inputCls} value={price.from} onChange={(e) => setPrice({ ...price, from: e.target.value })} />
+                <DateInput className={inputCls} value={price.to} onChange={(e) => setPrice({ ...price, to: e.target.value })} />
                 <input className={inputCls + " max-w-32"} inputMode="decimal" placeholder={t("Nightly rate")}
                   value={price.rate} onChange={(e) => setPrice({ ...price, rate: e.target.value })} />
               </div>
