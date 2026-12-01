@@ -1,0 +1,196 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-01 18:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "property",
+  "full_name",
+  "employee_code",
+  "grade",
+  "user",
+  "phone",
+  "usual_shift",
+  "day_off",
+  "skill_vip",
+  "skill_suites",
+  "skill_deep_clean",
+  "skill_public_areas",
+  "credit_quota",
+  "start_date",
+  "end_date",
+  "active"
+ ],
+ "fields": [
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Property",
+   "options": "Property",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "full_name",
+   "fieldtype": "Data",
+   "label": "Full name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "employee_code",
+   "fieldtype": "Data",
+   "label": "Employee number"
+  },
+  {
+   "fieldname": "grade",
+   "fieldtype": "Link",
+   "label": "Grade",
+   "options": "HK Grade",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "Login (optional)",
+   "options": "User",
+   "description": "Leave empty for staff who work from the printed section sheet."
+  },
+  {
+   "fieldname": "phone",
+   "fieldtype": "Data",
+   "label": "Phone",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "usual_shift",
+   "fieldtype": "Link",
+   "label": "Usual shift",
+   "options": "HK Shift"
+  },
+  {
+   "fieldname": "day_off",
+   "fieldtype": "Select",
+   "label": "Weekly day off",
+   "options": "\nSaturday\nSunday\nMonday\nTuesday\nWednesday\nThursday\nFriday"
+  },
+  {
+   "fieldname": "skill_vip",
+   "fieldtype": "Check",
+   "label": "VIP rooms",
+   "default": "0"
+  },
+  {
+   "fieldname": "skill_suites",
+   "fieldtype": "Check",
+   "label": "Suites",
+   "default": "0"
+  },
+  {
+   "fieldname": "skill_deep_clean",
+   "fieldtype": "Check",
+   "label": "Deep cleaning",
+   "default": "0"
+  },
+  {
+   "fieldname": "skill_public_areas",
+   "fieldtype": "Check",
+   "label": "Public areas",
+   "default": "0"
+  },
+  {
+   "fieldname": "credit_quota",
+   "fieldtype": "Float",
+   "label": "Credits per shift (own)",
+   "default": "0",
+   "description": "Leave 0 to use the grade's quota."
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Started"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "Left"
+  },
+  {
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active",
+   "default": "1",
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-01 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "HK Staff",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "format:{property}-HKS-{#####}",
+ "naming_rule": "Expression (old style)",
+ "title_field": "full_name",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Executive Housekeeper",
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "share": 1,
+   "write": 1
+  },
+  {
+   "role": "Housekeeping Supervisor",
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Kamra Agent",
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

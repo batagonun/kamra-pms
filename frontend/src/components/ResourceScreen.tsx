@@ -156,6 +156,10 @@ export interface ScreenConfig {
     badge?: boolean
     /** Map a Check field (0/1) to Active / Disabled badges. */
     statusCheck?: boolean
+    /** "active" Check field: 1 shows Active, 0 shows Inactive. */
+    activeCheck?: boolean
+    /** A Link column: show the linked record's label instead of its id. */
+    source?: OptionSource
     /** A cost per unit: keeps the decimals a small unit needs. */
     format?: "unitCost"
   }[]
@@ -588,6 +592,28 @@ export function ResourceScreen({
 
   useEffect(load, [load])
 
+  // labels for Link columns that name a source: id -> label
+  const [colLabels, setColLabels] = useState<Record<string, Record<string, string>>>({})
+  useEffect(() => {
+    let live = true
+    for (const c of config.columns) {
+      if (!c.source) continue
+      loadOptions(c.source)
+        .then((opts) => {
+          if (!live) return
+          setColLabels((m) => ({
+            ...m,
+            [c.field]: Object.fromEntries(opts.map((o) => [o.value, o.label])),
+          }))
+        })
+        .catch(() => {})
+    }
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.doctype])
+
   // ?open=<name> - a link from another record opens that row's panel
   const [searchParams, setSearchParams] = useSearchParams()
   const openParam = searchParams.get("open")
@@ -901,7 +927,13 @@ export function ResourceScreen({
                           : "")
                       }
                     >
-                      {c.statusCheck ? (
+                      {c.activeCheck ? (
+                        <Badge tone={row[c.field] ? "green" : "zinc"}>
+                          {t(row[c.field] ? "Active" : "Inactive")}
+                        </Badge>
+                      ) : c.source && row[c.field] ? (
+                        colLabels[c.field]?.[String(row[c.field])] ?? String(row[c.field])
+                      ) : c.statusCheck ? (
                         <Badge tone={row[c.field] ? "zinc" : "green"}>
                           {t(row[c.field] ? "Disabled" : "Active")}
                         </Badge>
