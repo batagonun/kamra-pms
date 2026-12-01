@@ -476,3 +476,14 @@ Turndown,Turndown (الخدمة المسائية)
 Credits,النقاط
 DND since,DND منذ
 This room belongs to another property.,هذه الغرفة تابعة لفندق آخر.
+Area sheets are for areas sections. Rooms sections get the section sheet.,كشوف المناطق لأقسام المناطق العامة. أقسام الغرف لها كشف القسم.
+"An area sheet is printed for a section, not a supervision group.",يُطبع كشف المناطق لقسم وليس لمجموعة إشراف.
+Section {0} has no area tasks for this day. Add the cleaning schedule of its areas first.,لا توجد مهام مناطق للقسم {0} في هذا اليوم. أضف جدول نظافة مناطقه أولًا.
+Choose the day of the week.,اختر يوم الأسبوع.
+"The day of the month is 1 to 28, so it falls in every month.",يوم الشهر من 1 إلى 28 حتى يقع في كل شهر.
+Minutes can't be negative.,لا يمكن أن تكون الدقائق بالسالب.
+Area {0}: maintenance needed,المنطقة {0}: تحتاج صيانة
+Found on area sheet {0} ({1}).,سُجِّل في كشف المناطق {0} ({1}).
+HK Area Schedule,جدول نظافة منطقة
+HK Area Task,مهمة منطقة عامة
+HK Area Sheet,كشف المناطق العامة

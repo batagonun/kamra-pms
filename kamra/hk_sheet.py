@@ -145,19 +145,26 @@ def issue_sheet(daily_assignment: str, key_issued: int = 0) -> dict:
 @frappe.whitelist(methods=["POST"])
 @require_perm("HK Section Sheet", "create")
 def issue_all(property: str, work_date: str) -> dict:
-	"""Print every rooms section of a day that has no sheet yet."""
+	"""Print every section of a day that has no sheet yet: the section sheet
+	for rooms sections, the area sheet (kamra.hk_areas) for areas sections."""
+	from kamra.hk_areas import issue_area_sheet
 	_assert_access(property)
-	made, skipped = [], 0
+	types = dict(frappe.get_all("HK Section", filters={"property": property},
+	                            fields=["name", "section_type"], as_list=True))
+	made, areas, skipped = [], [], 0
 	for da in frappe.get_all("HK Daily Assignment",
 	                         filters={"property": property, "work_date": work_date,
 	                                  "section": ("is", "set"), "sheet_status": "Not printed"},
-	                         pluck="name"):
+	                         fields=["name", "section"]):
 		try:
-			made.append(issue_sheet(da)["name"])
+			if types.get(da.section) == "Areas":
+				areas.append(issue_area_sheet(da.name)["name"])
+			else:
+				made.append(issue_sheet(da.name)["name"])
 		except frappe.ValidationError:
 			frappe.clear_last_message()
 			skipped += 1
-	return {"sheets": made, "skipped": skipped}
+	return {"sheets": made, "area_sheets": areas, "skipped": skipped}
 
 
 @frappe.whitelist()

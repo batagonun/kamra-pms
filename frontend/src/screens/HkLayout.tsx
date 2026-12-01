@@ -178,6 +178,7 @@ export default function HkLayout() {
         {[
           ["/hk-sections", "Sections", c.sections],
           ["/hk-areas", "Public areas and outlets", c.areas],
+          ["/hk-area-schedules", "Area cleaning schedules", null],
           ["/hk-groups", "Supervision groups", c.groups],
           ["/hk-staff", "Housekeeping staff", c.staff],
           ["/hk-grades", "Housekeeping grades", c.grades],
