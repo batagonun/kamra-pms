@@ -340,3 +340,57 @@ Tax Invoice,فاتورة ضريبية
 Tax Registration No.,رقم التسجيل الضريبي
 Provisional Bill,فاتورة مبدئية
 Tax Invoice - the service charge is shown as its own line and VAT is charged on it. This is a computer-generated invoice.,فاتورة ضريبية - تظهر رسوم الخدمة في سطر مستقل وتُحتسب عليها ضريبة القيمة المضافة. هذه فاتورة صادرة إلكترونيًا.
+ETA Document,مستند الفاتورة الإلكترونية (ETA)
+ETA Settings,إعدادات الفاتورة الإلكترونية (ETA)
+Document type,نوع المستند
+Invoice number,رقم الفاتورة
+Reverses (UUID),يعكس المستند (UUID)
+Source type,نوع المصدر
+Issued on,تاريخ الإصدار
+Environment,البيئة
+Totals,المجاميع
+Net amount,صافي المبلغ
+Tax Authority,مصلحة الضرائب
+Long ID,المعرّف الطويل
+Submission ID,رقم الإرسال
+Public link (QR),الرابط العام (QR)
+Attempts,المحاولات
+Last error,آخر خطأ
+Payload,المحتوى المرسل
+Document (ETA JSON),المستند (ETA JSON)
+Last response,آخر رد
+Credit Note,إشعار دائن
+Pending,قيد الانتظار
+Submitted,مُرسَل
+Valid,صالح
+Invalid,غير صالح
+Rejected,مرفوض
+Failed,فشل الإرسال
+Cancelled,ملغى
+Issuer (as registered with the Tax Authority),المُصدِر (كما هو مسجل لدى مصلحة الضرائب)
+Registered name,الاسم المسجل
+Tax registration number (RIN),رقم التسجيل الضريبي (RIN)
+Activity code,كود النشاط
+Branch ID,كود الفرع
+Governorate,المحافظة
+Region / city,المنطقة / المدينة
+Street,الشارع
+Building number,رقم المبنى
+Postal code,الرمز البريدي
+API access (ERP system registered on the ETA portal),الربط البرمجي (نظام ERP مسجل على بوابة المصلحة)
+Client ID,معرّف العميل (Client ID)
+Client secret,الرمز السري للعميل (Client Secret)
+Signing,التوقيع
+Signing service URL,رابط خدمة التوقيع
+Signing service key,مفتاح خدمة التوقيع
+Item codes (EGS / GS1 codes approved on the ETA portal),أكواد الأصناف (EGS / GS1 المعتمدة على بوابة المصلحة)
+Item code per charge type,كود الصنف لكل نوع رسوم
+Default item code,كود الصنف الافتراضي
+Buyer ID required from,رقم هوية المشتري مطلوب ابتداءً من
+Tax registration number (9 digits),رقم التسجيل الضريبي (9 أرقام)
+Item codes,أكواد الأصناف
+A signing service (production invoices must be signed),خدمة توقيع (فواتير بيئة الإنتاج يجب أن تكون موقّعة)
+Only a document the Tax Authority accepted can be cancelled.,لا يمكن إلغاء إلا مستند قبلته مصلحة الضرائب.
+A cancellation needs a reason.,الإلغاء يتطلب ذكر السبب.
+Only a failed or rejected document can be sent again.,لا يُعاد إرسال إلا مستند فشل إرساله أو رُفض.
+No ETA document for {0}.,لا يوجد مستند فاتورة إلكترونية للرقم {0}.

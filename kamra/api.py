@@ -9842,6 +9842,69 @@ def zatca_invoice_xml(invoice_number: str, property: str,
 
 
 @frappe.whitelist()
+@require_perm("Night Audit Run", "e_invoicing")
+def eta_settings(property: str):
+	"""The property's ETA (Egyptian e-invoicing) settings, created disabled
+	on first use, what is still missing before documents can be sent, and
+	how many documents stand at each status."""
+	from kamra import eta
+	from kamra.crs import assert_property_access
+	assert_property_access(property)
+	s = eta.settings_for(property)
+	counts = frappe.get_all(eta.RECORD, filters={"property": property},
+	                        fields=["status", {"COUNT": "*", "as": "n"}], group_by="status")
+	return {
+		"name": s.name, "enabled": s.enabled, "environment": s.environment,
+		"missing": eta.readiness(s),
+		"counts": {c.status: c.n for c in counts},
+	}
+
+
+@frappe.whitelist()
+@require_perm("Night Audit Run", "e_invoicing")
+def eta_document(internal_id: str, property: str, document_type: str = "Invoice"):
+	"""The ETA document behind an issued bill or credit note: the JSON sent,
+	its UUID, status and the Tax Authority's answer."""
+	from kamra.crs import assert_property_access
+	assert_property_access(property)
+	rec = frappe.db.get_value(
+		"ETA Document", {"property": property, "internal_id": internal_id,
+		                 "document_type": document_type},
+		["name", "status", "uuid", "long_id", "public_url", "error", "document",
+		 "eta_response", "total_amount"], as_dict=True)
+	if not rec:
+		frappe.throw(_("No ETA document for {0}.").format(internal_id))
+	return rec
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Night Audit Run", "e_invoicing")
+def eta_cancel_document(name: str, reason: str):
+	"""Ask the Tax Authority to cancel an accepted document, within the
+	window it allows."""
+	from kamra import eta
+	from kamra.crs import assert_property_access
+	assert_property_access(frappe.db.get_value("ETA Document", name, "property"))
+	rec = eta.cancel_document(name, reason)
+	return {"status": rec.status, "error": rec.error}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Night Audit Run", "e_invoicing")
+def eta_resend_document(name: str):
+	"""Send a failed or rejected document again now, after the desk fixed
+	what was missing (a buyer's ID, an item code, the signing service)."""
+	from kamra import eta
+	from kamra.crs import assert_property_access
+	rec = frappe.get_doc("ETA Document", name)
+	assert_property_access(rec.property)
+	if rec.status not in ("Failed", "Rejected"):
+		frappe.throw(_("Only a failed or rejected document can be sent again."))
+	rec = eta.resend(name)
+	return {"status": rec.status, "error": rec.error}
+
+
+@frappe.whitelist()
 def localization_countries():
 	"""Countries with a dedicated tax & invoicing pack, with the currency,
 	time zone and tax vocabulary picking one sets up. Read-only reference

@@ -1,0 +1,223 @@
+{
+ "actions": [],
+ "creation": "2026-12-01 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "property",
+  "enabled",
+  "column_break_a",
+  "environment",
+  "sb_issuer",
+  "issuer_name",
+  "rin",
+  "activity_code",
+  "branch_id",
+  "column_break_b",
+  "governate",
+  "region_city",
+  "street",
+  "building_number",
+  "postal_code",
+  "sb_api",
+  "client_id",
+  "client_secret",
+  "column_break_c",
+  "signer_mode",
+  "signer_url",
+  "signer_token",
+  "sb_codes",
+  "item_codes",
+  "default_item_code",
+  "column_break_d",
+  "b2c_id_threshold"
+ ],
+ "fields": [
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Property",
+   "options": "Property",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "0",
+   "description": "Off until the property is registered on the ETA portal and its codes are set."
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "environment",
+   "fieldtype": "Select",
+   "label": "Environment",
+   "options": "Preprod\nProduction",
+   "default": "Preprod",
+   "description": "Preprod is the Tax Authority's test system. Nothing sent there is a real invoice."
+  },
+  {
+   "fieldname": "sb_issuer",
+   "fieldtype": "Section Break",
+   "label": "Issuer (as registered with the Tax Authority)"
+  },
+  {
+   "fieldname": "issuer_name",
+   "fieldtype": "Data",
+   "label": "Registered name"
+  },
+  {
+   "fieldname": "rin",
+   "fieldtype": "Data",
+   "label": "Tax registration number (RIN)",
+   "description": "9 digits"
+  },
+  {
+   "fieldname": "activity_code",
+   "fieldtype": "Data",
+   "label": "Activity code",
+   "default": "5510",
+   "description": "ETA taxpayer activity code; 5510 is short-term accommodation"
+  },
+  {
+   "fieldname": "branch_id",
+   "fieldtype": "Data",
+   "label": "Branch ID",
+   "default": "0"
+  },
+  {
+   "fieldname": "column_break_b",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "governate",
+   "fieldtype": "Data",
+   "label": "Governorate"
+  },
+  {
+   "fieldname": "region_city",
+   "fieldtype": "Data",
+   "label": "Region / city"
+  },
+  {
+   "fieldname": "street",
+   "fieldtype": "Data",
+   "label": "Street"
+  },
+  {
+   "fieldname": "building_number",
+   "fieldtype": "Data",
+   "label": "Building number"
+  },
+  {
+   "fieldname": "postal_code",
+   "fieldtype": "Data",
+   "label": "Postal code"
+  },
+  {
+   "fieldname": "sb_api",
+   "fieldtype": "Section Break",
+   "label": "API access (ERP system registered on the ETA portal)"
+  },
+  {
+   "fieldname": "client_id",
+   "fieldtype": "Data",
+   "label": "Client ID"
+  },
+  {
+   "fieldname": "client_secret",
+   "fieldtype": "Password",
+   "label": "Client secret"
+  },
+  {
+   "fieldname": "column_break_c",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "signer_mode",
+   "fieldtype": "Select",
+   "label": "Signing",
+   "options": "Signing service\nUnsigned (preprod test only)",
+   "default": "Signing service",
+   "description": "Invoices are signed with the company's e-seal (USB token) by a small signing service on a computer at the hotel."
+  },
+  {
+   "fieldname": "signer_url",
+   "fieldtype": "Data",
+   "label": "Signing service URL",
+   "description": "e.g. http://192.168.1.20:8085/sign"
+  },
+  {
+   "fieldname": "signer_token",
+   "fieldtype": "Password",
+   "label": "Signing service key"
+  },
+  {
+   "fieldname": "sb_codes",
+   "fieldtype": "Section Break",
+   "label": "Item codes (EGS / GS1 codes approved on the ETA portal)"
+  },
+  {
+   "fieldname": "item_codes",
+   "fieldtype": "Code",
+   "label": "Item code per charge type",
+   "options": "JSON",
+   "description": "{\"Room\": \"EG-123456789-1001\", \"Food & Beverage\": \"EG-123456789-2001\"}"
+  },
+  {
+   "fieldname": "default_item_code",
+   "fieldtype": "Data",
+   "label": "Default item code",
+   "description": "Used for any charge type not listed above"
+  },
+  {
+   "fieldname": "column_break_d",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "b2c_id_threshold",
+   "fieldtype": "Currency",
+   "label": "Buyer ID required from",
+   "default": "50000",
+   "description": "An invoice to a person at or above this total must carry their ID number"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-01 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "ETA Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Finance",
+   "read": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "format:ETA-{property}",
+ "naming_rule": "Expression (old style)"
+}
