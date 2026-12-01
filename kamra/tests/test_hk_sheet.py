@@ -24,7 +24,7 @@ class TestHkSheet(AuditTestCase):
 		super().setUp()
 		make_property(PROP_A)
 		self.rt = make_room_type(PROP_A, "HKS")
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		hk_layout.ensure_defaults(PROP_A)
 		self.r1 = _room(PROP_A, self.rt, "S501", "Dirty", "Occupied")
 		self.r2 = _room(PROP_A, self.rt, "S502", "Clean", "Vacant")
@@ -158,7 +158,7 @@ class TestHkSheet(AuditTestCase):
 		frappe.db.set_value("HK Section Sheet", s, "staff", other_staff)
 		u = ensure_user("hk.sheet.ra@example.com", ["Housekeeping"])
 		frappe.db.set_value("HK Staff", self.staff, "user", u)
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		self.assertEqual(frappe.get_list("HK Section Sheet", pluck="name"), [])
 		with self.assertRaises(frappe.PermissionError):
 			hk_sheet.get_sheet(s)
@@ -167,7 +167,7 @@ class TestHkSheet(AuditTestCase):
 
 	def test_supervisor_prints_and_enters(self):
 		u = ensure_user("hk.sheet.fs@example.com", ["Housekeeping Supervisor"])
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		s = hk_sheet.issue_sheet(self.da)["name"]
 		out = hk_sheet.enter_sheet(s, [{"room": self.r3, "evening_status": "Clean"}])
 		self.assertEqual(out["statuses_changed"], 1)
