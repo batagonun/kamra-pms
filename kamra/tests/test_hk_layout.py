@@ -28,7 +28,7 @@ class TestHkLayout(AuditTestCase):
 		make_property(PROP_B)
 		self.rt = make_room_type(PROP_A, "HKL")
 		self.rtb = make_room_type(PROP_B, "HKL")
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- tests switch user on purpose
 
 	# ------------------------------------------------------------ defaults
 	def test_defaults_are_created_once(self):
@@ -167,7 +167,7 @@ class TestHkLayout(AuditTestCase):
 	# ------------------------------------------------------------ permissions
 	def test_attendant_reads_layout_but_cannot_edit(self):
 		u = ensure_user("hk.layout.attendant@example.com", ["Housekeeping"])
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		hk_layout.get_layout(PROP_A)
 		with self.assertRaises(frappe.PermissionError):
 			hk_layout.ensure_defaults(PROP_A)
@@ -178,14 +178,14 @@ class TestHkLayout(AuditTestCase):
 		u = ensure_user("hk.layout.ehk@example.com",
 		                ["Executive Housekeeper", "Housekeeping Supervisor"])
 		_room(PROP_A, self.rt, "H401", "4")
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		self.assertTrue(hk_layout.ensure_defaults(PROP_A)["grades"])
 		self.assertEqual(len(hk_layout.create_floor_sections(PROP_A, "4", 4)["sections"]), 1)
 
 	def test_supervisor_reads_staff_but_cannot_edit(self):
 		hk_layout.ensure_defaults(PROP_A)
 		u = ensure_user("hk.layout.fs@example.com", ["Housekeeping Supervisor"])
-		frappe.set_user(u)
+		frappe.set_user(u)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		self.assertTrue(frappe.has_permission("HK Staff", "read"))
 		self.assertFalse(frappe.has_permission("HK Staff", "write"))
 		self.assertFalse(frappe.has_permission("HK Section", "create"))
