@@ -26,7 +26,7 @@ class TestHkTasks(AuditTestCase):
 		super().setUp()
 		make_property(PROP_A)
 		self.rt = make_room_type(PROP_A, "HKT")
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		hk_layout.ensure_defaults(PROP_A)
 		self.r1 = _room(PROP_A, self.rt, "T601", "Dirty", "Occupied")  # stayover
 		self.r2 = _room(PROP_A, self.rt, "T602", "Dirty", "Occupied")  # departs today
@@ -54,7 +54,7 @@ class TestHkTasks(AuditTestCase):
 	def tearDown(self):
 		self.p_moves.stop()
 		self.p_day.stop()
-		frappe.set_user("Administrator")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		super().tearDown()
 
 	def _moves(self, prop, rooms, day):
@@ -155,7 +155,7 @@ class TestHkTasks(AuditTestCase):
 
 	def test_attendant_sees_her_section(self):
 		self._task(self.r2)
-		frappe.set_user(self.ra_user)
+		frappe.set_user(self.ra_user)  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		out = hk_tasks.my_section(PROP_A)
 		self.assertEqual(out["staff"], self.ra)
 		sec = out["sections"][0]
@@ -163,7 +163,7 @@ class TestHkTasks(AuditTestCase):
 		self.assertEqual([r["room_number"] for r in sec["rooms"]], ["T603", "T602", "T601"])
 		self.assertEqual(sec["rooms"][1]["task_type"], "Checkout Clean")
 		self.assertEqual(hk_tasks.mark_dnd(PROP_A, self.r1)["dnd"], 1)
-		frappe.set_user(ensure_user("hk.tasks.none@example.com", ["Housekeeping"]))
+		frappe.set_user(ensure_user("hk.tasks.none@example.com", ["Housekeeping"]))  # nosemgrep: frappe-setuser -- tests switch user on purpose
 		self.assertEqual(hk_tasks.my_section(PROP_A)["sections"], [])
 
 	def test_overdue_task_tells_section_supervisor(self):

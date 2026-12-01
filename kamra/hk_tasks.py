@@ -295,7 +295,7 @@ def generate_stayovers_all() -> None:
 			continue
 		try:
 			_generate_stayovers(prop)
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- scheduler job commits each property's work; reviewed as intentional
 		except Exception:
 			frappe.db.rollback()
 			frappe.log_error(title=f"Stayover cleans {prop}")
@@ -389,7 +389,7 @@ def dnd_followup() -> None:
 			_notify_role(t.property, "Housekeeping Supervisor", body)
 		record(t.property, "housekeeping", body, doctype="Housekeeping Task", name=t.name, route="/hk-daily")
 		frappe.db.set_value("Housekeeping Task", t.name, "dnd_alert", 1, update_modified=False)
-	frappe.db.commit()
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- scheduler job commits each property's work; reviewed as intentional
 
 
 def notify_supervisor_overdue(task, body: str) -> None:
