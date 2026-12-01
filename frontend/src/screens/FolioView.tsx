@@ -117,12 +117,14 @@ interface InvoiceData {
   /** The document's own identity: a bill before settlement is provisional
    *  and says so; only a closed folio carries an invoice number. */
   /** What the tax authority requires on the bill - ZATCA's QR code and
-   *  bilingual title in Saudi Arabia; null elsewhere. */
+   *  bilingual title in Saudi Arabia, the ETA document UUID and QR in
+   *  Egypt; null elsewhere. */
   statutory?: {
+    authority?: string
     title_ar: string
-    qr_image: string
+    qr_image: string | null
     uuid: string
-    icv: number
+    icv?: number | null
     status: string
   } | null
   document: {
@@ -443,6 +445,12 @@ export default function FolioView() {
   // to the raw folio rows so a cached older payload still renders
   const lines = data.lines ?? folio.charges.map((c) => ({ ...c, row: c.name, qty: 1, rate: c.amount, service_code: null }))
   const taxRows = data.tax_summary ?? []
+  // a service-code column only where the country uses one (SAC/HSN in
+  // India); elsewhere every cell would be blank
+  const hasServiceCodes = lines.some((l) => l.service_code)
+  // the server names each tax part by its split key ("VAT", "CGST")
+  const partLabel = (label: string) =>
+    ({ VAT: t("VAT"), CGST: t("CGST"), SGST: t("SGST"), IGST: t("IGST") } as Record<string, string>)[label] ?? label
   // a bill with no tax on any line prints no tax columns or totals
   const taxed = Number(folio.tax_total) !== 0 ||
     folio.charges.some((c) => Number(c.gst_rate) !== 0 || Number(c.gst_amount) !== 0)
@@ -813,7 +821,9 @@ export default function FolioView() {
               }
             >
               {translate(doc?.title) ?? (folio.invoice_number ? t("Invoice") : t("Provisional Bill"))}
-              {doc?.title_local && (
+              {/* the local-language title, unless the desk already reads the
+                  title in that language (an Arabic desk in Egypt or Saudi Arabia) */}
+              {doc?.title_local && doc.title_local !== translate(doc.title) && (
                 <>
                   <span aria-hidden className="mx-2 opacity-50">·</span>
                   <span dir="rtl" lang="ar" className="normal-case tracking-normal">
@@ -1118,9 +1128,11 @@ export default function FolioView() {
                       )}
                       <th className="py-2 pr-3">{t("Date")}</th>
                       <th className="py-2 pr-3">{t("Item")}</th>
-                      <th className="hidden py-2 pr-3 print:table-cell">
-                        {doc?.service_code_label ?? t("SAC")}
-                      </th>
+                      {hasServiceCodes && (
+                        <th className="hidden py-2 pr-3 print:table-cell">
+                          {doc?.service_code_label ?? t("SAC")}
+                        </th>
+                      )}
                       <th className="py-2 pr-3 text-right">{t("Amount {cur}", { cur: cur() })}</th>
                       {taxed && <th className="py-2 pr-3 text-right">{taxLabel()} %</th>}
                       {taxed && <th className="py-2 pr-3 text-right">{taxLabel()} {cur()}</th>}
@@ -1173,9 +1185,11 @@ export default function FolioView() {
                               </Link>
                             )}
                           </td>
-                          <td className="hidden py-2 pr-3 font-mono text-xs text-zinc-400 print:table-cell">
-                            {lines.find((l) => l.row === c.name)?.service_code ?? ""}
-                          </td>
+                          {hasServiceCodes && (
+                            <td className="hidden py-2 pr-3 font-mono text-xs text-zinc-400 print:table-cell">
+                              {lines.find((l) => l.row === c.name)?.service_code ?? ""}
+                            </td>
+                          )}
                           <td className="py-2 pr-3 text-right">{inr(c.amount)}</td>
                           {taxed && <td className="py-2 pr-3 text-right">{c.gst_rate}%</td>}
                           {taxed && <td className="py-2 pr-3 text-right">{inr(c.gst_amount)}</td>}
@@ -1311,7 +1325,7 @@ export default function FolioView() {
                       </td>
                       <td className="py-1.5 text-right">
                         {r.parts
-                          .map((x) => `${x.label} @ ${x.rate}% ${cur()}${inr(x.amount)}`)
+                          .map((x) => `${t("{label} @ {rate}%", { label: partLabel(x.label), rate: x.rate })} ${cur()}${inr(x.amount)}`)
                           .join(" · ")}
                       </td>
                     </tr>
@@ -1357,14 +1371,20 @@ export default function FolioView() {
               {data.statutory && (
                 <div className="flex items-center justify-end gap-3 pt-2">
                   <div className="text-right text-[10px] leading-tight text-zinc-400">
-                    <p>{translate("ZATCA · ICV ")}{data.statutory.icv}</p>
+                    {data.statutory.icv != null ? (
+                      <p>{translate("ZATCA · ICV ")}{data.statutory.icv}</p>
+                    ) : (
+                      <p>{translate("ETA e-invoice · UUID")}</p>
+                    )}
                     <p className="font-mono">{data.statutory.uuid}</p>
                   </div>
-                  <img
-                    src={data.statutory.qr_image}
-                    alt={t("E-invoice QR code")}
-                    className="size-28 shrink-0"
-                  />
+                  {data.statutory.qr_image && (
+                    <img
+                      src={data.statutory.qr_image}
+                      alt={t("E-invoice QR code")}
+                      className="size-28 shrink-0"
+                    />
+                  )}
                 </div>
               )}
               <p className="text-zinc-500">

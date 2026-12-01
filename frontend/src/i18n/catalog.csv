@@ -242,6 +242,7 @@
 {header} (ignored),{header} (ignored),{header} (مُتجاهل),{header} (ignorado),{header} (ignorado),{header}（已忽略）,screens/GoLiveImport.tsx,header,translated
 {items} for {where}. {total} before tax. Send it to the kitchen?,{items} for {where}. {total} before tax. Send it to the kitchen?,{items} لـ {where}. {total} قبل الضريبة. هل نرسله إلى المطبخ؟,{items} para {where}. {total} antes de impuestos. ¿Lo envío a la cocina?,{items} para {where}. {total} antes de impostos. Enviar para a cozinha?,{where} 的 {items}。税前 {total}。发送至厨房？,components/AgentGuide.tsx,items where total,translated
 {kind} paused by the channel manager for {seconds} s.,{kind} paused by the channel manager for {seconds} s.,أوقف مدير القنوات {kind} مؤقتاً لمدة {seconds} ثانية.,{kind} en pausa por el gestor de canales durante {seconds} s.,{kind} em pausa pelo gerenciador de canais por {seconds} s.,渠道管理器已暂停{kind} {seconds} 秒。,components/ChannelConnectionActions.tsx,kind seconds,translated
+{label} @ {rate}%,{label} @ {rate}%,{label} بنسبة {rate}%,{label} al {rate}%,{label} a {rate}%,{label} {rate}%,screens/FolioView.tsx,label rate,translated
 "{label}: {amount} off {n} room nights ({base}), before tax","{label}: {amount} off {n} room nights ({base}), before tax",{label}: خصم {amount} من {n} ليالٍ ({base})، قبل الضريبة,"{label}: {amount} de descuento sobre {n} noches ({base}), antes de impuestos","{label}: {amount} de desconto sobre {n} diárias ({base}), antes dos impostos",{label}：{n} 间夜减免 {amount}（{base}），税前,components/FolioDiscount.tsx,label amount n base,translated
 {label}: all,{label}: all,{label}: الكل,{label}: todos,{label}: todos,{label}：全部,components/ResourceScreen.tsx,label,translated
 {lock} makes the keys when you check the guest in.,{lock} makes the keys when you check the guest in.,يجهز {lock} المفاتيح عند تسجيل وصول الضيف.,{lock} genera las llaves al registrar la entrada del huésped.,{lock} emite as chaves quando você faz o check-in do hóspede.,{lock} 在宾客入住时制卡。,components/CheckInDialog.tsx,lock,translated
@@ -1574,6 +1575,7 @@ Central Reservations,Central Reservations,الحجوزات المركزية,Cent
 Certificate no. (if in),Certificate no. (if in),رقم الشهادة (إن وصلت),N.º de certificado (si se recibió),N.º do certificado (se recebido),证书编号（如已收到）,screens/CityLedgerPayment.tsx,,translated
 Certificate number,Certificate number,رقم الشهادة,Número de certificado,Número do certificado,证书编号,screens/Receivables.tsx,,translated
 Certificate period,Certificate period,فترة الشهادة,Período del certificado,Período do certificado,证书期间,screens/CityLedgerPayment.tsx,,translated
+CGST,CGST,CGST,CGST,CGST,CGST,screens/FolioView.tsx,,translated
 CGST ({rate}%),CGST ({rate}%),CGST ({rate}%),CGST ({rate}%),CGST ({rate}%),CGST（{rate}%）,,rate,translated
 Change,Change,تغيير,Cambiar,Alterar,更改,components/ChangeGuestDialog.tsx; screens/Inventory.tsx; screens/RegistrationCard.tsx,,translated
 Change %,Change %,نسبة التغيير %,Variación %,Variação %,变动率（%）,screens/Dashboard.tsx,,translated
@@ -2534,6 +2536,7 @@ Error,Error,خطأ,Error,Erro,错误,,,translated
 es,es,es,s,é,西,screens/banquet/Economics.tsx; screens/banquet/MenuComposer.tsx,,translated
 ETA,ETA,وقت الوصول المتوقع,Hora prevista de llegada,Hora prevista de chegada,预计到店时间,screens/ReservationDetail.tsx,,translated
 ETA {eta},ETA {eta},الوصول المتوقع {eta},ETA {eta},HEC {eta},预计到店 {eta},components/RoomDrawer.tsx,eta,translated
+ETA e-invoice · UUID,ETA e-invoice · UUID,فاتورة إلكترونية (مصلحة الضرائب المصرية) · UUID,Factura electrónica ETA · UUID,Fatura eletrônica ETA · UUID,ETA 电子发票 · UUID,screens/FolioView.tsx,,translated
 European Plan,European Plan,,Solo Alojamiento,Somente Hospedagem,,,,needs_translation
 Evening,Evening,مساء,Vespertino,Noite,晚间,,,translated
 Event,Event,الفعالية,Evento,Evento,宴会活动,components/LinkedRecords.tsx; screens/BanquetRegisters.tsx,,translated
@@ -3270,6 +3273,7 @@ If the legal name differs from the contact,If the legal name differs from the co
 "If you are not satisfied, you can complain to {authority}.","If you are not satisfied, you can complain to {authority}.",إن لم تكن راضيًا، يمكنك تقديم شكوى إلى {authority}.,"Si no queda conforme, puede presentar una queja ante {authority}.","Se você não estiver satisfeito, pode reclamar com {authority}.",如不满意，可向 {authority} 投诉。,components/PrivacyNotice.tsx,authority,translated
 If you override:,If you override:,إذا تجاوزت:,Si autoriza la excepción:,Se ignorar com justificativa:,如需特批：,screens/EndOfDayWizard.tsx,,translated
 Ignored: ,Ignored: ,تم تجاهل: ,Omitidas: ,Ignorado: ,已忽略：,screens/MenuImport.tsx,,translated
+IGST,IGST,IGST,IGST,IGST,IGST,screens/FolioView.tsx,,translated
 IGST ({rate}%),IGST ({rate}%),IGST ({rate}%),IGST ({rate}%),IGST ({rate}%),IGST（{rate}%）,,rate,translated
 Image,Image,صورة,Imagen,Imagem,图片,,,translated
 "Images 1600×900px (16:9) JPG/WebP, or a video (MP4, up to ~10 MB)","Images 1600×900px (16:9) JPG/WebP, or a video (MP4, up to ~10 MB)",صور 1600×900 بكسل (16:9) JPG/WebP، أو فيديو (MP4، حتى 10 MB تقريبا),Imágenes JPG/WebP de 1600 × 900 px (16:9) o video MP4 de hasta unos 10 MB,"Imagens 1600×900px (16:9) JPG/WebP, ou um vídeo (MP4, até ~10 MB)",图片 1600×900px（16:9）JPG/WebP，或视频（MP4，最大约 10 MB）,screens/BookingEngine.tsx,,translated
@@ -6004,6 +6008,7 @@ Setup style,Setup style,نمط التجهيز,Tipo de montaje,Estilo de configur
 setup wizard,setup wizard,معالج الإعداد,asistente de configuración,assistente de configuração,设置向导,,,translated
 Several choices allowed,Several choices allowed,يُسمح بعدة خيارات,Se permiten varias opciones,Várias opções permitidas,允许多选,screens/ModifierManager.tsx,,translated
 Severity,Severity,الأهمية,Gravedad,Gravidade,严重程度,,,translated
+SGST,SGST,SGST,SGST,SGST,SGST,screens/FolioView.tsx,,translated
 SGST ({rate}%),SGST ({rate}%),SGST ({rate}%),SGST ({rate}%),SGST ({rate}%),SGST（{rate}%）,,rate,translated
 Share,Share,الحصة,Participación,Compartilhe,分享,screens/RevenueReports.tsx,,translated
 Share %,Share %,الحصة %,Participación %,Compartilhar%,分摊 %,,,translated
@@ -6929,6 +6934,7 @@ Value (10 = 10% or {v0}10),Value (10 = 10% or {v0}10),القيمة (10 = 10% أ�
 Value (20 = +20%),Value (20 = +20%),القيمة (20 = +20%),Valor (20 = +20 %),Valor (20 = +20%),数值（20 = +20%）,,,translated
 Variance,Variance,الفارق,Variación,Variância,差异,screens/CashierSessions.tsx; screens/CashierShiftReport.tsx; screens/CashierTill.tsx; screens/Inventory.tsx; screens/RevenueReports.tsx,,translated
 Variance %,Variance %,نسبة التباين,Variación %,Variação %,差异 %,,,translated
+VAT,VAT,ضريبة القيمة المضافة,IVA,IVA,增值税,screens/FolioView.tsx,,translated
 VAT registration number,VAT registration number,رقم التسجيل في ضريبة القيمة المضافة,Número de registro de IVA,Número de registo de IVA,VAT 登记号,,,translated
 veg,veg,نباتي,vegetariano,vegetais,素,screens/MenuImport.tsx,,translated
 Veg,Veg,نباتي,Vegetariano,Vegetais,素,screens/Kitchen.tsx; screens/POS.tsx,,translated
