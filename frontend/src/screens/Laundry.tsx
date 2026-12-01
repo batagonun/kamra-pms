@@ -1177,7 +1177,13 @@ function LinenStockPanel({
     }
   }
 
-  const rows = data?.items ?? []
+  // what is out (or short) first, then the rest in the reader's alphabet
+  const rows = [...(data?.items ?? [])].sort(
+    (a, b) =>
+      b.at_laundry - a.at_laundry ||
+      b.missing - a.missing ||
+      translate(a.item_name).localeCompare(translate(b.item_name)),
+  )
   return (
     <Card>
       <CardHeader>
