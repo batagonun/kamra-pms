@@ -28,13 +28,14 @@ import ImageField from "./ImageField"
 import ChoiceGroupsField from "./ChoiceGroupsField"
 import TagPills from "./TagPills"
 import MadeRecipe from "./MadeRecipe"
-import { fmtAmount } from "../lib/money"
+import { cur, fmtAmount } from "../lib/money"
 import { fmtUnitCost } from "../lib/stockCost"
 import { formPayload, isLocked } from "../lib/formPayload"
-import { useT, t as translate, useUILanguage } from "../lib/i18n"
+import { useT, t as translate, uiDateLocale, useUILanguage } from "../lib/i18n"
 import { useAuth } from "../lib/auth"
 import { downloadCsv } from "../lib/csv"
 
+import { DateInput } from "./ui/date-input"
 const BACKDATE_ROLES = ["Finance", "Hotel Admin", "System Manager", "Administrator"]
 
 function isoToday() {
@@ -372,8 +373,7 @@ function FieldInput(props: {
       )
     case "date":
       return (
-        <input
-          type="date"
+        <DateInput
           className={inputCls}
           value={String(value ?? "")}
           min={spec.notPast && !canBackdate ? isoToday() : undefined}
@@ -475,13 +475,32 @@ const BADGE_TONES: Record<string, "green" | "sky" | "amber" | "rose" | "zinc"> =
   "In Progress": "sky", Done: "green",
 }
 
+/** A list date ("2026-12-30") as the reader says it: "30 Dec" or
+ *  "30 ديسمبر", with the year when it is not this one. */
+function listDate(v: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
+  if (!m) return null
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const thisYear = d.getFullYear() === new Date().getFullYear()
+  return d.toLocaleDateString(uiDateLocale("en-GB"), {
+    day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }),
+  })
+}
+
+/** Room and other per-property names carry the property in front
+ *  ("Palm Hotel-202"); the list is already that property's, so show "202". */
+function withoutProperty(v: string): string {
+  const prefix = `${getCurrentProperty()}-`
+  return prefix.length > 1 && v.startsWith(prefix) && v.length > prefix.length ? v.slice(prefix.length) : v
+}
+
 const cellValue = (v: unknown, t: (s: string) => string = translate) =>
   typeof v === "number"
     ? fmtAmount(v)
     : v == null || v === ""
       ? "-"
       : typeof v === "string"
-        ? t(v)
+        ? listDate(v) ?? t(withoutProperty(v))
         : String(v)
 
 export function ResourceScreen({
@@ -492,7 +511,12 @@ export function ResourceScreen({
   /** Extra control rendered in the header next to New (e.g. a bulk import). */
   headerAction?: ReactNode
 }) {
-  const { t, lang } = useT()
+  const { t: tUi, lang } = useT()
+  // column labels name the property's currency as {cur}: "Total ({cur})"
+  const t = useCallback(
+    (s: string, vars?: Record<string, string | number>) => tUi(s, { cur: cur().trim(), ...vars }),
+    [tUi],
+  )
   const { roles } = useAuth()
   const canBackdate = roles.some((r) => BACKDATE_ROLES.includes(r))
   const [rows, setRows] = useState<Row[]>([])
@@ -654,7 +678,7 @@ export function ResourceScreen({
     const cols = visibleCols
     downloadCsv(
       `${config.doctype.toLowerCase().replace(/ /g, "-")}-${new Date().toISOString().slice(0, 10)}`,
-      cols.map((c) => c.label),
+      cols.map((c) => t(c.label)),
       all.map((r) => cols.map((c) => r[c.field] as string | number | null)),
     )
   }
@@ -821,16 +845,14 @@ export function ResourceScreen({
             {config.dateFilter && (
               <div className="flex items-center gap-1.5 text-sm text-zinc-500">
                 <span className="text-xs">{t(config.dateFilter.label)}</span>
-                <input
-                  type="date"
+                <DateInput
                   aria-label={(`${t(config.dateFilter.label)} ${t("from")}`)}
                   className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
                 />
                 <span className="text-xs">{t("to")}</span>
-                <input
-                  type="date"
+                <DateInput
                   aria-label={(`${t(config.dateFilter.label)} ${t("to")}`)}
                   className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm"
                   value={dateTo}
@@ -897,12 +919,14 @@ export function ResourceScreen({
         <div className="overflow-x-auto">
           <table className="w-full table-fixed text-sm">
             <thead>
-              <tr className="border-b border-zinc-200 text-left text-xs font-medium uppercase tracking-wider text-zinc-500">
+              <tr className="border-b border-zinc-200 text-start text-xs font-medium uppercase tracking-wider text-zinc-500">
                 {visibleCols.map((c, i) => (
                   <th
                     key={c.field}
                     className={
-                      "py-2 pr-4" + (i === 0 ? " w-[22%]" : "")
+                      "py-2 pe-4 align-bottom" +
+                      (typeof rows[0]?.[c.field] === "number" ? " text-end" : " text-start") +
+                      (i === 0 ? " w-[18%]" : "")
                     }
                   >
                     {t(c.label)}
@@ -920,10 +944,11 @@ export function ResourceScreen({
                   {visibleCols.map((c) => (
                     <td
                       key={c.field}
+                      title={typeof row[c.field] === "string" ? cellValue(row[c.field], t) : undefined}
                       className={
-                        "truncate py-2.5 pr-4" +
+                        "truncate py-2.5 pe-4" +
                         (typeof row[c.field] === "number"
-                          ? " text-right tabular-nums"
+                          ? " text-end tabular-nums"
                           : "")
                       }
                     >

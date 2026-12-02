@@ -57,10 +57,15 @@ export function useOfferedLanguages(): LangDef[] {
   return useSyncExternalStore(subscribe, offeredLangs, () => LANGS)
 }
 
-/** Translate month/weekday names while retaining the existing EN/AR date formats. */
+/** Arabic month and weekday names on the Gregorian calendar, with the Latin
+ *  digits the rest of the interface uses ("1 ديسمبر 2026", not Hijri). */
+export const AR_DATE_LOCALE = "ar-EG-u-ca-gregory-nu-latn"
+
+/** The locale for month and weekday names in the interface language. */
 export function uiDateLocale(locales?: string | string[]) {
   const language = getLang()
-  if (language !== "en" && language !== "ar") return language
+  if (language === "ar") return AR_DATE_LOCALE
+  if (language !== "en") return language
   // a country pack's number locale (th-TH) would print Thai month names and
   // the Buddhist year on an English screen
   if (language === "en" && typeof locales === "string" && !locales.startsWith("en")) return "en-GB"

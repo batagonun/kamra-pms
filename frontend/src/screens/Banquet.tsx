@@ -49,6 +49,7 @@ import {
 import { useT, t as translate } from "../lib/i18n"
 
 
+import { DateInput } from "../components/ui/date-input"
 type Tab = "today" | "pipeline" | "functions" | "equipment"
 
 interface FunctionRow extends Row {
@@ -253,16 +254,14 @@ export default function Banquet() {
       {tab === "pipeline" && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
+            <DateInput
               aria-label={t("From")}
               className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
             />
             <span className="text-sm text-zinc-400">→</span>
-            <input
-              type="date"
+            <DateInput
               aria-label={t("To")}
               className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
               value={toDate}
@@ -805,8 +804,7 @@ function EnquirySheet({
             />
           </Field>
           <Field label={t("Date")}>
-            <input
-              type="date"
+            <DateInput
               className={inputCls}
               min={today()}
               value={form.event_date}
@@ -814,8 +812,7 @@ function EnquirySheet({
             />
           </Field>
           <Field label={t("Ends")} hint={t("Blank for a single day")}>
-            <input
-              type="date"
+            <DateInput
               className={inputCls}
               min={form.event_date || today()}
               value={form.end_date}
@@ -973,7 +970,7 @@ function EquipmentBoard({ onOpen }: { onOpen: (fn: string) => void }) {
     <Card>
       <CardHeader>
         <CardTitle>{t("Equipment calendar")}</CardTitle>
-        <input type="date" aria-label={t("From")} className={inputCls + " !w-auto"}
+        <DateInput aria-label={t("From")} className={inputCls + " !w-auto"}
           value={start} onChange={(e) => setStart(e.target.value || today())} />
       </CardHeader>
       <CardContent>

@@ -22,6 +22,7 @@ import {
 } from "./PosSidePanel"
 
 
+import { DateInput } from "../../components/ui/date-input"
 interface Row {
   name: string
   label: string
@@ -205,11 +206,11 @@ export default function OrderHistory({ outlet, onClose, onOpenBill }: {
               ))}
               {preset === "custom" && (
                 <span className="flex items-center gap-1.5">
-                  <input type="date" value={from} max={localDay()} aria-label={t("From")}
+                  <DateInput value={from} max={localDay()} aria-label={t("From")}
                     onChange={(e) => setSpan([e.target.value || localDay(), to < e.target.value ? e.target.value : to])}
                     className={selectCls} />
                   <span className="text-zinc-400">-</span>
-                  <input type="date" value={to} min={from} max={localDay()} aria-label={t("To")}
+                  <DateInput value={to} min={from} max={localDay()} aria-label={t("To")}
                     onChange={(e) => setSpan([from, e.target.value || localDay()])}
                     className={selectCls} />
                 </span>

@@ -15,6 +15,7 @@ import { useCashierAuth } from "../lib/cashierAuth"
 import { shiftDate } from "../lib/stay"
 
 
+import { DateInput } from "../components/ui/date-input"
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
@@ -267,7 +268,7 @@ export default function CRS() {
         <CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-5">
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Check-in")}</span>
-            <input type="date" className={inputCls} value={checkIn}
+            <DateInput className={inputCls} value={checkIn}
               onChange={(e) => setCheckIn(e.target.value)} />
           </label>
           <label className="block">

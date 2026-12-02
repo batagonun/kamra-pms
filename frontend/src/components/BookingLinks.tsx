@@ -10,6 +10,7 @@ import { fmtMoney } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 import { Button } from "./ui/button"
 
+import { DateInput } from "./ui/date-input"
 const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
@@ -89,11 +90,11 @@ export default function BookingLinks({ property, slug }: { property: string; slu
         </label>
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-zinc-600">{translate("Check-in (optional)")}</span>
-          <input type="date" className={inputCls} value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
+          <DateInput className={inputCls} value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
         </label>
         <label className="block">
           <span className="mb-1 block text-sm font-medium text-zinc-600">{translate("Check-out (optional)")}</span>
-          <input type="date" className={inputCls} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
+          <DateInput className={inputCls} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
         </label>
         <label className="block sm:col-span-2">
           <span className="mb-1 block text-sm font-medium text-zinc-600">{translate("Source tag")}</span>

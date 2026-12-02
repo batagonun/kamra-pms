@@ -16,6 +16,7 @@ import CheckOutDialog from "./CheckOutDialog"
 import { CardNetworkPicker } from "./CardNetworkPicker"
 import { cardArgs, cardProblem, isCard } from "../lib/cardNetwork"
 
+import { DateInput } from "./ui/date-input"
 /** One group, in the order the desk works it. A "What to do next" box
  *  follows the group's stage (quotation, before arrival, arrival day, in
  *  house, settle the bill); below it three tabs: Guests (names, check-in,
@@ -605,10 +606,10 @@ export default function GroupControl({
           )}
           {datesOpen && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-zinc-50 px-3 py-2">
-              <input type="date" aria-label={translate("New arrival")} className={inputSm}
+              <DateInput aria-label={translate("New arrival")} className={inputSm}
                 value={newDates.check_in_date} onChange={(e) => setNewDates({ ...newDates, check_in_date: e.target.value })} />
               →
-              <input type="date" aria-label={translate("New departure")} className={inputSm}
+              <DateInput aria-label={translate("New departure")} className={inputSm}
                 value={newDates.check_out_date} onChange={(e) => setNewDates({ ...newDates, check_out_date: e.target.value })} />
               <Button
                 disabled={busy || !newDates.check_in_date || newDates.check_out_date <= newDates.check_in_date}
@@ -857,7 +858,7 @@ export default function GroupControl({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="mb-1 block font-medium text-zinc-600">{translate("Keep free rooms until")}</span>
-              <input type="date" className={`${inputSm} w-full`} value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
+              <DateInput className={`${inputSm} w-full`} value={cutoff} onChange={(e) => setCutoff(e.target.value)} />
               <span className="mt-1 block text-xs text-zinc-500">{translate("After this date, rooms without a guest name go back on sale.")}</span>
             </label>
             <label className="block text-sm">
