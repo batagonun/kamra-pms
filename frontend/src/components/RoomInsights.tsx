@@ -13,6 +13,7 @@ import { StatCard } from "./ui/stat-card"
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card"
 
 
+import { DateInput } from "./ui/date-input"
 type SortKey = "nights" | "occupancy_pct" | "revenue" | "out_of_service_nights" | "avg_clean_minutes"
 
 export default function RoomInsights(props: { onOpenRoom: (room: string) => void }) {
@@ -73,15 +74,13 @@ export default function RoomInsights(props: { onOpenRoom: (room: string) => void
             {t("Last {n} days", { n })}
           </button>
         ))}
-        <input
-          type="date"
+        <DateInput
           aria-label={t("From")}
           className="min-h-10 rounded-lg border border-zinc-200 px-2 text-sm"
           value={fromDate}
           onChange={(e) => setFromDate(e.target.value)}
         />
-        <input
-          type="date"
+        <DateInput
           aria-label={t("To")}
           className="min-h-10 rounded-lg border border-zinc-200 px-2 text-sm"
           value={toDate}

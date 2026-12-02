@@ -26,6 +26,8 @@ const MONEY_KEYS = new Set([
 export interface OptionSources {
   countries: string[]
   timezones: string[]
+  /** what each country pack sets up: picking a country fills these in */
+  packs?: { country: string; currency?: string | null; timezone?: string | null }[]
 }
 
 const same = (a: unknown, b: unknown) =>
@@ -44,7 +46,7 @@ function Control({
   onChange: (v: unknown) => void
   sources: OptionSources
 }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const id = `setting-${spec.key}`
   if (spec.type === "check")
     return (
@@ -59,9 +61,13 @@ function Control({
     return <ImageField hint="" value={String(value ?? "")} onChange={(v) => onChange(v)} />
   if (spec.type === "select") {
     let options = spec.options ?? []
-    if (spec.options_source) options = sources[spec.options_source]
+    if (spec.options_source) options = sources[spec.options_source as "countries" | "timezones"] ?? []
     const v = String(value ?? "")
     if (v && !options.includes(v)) options = [v, ...options]
+    // a picked list (countries) reads in the interface language's order,
+    // so "مصر" sits where an Arabic reader looks for it
+    if (spec.options_source === "countries")
+      options = [...options].sort((a, b) => t(a).localeCompare(t(b), lang))
     return (
       <select
         id={id}
@@ -259,7 +265,16 @@ export function ModulePage({
                 taxIdLabel={taxIdLabel}
                 onChange={(v) => {
                   setMsg(null)
-                  setDraft((d) => ({ ...d, [s.key]: v }))
+                  // a new country brings its pack's currency and clock, shown
+                  // before saving so the operator can still change them
+                  const pack = s.key === "country" ? sources.packs?.find((p) => p.country === v) : undefined
+                  const keys = new Set(module.sections.flatMap((x) => x.settings.map((y) => y.key)))
+                  setDraft((d) => ({
+                    ...d,
+                    [s.key]: v,
+                    ...(pack?.currency && keys.has("currency") ? { currency: pack.currency } : {}),
+                    ...(pack?.timezone && keys.has("timezone") ? { timezone: pack.timezone } : {}),
+                  }))
                 }}
               />
             ))}

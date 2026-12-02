@@ -67,6 +67,7 @@ import Economics from "./banquet/Economics"
 import MenuComposer from "./banquet/MenuComposer"
 import { t as translate, tn, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 export default function BanquetFunction() {
   useUILanguage()
   const { name = "" } = useParams()
@@ -648,16 +649,14 @@ function DetailTab({
               />
             </Field>
             <Field label={translate("Date")}>
-              <input
-                type="date"
+              <DateInput
                 className={inputCls}
                 value={get("event_date", "")}
                 onChange={(e) => set("event_date", e.target.value)}
               />
             </Field>
             <Field label={translate("Ends")} hint={translate("Blank for a single day")}>
-              <input
-                type="date"
+              <DateInput
                 className={inputCls}
                 value={get("end_date", "")}
                 onChange={(e) => set("end_date", e.target.value || null)}
@@ -798,8 +797,7 @@ function DetailTab({
               />
             </Field>
             <Field label={translate("Next follow-up")}>
-              <input
-                type="date"
+              <DateInput
                 className={inputCls}
                 value={get("follow_up_date", "")}
                 onChange={(e) => set("follow_up_date", e.target.value || null)}
@@ -810,8 +808,7 @@ function DetailTab({
                 label={translate("Hold expires")}
                 hint={translate("After this the hall is sellable again")}
               >
-                <input
-                  type="date"
+                <DateInput
                   className={inputCls}
                   value={get("tentative_until", "")}
                   onChange={(e) =>
@@ -858,8 +855,7 @@ function DetailTab({
               />
             </Field>
             <Field label={translate("Contract signed on")}>
-              <input
-                type="date"
+              <DateInput
                 className={inputCls}
                 value={get("contract_signed_on", "")}
                 onChange={(e) =>
@@ -1597,8 +1593,7 @@ function OpenItemsCard({
                   <option value={"Hotel"}>{translate("Hotel")}</option>
                   <option value={"Client"}>{translate("Client")}</option>
                 </select>
-                <input
-                  type="date"
+                <DateInput
                   className={inputCls + " sm:!w-36"}
                   value={r.due_date ?? ""}
                   onChange={(e) => edit(i, { due_date: e.target.value || null })}
@@ -1753,8 +1748,7 @@ function MoneyTab({
                     value={t.milestone ?? ""}
                     onChange={(e) => edit(i, { milestone: e.target.value })}
                   />
-                  <input
-                    type="date"
+                  <DateInput
                     className={inputCls + " sm:!w-36"}
                     value={t.due_date ?? ""}
                     onChange={(e) =>

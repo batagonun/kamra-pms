@@ -12,6 +12,7 @@ import { useT, t as translate } from "../lib/i18n"
 import { cn } from "../lib/utils"
 import { Button } from "../components/ui/button"
 
+import { DateInput } from "../components/ui/date-input"
 export interface SummaryRow {
   ingredient: string
   ingredient_name: string
@@ -94,9 +95,9 @@ export default function StockSummary({ outlets, outlet, onOpen }: {
         </select>
         {period === "custom" && (
           <>
-            <input type="date" className={box} value={custom[0]} aria-label={t("From")}
+            <DateInput className={box} value={custom[0]} aria-label={t("From")}
               onChange={(e) => e.target.value && setCustom([e.target.value, custom[1]])} />
-            <input type="date" className={box} value={custom[1]} aria-label={t("To")}
+            <DateInput className={box} value={custom[1]} aria-label={t("To")}
               onChange={(e) => e.target.value && setCustom([custom[0], e.target.value])} />
           </>
         )}
