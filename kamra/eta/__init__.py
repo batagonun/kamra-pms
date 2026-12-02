@@ -311,7 +311,7 @@ def poll_pending():
 	what failed to send."""
 	for name in frappe.get_all(RECORD, filters={"status": "Submitted"}, pluck="name", limit=200):
 		refresh_status(name)
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- scheduler job: keeps each document's ETA answer even if a later one fails; reviewed as intentional
 	cutoff = now_datetime() - timedelta(minutes=5)
 	for name in frappe.get_all(RECORD, filters={
 			"status": ["in", ["Pending", "Failed"]], "attempts": ["<", MAX_ATTEMPTS],
@@ -320,7 +320,7 @@ def poll_pending():
 		if rec.status == "Failed" and (rec.error or "").startswith("The buyer's ID"):
 			continue  # waits for the desk to add the ID, not for a retry
 		submit_record(name)
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- scheduler job: keeps each document's ETA answer even if a later one fails; reviewed as intentional
 
 
 def cancel_document(name: str, reason: str):
