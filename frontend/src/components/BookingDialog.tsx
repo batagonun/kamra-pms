@@ -34,6 +34,7 @@ import TillCard, { useTill } from "./TillCard"
 import { CardNetworkPicker } from "./CardNetworkPicker"
 import { cardProblem, isCard } from "../lib/cardNetwork"
 
+import { DateInput } from "./ui/date-input"
 /** Reservation.market_segment options (same list as the doctype). */
 const MARKET_SEGMENTS = ["Corporate", "Leisure", "Group", "MICE", "Government", "Wedding",
   "Long Stay", "Airline Crew", "Complimentary", "House Use"]
@@ -1537,8 +1538,7 @@ export function BookingDialog(props: {
 
                 <div className={"grid grid-cols-2 gap-3 " + (dayUse ? "sm:grid-cols-4" : "sm:grid-cols-5")}>
                   <Field label={t("Check-in")}>
-                    <input
-                      type="date"
+                    <DateInput
                       className={inputCls + (walkIn ? " bg-zinc-50 text-zinc-500" : "")}
                       min={todayLocal()}
                       value={form.check_in_date}
@@ -1589,8 +1589,7 @@ export function BookingDialog(props: {
                   ) : (
                     <>
                       <Field label={t("Check-out")}>
-                        <input
-                          type="date"
+                        <DateInput
                           className={inputCls}
                           min={shiftDate(form.check_in_date || todayLocal(), 1)}
                           value={outDraft ?? checkOut}

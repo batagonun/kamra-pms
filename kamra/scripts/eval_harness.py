@@ -6477,6 +6477,24 @@ def t_meal_plan_tax_inside():
 		frappe.db.set_value("Property", P, "rates_include_tax", saved)
 		frappe.clear_document_cache("Property", P)
 
+@check("extra guests: with tax inside the price, the bill adds no second tax")
+def t_extra_guest_tax_inside():
+	from kamra.folio import post_room_night
+	saved = frappe.db.get_value("Property", P, "rates_include_tax")
+	frappe.db.set_value("Property", P, "rates_include_tax", 1)
+	frappe.clear_document_cache("Property", P)
+	try:
+		res, folio = _in_house("Eval Extra Tax", "+91 70000 00758", "2036-06-06",
+		                       "2036-06-07", _ledger_room("L758"))
+		frappe.db.set_value("Reservation", res.name, "over_capacity_charge", 700)
+		post_room_night(frappe.get_doc("Reservation", res.name), "2036-06-06")
+		billed = sum(c.total for c in frappe.get_doc("Folio", folio).charges
+		             if c.charge_type == "Extra Guests")
+		assert abs(billed - 700) < 0.001, billed
+	finally:
+		frappe.db.set_value("Property", P, "rates_include_tax", saved)
+		frappe.clear_document_cache("Property", P)
+
 @check("ledger: night audit room nights and the no-show fee land on the ledger")
 def t132():
 	from kamra.folio import run_night_audit
@@ -12844,6 +12862,78 @@ def t_pos_refunds():
 		st.save_settings(P, "finance", {"use_cashier_tills": tills})
 
 
+@check("kitchen stock: an entry dated further back than the hotel allows is refused")
+def t_stock_backdate_limit():
+	from frappe.utils import add_days, nowdate
+
+	from kamra import inventory, settings
+
+	outlet, _dish = _eval_bill_outlet("Eval Backdate Limit")
+	cups = inventory.save_ingredient(P, "Eval Limit Cups", "pc", cost_per_unit=10)["name"]
+	day = lambda back: f"{add_days(nowdate(), -back)} 12:00:00"
+	line = [{"ingredient": cups, "qty": 1}]
+	settings.save_settings(P, "finance", {"stock_backdate_days": 2})
+	try:
+		try:
+			inventory.receive_stock(P, outlet, line, posted_at=day(3))
+			raise AssertionError("a delivery dated three days back was accepted with a two day limit")
+		except frappe.ValidationError as e:
+			assert "cannot be dated before" in str(e), e
+		inventory.receive_stock(P, outlet, line, posted_at=day(2))
+		assert inventory.entry_limit(P) == {"earliest": str(add_days(nowdate(), -2))}
+	finally:
+		settings.save_settings(P, "finance", {"stock_backdate_days": 0})
+	inventory.receive_stock(P, outlet, line, posted_at=day(30))
+	held = frappe.db.get_value("Ingredient Stock", f"{outlet}::{cups}", "qty_on_hand")
+	assert held == 2, held
+
+
+@check("restaurant orders export: typed text cannot run as a spreadsheet formula")
+def t_orders_export_formulas():
+	import csv
+	import io
+
+	from kamra import pos
+
+	outlet, dish = _eval_bill_outlet("Eval Export Cells")
+	order = pos.create_order(outlet, [{"menu_item": dish, "qty": 1}], table_no="=1+1")["order"]
+	frappe.db.set_value("POS Order", order, "customer_name", "@SUM(A1)")
+	rows = list(csv.reader(io.StringIO(pos.orders_export(outlet)["csv"].lstrip("\ufeff"))))
+	mine = next(r for r in rows if r[0] == order)
+	assert (mine[6], mine[8]) == ("'=1+1", "'@SUM(A1)"), (mine[6], mine[8])
+	assert float(mine[14]) > 0, mine[14]
+@check("POS refunds on a rupiah hotel go back in whole rupiah and still add up to what was paid")
+def t_pos_refunds_whole_units():
+	from kamra import pos, pos_refunds
+	from kamra import settings as st
+	outlet, dish = _eval_bill_outlet("Eval Rupiah Refunds")
+	tills = st.get_setting(P, "use_cashier_tills")
+	was = frappe.db.get_value("Property", P, ["currency", "require_cashier_pin"], as_dict=True)
+	st.save_settings(P, "finance", {"use_cashier_tills": 0})
+	frappe.db.set_value("Property", P, {"currency": "IDR", "require_cashier_pin": 0})
+	frappe.clear_document_cache("Property", P)
+	try:
+		order = pos.create_order(outlet, [{"menu_item": dish, "qty": 3}], table_no="R2")["order"]
+		pos.apply_discount(order, 50, "regular")
+		pos.pay_order(order, "Cash")
+		paid = frappe.db.get_value("POS Order", order, "paid_amount")
+		assert paid == 892.5, paid
+		row = frappe.get_doc("POS Order", order).items[0].name
+
+		def give():
+			return pos_refunds.refund_bill(
+				order, "items", "Cash", "POS-REF-WRONG", lines=[{"row": row, "qty": 1}],
+				idempotency_key=frappe.generate_hash(length=16))["amount"]
+
+		given = [give(), give(), give()]
+		assert given == [298, 298, 296.5], ("a third of 892.50 each time", given)
+	finally:
+		frappe.db.set_value("Property", P, {
+			"currency": was.currency, "require_cashier_pin": was.require_cashier_pin or 0})
+		frappe.clear_document_cache("Property", P)
+		st.save_settings(P, "finance", {"use_cashier_tills": tills})
+
+
 def execute():
 	global RT, ROOM
 	# frappe.locale.get_locale_value crashes (UnboundLocalError) when no
@@ -12901,6 +12991,7 @@ def execute():
 		           t_blacklisted_number_books_typed_name,
 		           t_change_guest_online_companions,
 		           t_night_prices_refused, t_folio_no_close_in_house,
+		           t_extra_guest_tax_inside,
 		           t_rates_include_levy, t_pos_outlet_levy, t_pos_outlet_receipt,
 		           t_audit_anomalies, t_early_arrival_check_in,
 		           t_ota_contact_never_drops_booking, t_card_network, t_card_network_agent_paths,
@@ -12908,7 +12999,9 @@ def execute():
 		           t_banquet_indent_outlet_shelf, t_kitchen_stock_foreign_outlet,
 		           t_stock_cost_average, t_stock_backdate_and_cancel,
 		           t_unsent_lines_take_stock, t_pos_refunds,
-		           t_meal_plan_tax_inside):
+		           t_pos_refunds_whole_units,
+		           t_meal_plan_tax_inside, t_stock_backdate_limit,
+		           t_orders_export_formulas):
 			fn()
 	finally:
 		frappe.flags.kamra_checkin_steps_off = False

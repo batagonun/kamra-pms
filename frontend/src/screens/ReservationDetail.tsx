@@ -49,6 +49,7 @@ import { useAuth } from "../lib/auth"
 import { cur, fmtAmount } from "../lib/money"
 import { t as translate, tn, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: number) =>
   `${cur()}` + fmtAmount(n || 0)
 
@@ -424,8 +425,7 @@ export default function ReservationDetail({
           <div className="grid grid-cols-2 gap-3">
             <label className="block">
               <span className="text-xs text-zinc-400">{translate("Check-in")}</span>
-              <input
-                type="date"
+              <DateInput
                 value={ci}
                 min={
                   // keep existing past check-in visible for in-house stays,
@@ -441,8 +441,7 @@ export default function ReservationDetail({
             </label>
             <label className="block">
               <span className="text-xs text-zinc-400">{translate("Check-out")}</span>
-              <input
-                type="date"
+              <DateInput
                 value={co}
                 disabled={!d.actions.can_amend}
                 onChange={(e) => setCo(e.target.value)}

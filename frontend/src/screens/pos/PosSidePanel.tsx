@@ -23,6 +23,7 @@ import { refundBadge, refundSlipHtml } from "../../lib/refunds"
 import RefundDialog from "./RefundDialog"
 
 
+import { DateInput } from "../../components/ui/date-input"
 export type ListState = "open" | "sent" | "paid" | "room" | "nc" | "closed" | "cancelled"
 
 interface ListRow {
@@ -407,13 +408,13 @@ function OrdersTab({ outlet, refreshKey, onOpenBill, onHistory }: {
         </label>
         <label className="text-xs text-zinc-500">
           <span className="mb-0.5 block font-medium">{t("From")}</span>
-          <input type="date" value={from} max={to || today} aria-label={t("From")}
+          <DateInput value={from} max={to || today} aria-label={t("From")}
             onChange={(e) => setFrom(e.target.value || today)}
             className="w-[9.5rem] rounded-lg border border-zinc-300 bg-white px-2 py-2 text-sm" />
         </label>
         <label className="text-xs text-zinc-500">
           <span className="mb-0.5 block font-medium">{t("To")}</span>
-          <input type="date" value={to} min={from} max={today} aria-label={t("To")}
+          <DateInput value={to} min={from} max={today} aria-label={t("To")}
             onChange={(e) => setTo(e.target.value || from)}
             className="w-[9.5rem] rounded-lg border border-zinc-300 bg-white px-2 py-2 text-sm" />
         </label>

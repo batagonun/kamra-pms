@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "./ui/card"
 import CameraCapture from "./CameraCapture"
 
 
+import { DateInput } from "./ui/date-input"
 export interface GuestDocs {
   id: {
     type: string | null
@@ -135,11 +136,11 @@ export default function GuestDocuments({ guestId, docs, onSaved }: {
           <div className="grid grid-cols-2 gap-3">
             <label className="block text-sm">
               <span className={label}>{t("Date of issue")}</span>
-              <input type="date" className={input} value={issued} onChange={(e) => setIssued(e.target.value)} />
+              <DateInput className={input} value={issued} onChange={(e) => setIssued(e.target.value)} />
             </label>
             <label className="block text-sm">
               <span className={label}>{t("Date of expiry")}</span>
-              <input type="date" className={cn(input, id.status === "expired" && "border-rose-300")}
+              <DateInput className={cn(input, id.status === "expired" && "border-rose-300")}
                 value={expires} min={issued || undefined} onChange={(e) => setExpires(e.target.value)} />
             </label>
           </div>

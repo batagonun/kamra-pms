@@ -128,7 +128,7 @@ export function DataTable<R>({ id, columns, rows, rowKey, onRowClick, exportName
           <thead className="text-xs uppercase text-zinc-400">
             <tr>
               {shown.map((c) => (
-                <th key={c.key} className="px-2 py-2 text-center font-medium">
+                <th key={c.key} className={`px-2 py-2 font-medium ${alignCls(c)}`}>
                   {c.noSort || !c.label ? c.label : (
                     <button type="button" className="inline-flex items-center gap-1 uppercase hover:text-zinc-700"
                       onClick={() => setSort((s) => s?.key === c.key

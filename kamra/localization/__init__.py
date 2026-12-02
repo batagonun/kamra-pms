@@ -556,8 +556,14 @@ def supported_countries() -> list[dict]:
 	generic pack with the currency the operator chooses."""
 	mapping = frappe.get_hooks("kamra_localization") or {}
 	out = []
+	seen = set()
 	for country, target in mapping.items():
 		path = target[-1] if isinstance(target, (list, tuple)) else target
+		# a spelling alias ("Brasil" for Brazil) keeps working for properties
+		# saved with it, but the list offers each country once
+		if path in seen:
+			continue
+		seen.add(path)
 		try:
 			pack = importlib.import_module(path)
 		except ModuleNotFoundError:
