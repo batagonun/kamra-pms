@@ -436,6 +436,30 @@ HK Building,مبنى
 HK Supervision Group,مجموعة إشراف
 HK Section Room,غرفة في قسم
 "Heads housekeeping: the department's layout, staff, grades and assignment plans. Always holds Housekeeping Supervisor too.",يرأس الإشراف الداخلي: مخطط القسم والعاملين والدرجات وخطط التوزيع. يحمل دائمًا دور مشرف الإشراف الداخلي أيضًا.
+A {0} plan covers at most {1} days.,الخطة ({0}) تغطي {1} يومًا على الأكثر.
+An ended plan cannot be changed.,لا يمكن تعديل خطة منتهية.
+Approved plan {0} already covers some of these days.,الخطة المعتمدة {0} تغطي بالفعل بعض هذه الأيام.
+Choose a section or a supervision group.,اختر قسمًا أو مجموعة إشراف.
+Give a reason for the daily change.,اذكر سبب التعديل اليومي.
+Give the plan's first and last day.,حدد أول يوم وآخر يوم في الخطة.
+Only a draft plan can be approved.,لا تُعتمد إلا خطة في حالة مسودة.
+"Row {0}: choose a section or a supervision group, not both.",الصف {0}: اختر قسمًا أو مجموعة إشراف، لا الاثنين معًا.
+Row {0}: the substitute must be someone else.,الصف {0}: يجب أن يكون البديل شخصًا آخر.
+Row {0}: {1} does not hold a supervisor grade.,الصف {0}: {1} ليس في درجة مشرف.
+Row {0}: {1} {2} belongs to another property.,الصف {0}: {1} {2} يتبع فندقًا آخر.
+Rows {0} and {1} cover the same {2} and shift.,الصفان {0} و{1} يغطيان {2} نفسه في الوردية نفسها.
+Rows {0} and {1} put the same person on the same shift.,الصفان {0} و{1} يضعان الشخص نفسه في الوردية نفسها.
+That plan belongs to another property.,هذه الخطة تتبع فندقًا آخر.
+The plan ends before it starts.,تاريخ نهاية الخطة يسبق تاريخ بدايتها.
+The plan has no lines.,الخطة لا تحتوي على بنود.
+{0} (copy),{0} (نسخة)
+{0} already has an assignment for this day and shift.,{0} له توزيع بالفعل في هذا اليوم وهذه الوردية.
+{0} is not active.,{0} غير نشط.
+Only a draft plan can be deleted. End an approved plan instead.,لا تُحذف إلا الخطة المسودة. أنهِ الخطة المعتمدة بدلًا من حذفها.
+HK Assignment Plan,خطة توزيع الإشراف الداخلي
+HK Plan Line,بند خطة التوزيع
+HK Daily Assignment,التوزيع اليومي للإشراف الداخلي
+Weekly,أسبوعي
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.
