@@ -395,3 +395,5 @@ A cancellation needs a reason.,الإلغاء يتطلب ذكر السبب.
 Only a failed or rejected document can be sent again.,لا يُعاد إرسال إلا مستند فشل إرساله أو رُفض.
 No ETA document for {0}.,لا يوجد مستند فاتورة إلكترونية للرقم {0}.
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
+"Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
+"Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.
