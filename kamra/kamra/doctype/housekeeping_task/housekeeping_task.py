@@ -18,6 +18,9 @@ def sla_minutes(property: str | None, priority: str | None) -> int:
 
 class HousekeepingTask(Document):
 	def before_insert(self):
+		# credits, and the section's attendant when assigning by section
+		from kamra.hk_tasks import auto_assign
+		auto_assign(self)
 		if self.task_type == "Inspection" and not self.clean_task and self.room:
 			# the clean this inspection checks: its attendant owns the pass
 			# rate (kamra.housekeeping.hk_quality)

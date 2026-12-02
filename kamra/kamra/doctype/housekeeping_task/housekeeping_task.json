@@ -17,6 +17,9 @@
   "assigned_to_user",
   "assignment_status",
   "due_by",
+  "credits",
+  "dnd_since",
+  "dnd_alert",
   "notes",
   "reservation",
   "reject_reason",
@@ -49,7 +52,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Task Type",
-   "options": "Checkout Clean\nStayover Clean\nDeep Clean\nInspection\nMaintenance"
+   "options": "Checkout Clean\nStayover Clean\nDeep Clean\nInspection\nMaintenance\nTurndown"
   },
   {
    "fieldname": "column_break_a",
@@ -92,6 +95,28 @@
    "fieldname": "due_by",
    "fieldtype": "Datetime",
    "label": "Due By"
+  },
+  {
+   "fieldname": "credits",
+   "fieldtype": "Float",
+   "label": "Credits",
+   "precision": "2",
+   "read_only": 1,
+   "description": "Workload credits for this room (Settings > Housekeeping)."
+  },
+  {
+   "fieldname": "dnd_since",
+   "fieldtype": "Datetime",
+   "label": "DND since",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dnd_alert",
+   "fieldtype": "Int",
+   "label": "DND alert level",
+   "default": "0",
+   "hidden": 1,
+   "read_only": 1
   },
   {
    "fieldname": "notes",

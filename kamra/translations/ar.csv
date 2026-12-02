@@ -472,6 +472,10 @@ Room {0}: unknown status {1}.,الغرفة {0}: حالة غير معروفة {1}
 HK Section Sheet,كشف القسم
 HK Sheet Line,بند كشف القسم
 Section sheet,كشف القسم
+Turndown,Turndown (الخدمة المسائية)
+Credits,النقاط
+DND since,DND منذ
+This room belongs to another property.,هذه الغرفة تابعة لفندق آخر.
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.
