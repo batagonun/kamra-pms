@@ -16,10 +16,12 @@ import {
   inr,
   LAUNDRY_SERVICES,
   laundryApi,
+  ratesFor,
   STATUS_TONE,
   useLaundryBoard,
   type LaundryOrder,
   type OrderType,
+  type LinenStock,
   type Rate,
   type Room,
 } from "./laundry/shared"
@@ -49,7 +51,7 @@ const inputCls =
   "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm " +
   "focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
 
-type Tab = "board" | "menu" | "billing"
+type Tab = "board" | "linen" | "menu" | "billing"
 
 export default function Laundry() {
   const { t, tn } = useT()
@@ -105,8 +107,12 @@ export default function Laundry() {
     reason: string
   } | null>(null)
 
+  const countRates = counting ? ratesFor(rates, counting.orderType) : []
+  const noLinenList =
+    counting?.orderType === "House" &&
+    !rates.some((r) => r.category === "House Linen")
   const countTotal = counting
-    ? rates.reduce(
+    ? countRates.reduce(
         (s, r) =>
           s +
           (counting.qty[r.name] || 0) *
@@ -126,7 +132,7 @@ export default function Laundry() {
 
   async function submitCollect() {
     if (!counting || countPieces === 0) return
-    const items = rates
+    const items = countRates
       .filter((r) => (counting.qty[r.name] || 0) > 0)
       .map((r) => ({
         item_name: r.item_name,
@@ -404,6 +410,7 @@ export default function Laundry() {
         {(
           [
             ["board", t("Board")],
+            ["linen", t("House linen")],
             ["menu", t("Price menu")],
             ["billing", t("Billing")],
           ] as [Tab, string][]
@@ -452,6 +459,18 @@ export default function Laundry() {
           canEdit={canEditRates}
           canDelete={canDeleteRates}
           onChanged={reload}
+        />
+      )}
+
+      {tab === "linen" && (
+        <LinenStockPanel
+          property={property}
+          canEdit={canEditRates}
+          hasList={rates.some((r) => r.category === "House Linen")}
+          onSeeded={() => {
+            reload()
+            setTab("menu")
+          }}
         />
       )}
 
@@ -591,8 +610,13 @@ export default function Laundry() {
               value={counting.express}
               onChange={(v) => setCounting({ ...counting, express: v })}
             />
+            {noLinenList && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                {t("No house linen list yet - the guest items are shown. Add the hotel's linen in the House linen tab.")}
+              </p>
+            )}
             <div className="space-y-1">
-              {rates.map((r) => {
+              {countRates.map((r) => {
                 const q = counting.qty[r.name] || 0
                 const price = counting.express ? r.express_rate : r.rate
                 return (
@@ -607,10 +631,11 @@ export default function Laundry() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
-                        {r.item_name}
+                        {translate(r.item_name)}
                       </p>
                       <p className="text-xs text-zinc-400">
-                        {translate(r.service_type)} · {cur()}{inr(price)}
+                        {translate(r.service_type)}
+                        {price > 0 ? <> · {cur()}{inr(price)}</> : null}
                       </p>
                     </div>
                     <Stepper
@@ -634,7 +659,7 @@ export default function Laundry() {
                   </div>
                 )
               })}
-              {rates.length === 0 && (
+              {countRates.length === 0 && (
                 <p className="py-4 text-center text-sm text-zinc-400">
                   {t("No rate card yet - add laundry rates in the Price menu tab.")}
                 </p>
@@ -687,7 +712,7 @@ export default function Laundry() {
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
-                        {it.item_name}
+                        {translate(it.item_name)}
                       </p>
                       <p className="text-xs text-zinc-400">
                         {translate(it.service_type)} · {t("collected {n}", { n: it.qty })}
@@ -895,8 +920,11 @@ function PriceMenu({
     service: string
     rate: string
     express: string
+    category: string
+    par: string
   } | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const linen = form?.category === "House Linen"
 
   const save = useCallback(async () => {
     if (!form) return
@@ -907,8 +935,10 @@ function PriceMenu({
         name: form.name || null,
         item_name: form.item,
         service_type: form.service,
-        rate: form.rate,
+        rate: form.rate || 0,
         express_rate: form.express || null,
+        category: form.category,
+        par_stock: form.category === "House Linen" ? form.par || 0 : 0,
       })
       setForm(null)
       onChanged()
@@ -927,14 +957,24 @@ function PriceMenu({
           </p>
         </div>
         {canEdit && (
-          <Button
-            variant="outline"
-            onClick={() =>
-              setForm({ item: "", service: "Wash & Iron", rate: "", express: "" })
-            }
-          >
-            {t("Add rate")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                setForm({ item: "", service: "Wash & Iron", rate: "", express: "", category: "Guest", par: "" })
+              }
+            >
+              {t("Add rate")}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() =>
+                setForm({ item: "", service: "Wash & Iron", rate: "", express: "", category: "House Linen", par: "" })
+              }
+            >
+              {t("Add linen item")}
+            </Button>
+          </div>
         )}
       </CardHeader>
       <CardContent>
@@ -945,9 +985,18 @@ function PriceMenu({
         )}
         {form && (
           <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-zinc-50 p-2">
+            <select
+              className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+              value={form.category}
+              aria-label={t("Category")}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+            >
+              <option value="Guest">{t("Guest item")}</option>
+              <option value="House Linen">{t("House linen")}</option>
+            </select>
             <input
               className="w-36 rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
-              placeholder={t("Item (Shirt…)")}
+              placeholder={linen ? t("Item (Pillowcase…)") : t("Item (Shirt…)")}
               value={form.item}
               onChange={(e) => setForm({ ...form, item: e.target.value })}
               autoFocus
@@ -963,7 +1012,7 @@ function PriceMenu({
             </select>
             <input
               className="w-24 rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
-              placeholder={t("Rate {cur}", { cur: cur() })}
+              placeholder={linen ? t("Cost {cur} (opt)", { cur: cur() }) : t("Rate {cur}", { cur: cur() })}
               inputMode="numeric"
               value={form.rate}
               onChange={(e) =>
@@ -982,7 +1031,16 @@ function PriceMenu({
                 })
               }
             />
-            <Button disabled={!form.item.trim() || !form.rate} onClick={save}>
+            {linen && (
+              <input
+                className="w-32 rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
+                placeholder={t("Pieces owned")}
+                inputMode="numeric"
+                value={form.par}
+                onChange={(e) => setForm({ ...form, par: e.target.value.replace(/[^\d]/g, "") })}
+              />
+            )}
+            <Button disabled={!form.item.trim() || (!linen && !form.rate)} onClick={save}>
               {t("Save")}
             </Button>
             <Button variant="ghost" onClick={() => setForm(null)}>
@@ -997,56 +1055,196 @@ function PriceMenu({
             })}
           </p>
         ) : (
+          <div className="space-y-5">
+            {(["Guest", "House Linen"] as const).map((cat) => {
+              const list = rates.filter((r) => (r.category || "Guest") === cat)
+              if (!list.length) return null
+              const isLinen = cat === "House Linen"
+              return (
+                <div key={cat}>
+                  <h3 className="mb-1 text-sm font-semibold text-zinc-700">
+                    {isLinen ? t("House linen (not billed)") : t("Guest price card")}
+                  </h3>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs uppercase tracking-wide text-zinc-400">
+                        <th className="py-1.5">{t("Item")}</th>
+                        <th>{t("Service")}</th>
+                        <th className="text-right">{isLinen ? t("Cost") : t("Rate")}</th>
+                        <th className="text-right">{isLinen ? t("Pieces owned") : t("Express")}</th>
+                        {canEdit && <th />}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {list.map((r) => (
+                        <tr key={r.name} className="border-t border-zinc-100">
+                          <td className="py-1.5 font-medium">{translate(r.item_name)}</td>
+                          <td className="text-zinc-500">{translate(r.service_type)}</td>
+                          <td className="text-right tabular-nums">
+                            {isLinen && !r.rate ? "-" : <>{cur()}{inr(r.rate)}</>}
+                          </td>
+                          <td className="text-right tabular-nums text-zinc-500">
+                            {isLinen ? (r.par_stock || "-") : <>{cur()}{inr(r.express_rate)}</>}
+                          </td>
+                          {canEdit && (
+                            <td className="text-right">
+                              <button
+                                className="text-xs font-medium text-brand-700 hover:underline"
+                                onClick={() =>
+                                  setForm({
+                                    name: r.name,
+                                    item: r.item_name,
+                                    service: r.service_type,
+                                    rate: r.rate ? String(r.rate) : "",
+                                    express: "",
+                                    category: r.category || "Guest",
+                                    par: r.par_stock ? String(r.par_stock) : "",
+                                  })
+                                }
+                              >
+                                {t("Edit")}
+                              </button>
+                              {canDelete && (
+                                <button
+                                  className="ms-2 text-xs text-zinc-400 hover:text-rose-600"
+                                  onClick={async () => {
+                                    await call("kamra.laundry.delete_laundry_rate", {
+                                      name: r.name,
+                                    })
+                                    onChanged()
+                                  }}
+                                >
+                                  {t("Delete")}
+                                </button>
+                              )}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** The hotel's own linen: how many pieces of each item are at the laundry
+ * right now (sent on open house bags, minus what came back), how many the
+ * hotel owns, what is left on the floors, and what came back short. */
+function LinenStockPanel({
+  property,
+  canEdit,
+  hasList,
+  onSeeded,
+}: {
+  property: string
+  canEdit: boolean
+  hasList: boolean
+  onSeeded: () => void
+}) {
+  const { t } = useT()
+  const [data, setData] = useState<LinenStock | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(() => {
+    laundryApi
+      .linenStock(property)
+      .then(setData)
+      .catch((e) => setErr(serverError(e)))
+  }, [property])
+  useEffect(() => {
+    load()
+    const id = setInterval(load, 20_000)
+    return () => clearInterval(id)
+  }, [load])
+
+  const seed = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await laundryApi.seedHouseLinen(property)
+      onSeeded()
+    } catch (e) {
+      setErr(serverError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // what is out (or short) first, then the rest in the reader's alphabet
+  const rows = [...(data?.items ?? [])].sort(
+    (a, b) =>
+      b.at_laundry - a.at_laundry ||
+      b.missing - a.missing ||
+      translate(a.item_name).localeCompare(translate(b.item_name)),
+  )
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>{t("House linen at the laundry")}</CardTitle>
+          <p className="mt-0.5 text-xs text-zinc-400">
+            {t("Pieces of each item sent on open house bags and not yet returned. Set the pieces owned in the Price menu to see what is left on the floors.")}
+          </p>
+        </div>
+        {canEdit && !hasList && (
+          <Button variant="outline" disabled={busy} onClick={seed}>
+            {t("Add the standard linen list")}
+          </Button>
+        )}
+      </CardHeader>
+      <CardContent>
+        {err && (
+          <p className="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            {translate(err)}
+          </p>
+        )}
+        {data && (
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <Stat label={t("Pieces at the laundry")} value={data.at_laundry} />
+            <Stat label={t("Open house bags")} value={data.open_bags} />
+            <Stat label={t("Short in the last {n} days", { n: data.days })} value={data.missing} />
+          </div>
+        )}
+        {rows.length === 0 ? (
+          <p className="py-3 text-sm text-zinc-400">
+            {hasList
+              ? t("No house linen at the laundry right now.")
+              : t("No house linen list yet. Add the standard list, or add items in the Price menu.")}
+          </p>
+        ) : (
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs uppercase tracking-wide text-zinc-400">
-                <th className="py-1.5">{t("Item")}</th>
-                <th>{t("Service")}</th>
-                <th className="text-right">{t("Rate")}</th>
-                <th className="text-right">{t("Express")}</th>
-                {canEdit && <th />}
+              <tr className="text-xs uppercase tracking-wide text-zinc-400">
+                <th className="py-1.5 text-left">{t("Item")}</th>
+                <th className="text-right">{t("Sent")}</th>
+                <th className="text-right">{t("Returned")}</th>
+                <th className="text-right">{t("At the laundry")}</th>
+                <th className="text-right">{t("Pieces owned")}</th>
+                <th className="text-right">{t("On the floors")}</th>
+                <th className="text-right">{t("Short")}</th>
               </tr>
             </thead>
             <tbody>
-              {rates.map((r) => (
-                <tr key={r.name} className="border-t border-zinc-100">
-                  <td className="py-1.5 font-medium">{r.item_name}</td>
-                  <td className="text-zinc-500">{translate(r.service_type)}</td>
-                  <td className="text-right tabular-nums">{cur()}{inr(r.rate)}</td>
-                  <td className="text-right tabular-nums text-zinc-500">
-                    {cur()}{inr(r.express_rate)}
+              {rows.map((r) => (
+                <tr key={r.item_name} className="border-t border-zinc-100">
+                  <td className="py-1.5 font-medium">{translate(r.item_name)}</td>
+                  <td className="text-right tabular-nums">{r.sent}</td>
+                  <td className="text-right tabular-nums">{r.returned}</td>
+                  <td className={cn("text-right font-semibold tabular-nums", r.at_laundry > 0 && "text-amber-700")}>
+                    {r.at_laundry}
                   </td>
-                  {canEdit && (
-                    <td className="text-right">
-                      <button
-                        className="text-xs font-medium text-brand-700 hover:underline"
-                        onClick={() =>
-                          setForm({
-                            name: r.name,
-                            item: r.item_name,
-                            service: r.service_type,
-                            rate: String(r.rate),
-                            express: "",
-                          })
-                        }
-                      >
-                        {t("Edit")}
-                      </button>
-                      {canDelete && (
-                        <button
-                          className="ml-2 text-xs text-zinc-400 hover:text-rose-600"
-                          onClick={async () => {
-                            await call("kamra.laundry.delete_laundry_rate", {
-                              name: r.name,
-                            })
-                            onChanged()
-                          }}
-                        >
-                          {t("Delete")}
-                        </button>
-                      )}
-                    </td>
-                  )}
+                  <td className="text-right tabular-nums text-zinc-500">{r.par_stock || "-"}</td>
+                  <td className="text-right tabular-nums">{r.available ?? "-"}</td>
+                  <td className={cn("text-right tabular-nums", r.missing > 0 && "text-rose-700")}>
+                    {r.missing}
+                  </td>
                 </tr>
               ))}
             </tbody>

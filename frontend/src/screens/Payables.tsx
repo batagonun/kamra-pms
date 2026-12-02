@@ -9,6 +9,7 @@ import { fmtMoney, taxLabel, taxRates, useLocale } from "../lib/money"
 import { useAuth } from "../lib/auth"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 // Accounts payable: suppliers and the bills the hotel owes them. Every
 // figure (tax, total, still owed, aging) comes from kamra.payables.
 // Finance and Hotel Admin enter and pay approved bills; only Hotel Admin approves.
@@ -402,9 +403,9 @@ function NewBill(props: { vendors: Vendor[]; categories: string[]; onClose: () =
               {props.categories.map((c) => <option key={c} value={c}>{translate(c)}</option>)}
             </select>
           </Field>
-          <Field label="Bill date"><input type="date" className={field} value={billDate} max={today()} onChange={(e) => setBillDate(e.target.value)} /></Field>
+          <Field label="Bill date"><DateInput className={field} value={billDate} max={today()} onChange={(e) => setBillDate(e.target.value)} /></Field>
           <Field label="Due date">
-            <input type="date" className={field} value={due} min={billDate} onChange={(e) => setDue(e.target.value)} />
+            <DateInput className={field} value={due} min={billDate} onChange={(e) => setDue(e.target.value)} />
           </Field>
           <Field label="Amount before tax"><input className={field} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label={translate("{v0} rate %", { v0: taxLabel() })}>
@@ -495,7 +496,7 @@ function PayBill(props: { bill: Bill; onClose: () => void; onPaid: () => void })
         {err ? <p className="text-rose-600">{translate(err)}</p> : null}
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount"><input className={field} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-          <Field label="Date"><input type="date" className={field} value={date} min={b.bill_date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Date"><DateInput className={field} value={date} min={b.bill_date} max={today()} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Paid by">
             <select className={field} value={mode} onChange={(e) => setMode(e.target.value)}>
               {modes.map((m) => <option key={m} value={m}>{translate(m)}</option>)}

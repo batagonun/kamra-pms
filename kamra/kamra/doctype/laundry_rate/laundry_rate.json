@@ -8,10 +8,12 @@
  "field_order": [
   "property",
   "item_name",
+  "category",
   "service_type",
   "column_break_a",
   "rate",
   "express_rate",
+  "par_stock",
   "disabled"
  ],
  "fields": [
@@ -30,6 +32,16 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "category",
+   "fieldtype": "Select",
+   "label": "Category",
+   "options": "Guest\nHouse Linen",
+   "default": "Guest",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "Guest = items guests send (priced and billed). House Linen = the hotel's own linen and uniforms (never billed)."
+  },
+  {
    "fieldname": "service_type",
    "fieldtype": "Select",
    "label": "Service",
@@ -45,8 +57,8 @@
    "fieldname": "rate",
    "fieldtype": "Currency",
    "label": "Rate",
-   "reqd": 1,
-   "in_list_view": 1
+   "in_list_view": 1,
+   "description": "Guest price. For house linen, an optional internal cost per piece."
   },
   {
    "fieldname": "express_rate",
@@ -55,13 +67,21 @@
    "description": "Blank = 1.5× the normal rate."
   },
   {
+   "fieldname": "par_stock",
+   "fieldtype": "Int",
+   "label": "Pieces owned (par stock)",
+   "depends_on": "eval:doc.category=='House Linen'",
+   "non_negative": 1,
+   "description": "How many of this item the hotel owns in total, so the laundry screen can show what is in circulation."
+  },
+  {
    "fieldname": "disabled",
    "fieldtype": "Check",
    "label": "Disabled"
   }
  ],
  "links": [],
- "modified": "2026-09-28 12:51:22.820746",
+ "modified": "2026-12-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Laundry Rate",

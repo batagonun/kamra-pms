@@ -2781,12 +2781,30 @@
 "Kamra Agent",
 "System Manager"
 ],
+"laundry.linen_stock": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"System Manager"
+],
 "laundry.request_pickup": [
 "Administrator",
 "Front Desk",
 "Hotel Admin",
 "Housekeeping",
 "Housekeeping Supervisor",
+"Kamra Agent",
+"System Manager"
+],
+"laundry.seed_house_linen": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
 "Kamra Agent",
 "System Manager"
 ],

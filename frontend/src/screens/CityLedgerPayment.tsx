@@ -6,6 +6,7 @@ import { Sheet } from "../components/ui/sheet"
 import { fmtMoney, locale } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 // Record a company's payment against its city ledger (AR) balance. The
 // server (kamra.ledger.city_ledger_settle) decides what it clears; this
 // screen previews the allocation and asks for a confirm first.
@@ -363,8 +364,7 @@ export default function CityLedgerPayment(props: {
             </label>
             <label className="text-sm">
               <span className="mb-1 block text-zinc-500">{translate("Received on")}</span>
-              <input
-                type="date"
+              <DateInput
                 className="w-full rounded-lg border border-zinc-300 px-2 py-1.5"
                 value={receivedOn}
                 onChange={(e) => setReceivedOn(e.target.value)}

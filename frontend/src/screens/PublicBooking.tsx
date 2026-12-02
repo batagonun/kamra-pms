@@ -43,6 +43,7 @@ import ChildAges, {
 } from "../components/ChildAges"
 
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: number) =>
   fmtAmount(n)
 const money = (n: number) => `${cur()}${inr(n)}`
@@ -995,8 +996,7 @@ export default function PublicBooking() {
               <div className={`grid grid-cols-2 gap-3 ${p.pets_allowed ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Check-in")}</span>
-                  <input
-                    type="date"
+                  <DateInput
                     className={inputCls}
                     value={search.check_in_date}
                     min={todayPlus(0)}
@@ -1015,8 +1015,7 @@ export default function PublicBooking() {
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-zinc-500">{t("Check-out")}</span>
-                  <input
-                    type="date"
+                  <DateInput
                     className={inputCls}
                     value={search.check_out_date}
                     min={addDays(search.check_in_date, minNights)}

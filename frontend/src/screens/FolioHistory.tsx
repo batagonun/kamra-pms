@@ -7,6 +7,7 @@ import { Badge } from "../components/ui/badge"
 import { fmtAmount } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: unknown) =>
   fmtAmount(n ?? 0)
 
@@ -100,8 +101,7 @@ export default function FolioHistory() {
           </select>
           <label className="flex items-center gap-1 text-xs text-zinc-500">
             {translate("Closed from")}
-            <input
-              type="date"
+            <DateInput
               className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
@@ -109,8 +109,7 @@ export default function FolioHistory() {
           </label>
           <label className="flex items-center gap-1 text-xs text-zinc-500">
             {translate("To")}
-            <input
-              type="date"
+            <DateInput
               className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
               value={toDate}
               min={fromDate || undefined}

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { fmtMoney, taxLabel, useLocale } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 // Management P&L (/profit-and-loss) and balance sheet (/balance-sheet),
 // from kamra.books. Not statutory accounts: the screen says so.
 
@@ -124,9 +125,9 @@ function ProfitAndLoss() {
       <div className="flex flex-wrap items-end gap-2">
         <Button variant="outline" onClick={() => setRange(monthRange(0))}>{translate("This month")}</Button>
         <Button variant="outline" onClick={() => setRange(monthRange(-1))}>{translate("Last month")}</Button>
-        <input type="date" className={input} value={range[0]} onChange={(e) => setRange([e.target.value, range[1]])} />
+        <DateInput className={input} value={range[0]} onChange={(e) => setRange([e.target.value, range[1]])} />
         <span className="pb-2 text-zinc-400">{translate("to")}</span>
-        <input type="date" className={input} value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
+        <DateInput className={input} value={range[1]} onChange={(e) => setRange([range[0], e.target.value])} />
       </div>
       {err ? <p className="text-sm text-rose-600">{translate(err)}</p> : null}
       {data ? (
@@ -186,7 +187,7 @@ function BalanceSheet() {
     <>
       <label className="flex items-center gap-2 text-sm text-zinc-600">
         {translate("As of")}
-        <input type="date" className={input} value={asOf} max={iso(new Date())} onChange={(e) => setAsOf(e.target.value)} />
+        <DateInput className={input} value={asOf} max={iso(new Date())} onChange={(e) => setAsOf(e.target.value)} />
       </label>
       {err ? <p className="text-sm text-rose-600">{translate(err)}</p> : null}
       {data ? (

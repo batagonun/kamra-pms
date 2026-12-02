@@ -19,6 +19,7 @@ import CheckInDialog from "../components/CheckInDialog"
 import RoomChangeDialog from "../components/RoomChangeDialog"
 
 
+import { DateInput } from "../components/ui/date-input"
 /** The tape chart: rooms × dates, bookings as bars. Click a bar to open the
  *  stay panel (move room, change dates, check in / out); with a mouse, drag a
  *  bar to another room or drag its ends to change dates. Every change goes
@@ -477,7 +478,7 @@ export default function TapeChart() {
             onClick={() => setStart(shiftDate(start, mode === "day" ? -7 : -1) || todayIso())}>
             <ChevronLeft className="size-4 rtl:rotate-180" />
           </Button>
-          <input type="date" className={cn(inputCls, "w-40")} value={start}
+          <DateInput className={cn(inputCls, "w-40")} value={start}
             onChange={(e) => setStart(e.target.value)} />
           <Button variant="outline" aria-label={t("Next")}
             onClick={() => setStart(shiftDate(start, mode === "day" ? 7 : 1) || todayIso())}>
@@ -904,13 +905,13 @@ export default function TapeChart() {
                 <div className="grid grid-cols-2 gap-3">
                   <label className="block">
                     <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Check-in")}</span>
-                    <input type="date" className={inputCls} value={draft.check_in}
+                    <DateInput className={inputCls} value={draft.check_in}
                       disabled={sel.status === "Checked In"}
                       onChange={(e) => setDraft({ ...draft, check_in: e.target.value })} />
                   </label>
                   <label className="block">
                     <span className="mb-1.5 block text-sm font-medium text-zinc-600">{t("Check-out")}</span>
-                    <input type="date" className={inputCls} value={draft.check_out}
+                    <DateInput className={inputCls} value={draft.check_out}
                       min={draft.check_in}
                       onChange={(e) => setDraft({ ...draft, check_out: e.target.value })} />
                   </label>

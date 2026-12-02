@@ -13,6 +13,7 @@ import { listResource } from "../lib/resource"
 import { useAuth } from "../lib/auth"
 import { useT } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const ADMIN = ["Hotel Admin", "System Manager", "Administrator"]
 
 interface Facility {
@@ -373,7 +374,7 @@ function Bookings({ property, facilities, stays, customers, admin, onError, onRe
     <div className="space-y-3">
       <div className="space-y-2 rounded-2xl border border-zinc-200 bg-white p-4">
         <div className="grid gap-2 sm:grid-cols-2">
-          <input type="date" className={inputCls} value={day} onChange={(e) => setDay(e.target.value)} aria-label={t("Day")} />
+          <DateInput className={inputCls} value={day} onChange={(e) => setDay(e.target.value)} aria-label={t("Day")} />
           <select className={inputCls} value={facility} onChange={(e) => setFacility(e.target.value)} aria-label={t("Facility")}>
             {facilities.map((f) => <option key={f.name} value={f.name}>{f.facility_name}</option>)}
           </select>
@@ -582,8 +583,8 @@ function Report({ property, onError }: { property: string; onError: (e: string) 
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 text-sm">
       <div className="flex flex-wrap gap-2">
-        <input type="date" className={inputCls + " max-w-44"} value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t("From")} />
-        <input type="date" className={inputCls + " max-w-44"} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} />
+        <DateInput className={inputCls + " max-w-44"} value={from} onChange={(e) => setFrom(e.target.value)} aria-label={t("From")} />
+        <DateInput className={inputCls + " max-w-44"} value={to} onChange={(e) => setTo(e.target.value)} aria-label={t("To")} />
       </div>
       {data && (
         <>

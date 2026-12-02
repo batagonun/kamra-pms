@@ -7,9 +7,11 @@ import { cur } from "../lib/money"
 import {
   ExpressToggle,
   inr,
+  ratesFor,
   STATUS_TONE,
   useLaundryBoard,
   type LaundryOrder,
+  type OrderType,
   type Room,
 } from "./laundry/shared"
 import { t as translate, useUILanguage } from "../lib/i18n"
@@ -26,7 +28,8 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
   const { board, rates, error, busy, act } = useLaundryBoard(property)
   // sheets
   const [pickup, setPickup] = useState<{ room: string; notes: string; express: boolean } | null>(null)
-  const [counting, setCounting] = useState<{ order: string | null; room: string; express: boolean; qty: Record<string, number> } | null>(null)
+  const [counting, setCounting] = useState<{ order: string | null; room: string; express: boolean; qty: Record<string, number>; orderType?: OrderType } | null>(null)
+  const countRates = counting ? ratesFor(rates, counting.orderType) : []
   const [returning, setReturning] = useState<{ order: LaundryOrder; back: Record<string, number>; note: string } | null>(null)
 
   const occupied = useMemo(
@@ -34,7 +37,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
     [rooms])
 
   const countTotal = counting
-    ? rates.reduce((s, r) => s + (counting.qty[r.name] || 0) *
+    ? countRates.reduce((s, r) => s + (counting.qty[r.name] || 0) *
         (counting.express ? r.express_rate : r.rate), 0)
     : 0
   const countPieces = counting
@@ -42,7 +45,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
 
   async function submitCollect() {
     if (!counting || countPieces === 0) return
-    const items = rates
+    const items = countRates
       .filter((r) => (counting.qty[r.name] || 0) > 0)
       .map((r) => ({ item_name: r.item_name, service_type: r.service_type, qty: counting.qty[r.name] }))
     await act(async () => {
@@ -102,7 +105,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
           <button
             className="flex-1 rounded-xl bg-brand-600 py-2.5 text-sm font-semibold text-white"
             disabled={busy}
-            onClick={() => setCounting({ order: o.name, room: o.room, express: !!o.express, qty: {} })}>{translate("Collect & count")}</button>
+            onClick={() => setCounting({ order: o.name, room: o.room, express: !!o.express, qty: {}, orderType: (o.order_type as OrderType) || "Guest" })}>{translate("Collect & count")}</button>
         )}
         {o.status === "Collected" && (
           <button
@@ -224,7 +227,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
           )}
           <ExpressToggle value={counting.express} onChange={(v) => setCounting({ ...counting, express: v })} />
           <div className="max-h-72 space-y-1 overflow-y-auto">
-            {rates.map((r) => {
+            {countRates.map((r) => {
               const q = counting.qty[r.name] || 0
               const price = counting.express ? r.express_rate : r.rate
               return (
@@ -232,8 +235,8 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
                   className={cn("flex items-center gap-2 rounded-xl border px-3 py-2",
                     q > 0 ? "border-brand-300 bg-brand-50" : "border-zinc-200")}>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{r.item_name}</p>
-                    <p className="text-xs text-zinc-400">{translate(r.service_type)} · {cur()}{inr(price)}</p>
+                    <p className="truncate text-sm font-medium">{translate(r.item_name)}</p>
+                    <p className="text-xs text-zinc-400">{translate(r.service_type)}{price > 0 ? <> · {cur()}{inr(price)}</> : null}</p>
                   </div>
                   <button className="rounded-lg border border-zinc-300 p-1.5" aria-label={translate("less")}
                     onClick={() => setCounting({ ...counting, qty: { ...counting.qty, [r.name]: Math.max(0, q - 1) } })}>
@@ -247,7 +250,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
                 </div>
               )
             })}
-            {rates.length === 0 && (
+            {countRates.length === 0 && (
               <p className="py-4 text-center text-sm text-zinc-400">{translate("No rate card yet - add laundry rates in Settings.")}</p>
             )}
           </div>
@@ -274,7 +277,7 @@ export default function HkLaundry({ rooms }: { rooms: Room[] }) {
               return (
                 <div key={it.name} className="flex items-center gap-2 rounded-xl border border-zinc-200 px-3 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{it.item_name}</p>
+                    <p className="truncate text-sm font-medium">{translate(it.item_name)}</p>
                     <p className="text-xs text-zinc-400">{translate(it.service_type)}{translate(" · collected ")}{it.qty}</p>
                   </div>
                   <button className="rounded-lg border border-zinc-300 p-1.5" aria-label={translate("less")}
