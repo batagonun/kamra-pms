@@ -6,7 +6,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { BedDouble, CalendarRange, MapPinned, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
+import { BedDouble, CalendarRange, MapPinned, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2, BarChart3 } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { Button } from "../components/ui/button"
@@ -153,6 +153,11 @@ export default function HkDaily() {
           <Link to="/hk-area-tasks">
             <Button variant="outline">
               <MapPinned className="size-4" /> {t("Public area tasks")}
+            </Button>
+          </Link>
+          <Link to="/hk-reports">
+            <Button variant="outline">
+              <BarChart3 className="size-4" /> {t("Housekeeping reports")}
             </Button>
           </Link>
           <Link to={`/hk-area-sheets/${day}`}>

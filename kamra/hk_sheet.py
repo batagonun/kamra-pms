@@ -139,6 +139,8 @@ def issue_sheet(daily_assignment: str, key_issued: int = 0) -> dict:
 		"key_issued": int(key_issued or 0), "lines": lines,
 	}).insert(ignore_permissions=True)
 	frappe.db.set_value("HK Daily Assignment", da.name, "sheet_status", "Printed")
+	from kamra.hk_reports import keep_planned
+	keep_planned(da.name)  # the morning workload, before cleans change the rooms
 	return {"name": doc.name, "version": doc.version}
 
 
@@ -273,6 +275,8 @@ def enter_sheet(sheet: str, lines, key_returned: int | None = None, remarks: str
 		doc.remarks = remarks
 	doc.save(ignore_permissions=True)
 	frappe.db.set_value("HK Daily Assignment", doc.daily_assignment, "sheet_status", "Entered")
+	from kamra.hk_reports import keep_done
+	keep_done(doc.daily_assignment)
 	from kamra.savings import log_action
 	log_action("hk_sheet_entered", "HK Section Sheet", doc.name, doc.property,
 	           rationale=f"{changed} room statuses changed; discrepancies: {', '.join(found) or 'none'}")

@@ -487,6 +487,8 @@ Found on area sheet {0} ({1}).,سُجِّل في كشف المناطق {0} ({1})
 HK Area Schedule,جدول نظافة منطقة
 HK Area Task,مهمة منطقة عامة
 HK Area Sheet,كشف المناطق العامة
+The start date is after the end date.,تاريخ البداية بعد تاريخ النهاية.
+Pick at most {0} days.,اختر {0} يومًا على الأكثر.
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.
