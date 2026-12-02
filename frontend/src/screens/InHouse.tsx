@@ -15,6 +15,7 @@ import { cur, fmtAmount } from "../lib/money"
 import { serverError } from "../lib/resource"
 import { useT, t as translate, uiDateLocale } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 /** Everyone at the property on a day, in one place: who is due in, who is
  *  in house and who is due out, each with the desk's actions. */
 
@@ -157,7 +158,7 @@ export default function InHouse() {
           {tab === "arrivals" && (
             <label className="flex items-center gap-1 border-s border-zinc-200 ps-2 text-xs text-zinc-500">
               {t("Until")}
-              <input type="date" className="rounded-md px-1 py-1 text-sm text-zinc-700" value={until}
+              <DateInput className="rounded-md px-1 py-1 text-sm text-zinc-700" value={until}
                 min={shift(date, 1)} max={shift(date, 13)}
                 onChange={(e) => setQuery({ until: e.target.value })} />
             </label>

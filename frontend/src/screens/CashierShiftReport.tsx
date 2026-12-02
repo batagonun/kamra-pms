@@ -7,6 +7,7 @@ import { useLocale, fmtAmount } from "../lib/money"
 import { useT, t as translate } from "../lib/i18n"
 
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: unknown) =>
   fmtAmount(n ?? 0)
 
@@ -122,16 +123,14 @@ export default function CashierShiftReport() {
           >
             {t("My Till")}
           </Link>
-          <input
-            type="date"
+          <DateInput
             aria-label={t("Business date")}
             className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
             value={date}
             onChange={(e) => setDate(e.target.value)}
           />
           <span className="text-sm text-zinc-400">→</span>
-          <input
-            type="date"
+          <DateInput
             aria-label={t("To")}
             className="rounded-lg border border-zinc-300 px-2 py-1.5 text-sm"
             value={toDate || date}

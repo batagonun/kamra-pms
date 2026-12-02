@@ -29,6 +29,7 @@ import ChildAges, {
 } from "../components/ChildAges"
 
 
+import { DateInput } from "../components/ui/date-input"
 const inr = (n: number) =>
   fmtAmount(n)
 
@@ -688,8 +689,7 @@ export default function PublicListing() {
                   <span className="mb-1 block text-sm font-medium text-zinc-600">
                     {t("Check-in")}
                   </span>
-                  <input
-                    type="date"
+                  <DateInput
                     className={inputCls}
                     value={search.check_in_date}
                     min={todayPlus(0)}
@@ -709,8 +709,7 @@ export default function PublicListing() {
                   <span className="mb-1 block text-sm font-medium text-zinc-600">
                     {t("Check-out")}
                   </span>
-                  <input
-                    type="date"
+                  <DateInput
                     className={inputCls}
                     value={search.check_out_date}
                     min={addDays(search.check_in_date, minNights)}
