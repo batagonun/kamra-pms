@@ -35,6 +35,7 @@ import {
 } from "./banquet/shared"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const SPAN = 14
 
 export default function BanquetDiary() {
@@ -286,16 +287,14 @@ function AvailabilitySheet({ onClose }: { onClose: () => void }) {
       <ErrorNote error={error} />
       <div className="grid gap-3 sm:grid-cols-5">
         <Field label={translate("Date")}>
-          <input
-            type="date"
+          <DateInput
             className={inputCls}
             value={form.event_date}
             onChange={(e) => set("event_date", e.target.value)}
           />
         </Field>
         <Field label={translate("Ends")}>
-          <input
-            type="date"
+          <DateInput
             className={inputCls}
             value={form.end_date}
             onChange={(e) => set("end_date", e.target.value)}

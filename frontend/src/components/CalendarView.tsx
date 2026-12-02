@@ -7,6 +7,7 @@ import { cn } from "../lib/utils"
 import { cur, moneyLocale, fmtAmount } from "../lib/money"
 import { t as translate, useUILanguage, uiDateLocale } from "../lib/i18n"
 
+import { DateInput } from "./ui/date-input"
 const inr = (n: number) =>
   fmtAmount(n)
 
@@ -90,8 +91,7 @@ export function CalendarView(props: {
             onClick={() => setStart(iso(new Date()))}
           >
             <CalendarDays className="size-4" aria-hidden />{translate(" Today")}</Button>
-          <input
-            type="date"
+          <DateInput
             aria-label={translate("Jump to date")}
             className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 text-sm focus:outline-2 focus:outline-offset-1 focus:outline-brand-600"
             value={start}

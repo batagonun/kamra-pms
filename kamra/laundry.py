@@ -19,6 +19,34 @@ from kamra.install import AGENT_EMAIL
 LAUNDRY_ROLES = ("Housekeeping", "Front Desk", "Kamra Agent")
 RATE_ROLES = ("Front Desk", "Finance", "Kamra Agent")
 SERVICES = ("Wash & Iron", "Dry Clean", "Iron Only")
+CATEGORIES = ("Guest", "House Linen")
+OPEN_STATUSES = ("Collected", "In Process", "Ready")
+
+# A starter list of the linen a room and its outlets send to the laundry,
+# seeded on request so a House bag is counted from the hotel's own items,
+# not the guest price list. (item, service)
+STANDARD_HOUSE_LINEN = (
+	("Bed sheet (single)", "Wash & Iron"),
+	("Bed sheet (double)", "Wash & Iron"),
+	("Pillowcase", "Wash & Iron"),
+	("Duvet cover", "Wash & Iron"),
+	("Duvet", "Dry Clean"),
+	("Blanket", "Dry Clean"),
+	("Mattress protector", "Wash & Iron"),
+	("Bedspread", "Wash & Iron"),
+	("Bath towel", "Wash & Iron"),
+	("Hand towel", "Wash & Iron"),
+	("Face towel", "Wash & Iron"),
+	("Bath mat", "Wash & Iron"),
+	("Bathrobe", "Wash & Iron"),
+	("Pool towel", "Wash & Iron"),
+	("Curtain", "Dry Clean"),
+	("Sheer curtain", "Wash & Iron"),
+	("Shower curtain", "Wash & Iron"),
+	("Tablecloth", "Wash & Iron"),
+	("Napkin", "Wash & Iron"),
+	("Staff uniform", "Wash & Iron"),
+)
 
 
 # ── the rate card ────────────────────────────────────────────────────────
@@ -33,28 +61,45 @@ def express_multiplier(property: str | None) -> float:
 @frappe.whitelist()
 @require_perm("Laundry Order", "view_laundry")
 def laundry_rates(property: str):
-	"""The property's laundry price list (the card the attendant quotes
-	from). Grouped by item for the pickers."""
+	"""The property's laundry item list: the guest price card the attendant
+	quotes from, and the hotel's own linen (category "House Linen") that a
+	House bag is counted from. Grouped by item for the pickers."""
 	rows = frappe.get_all(
 		"Laundry Rate", filters={"property": property, "disabled": 0},
-		fields=["name", "item_name", "service_type", "rate", "express_rate"],
+		fields=["name", "item_name", "service_type", "rate", "express_rate",
+		        "category", "par_stock"],
 		order_by="item_name, service_type")
 	for r in rows:
+		r["category"] = r.category or "Guest"
+		r["rate"] = float(r.rate or 0)
+		r["par_stock"] = int(r.par_stock or 0)
 		r["express_rate"] = float(r.express_rate or 0) or round(
-			float(r.rate) * express_multiplier(property), 0)
+			r["rate"] * express_multiplier(property), 0)
 	return rows
 
 
 @frappe.whitelist(methods=["POST"])
 @require_perm("Laundry Order", "price_laundry", scope={"name": "Laundry Rate"})
 def save_laundry_rate(property: str, item_name: str, service_type: str,
-                      rate: float, express_rate=None, name: str | None = None,
-                      disabled: int = 0):
-	"""Add or edit one line of the rate card."""
+                      rate: float = 0, express_rate=None, name: str | None = None,
+                      disabled: int = 0, category: str | None = None,
+                      par_stock=None):
+	"""Add or edit one line of the rate card. A guest line needs a price;
+	a house-linen line may carry an internal cost (or none) and the number
+	of pieces the hotel owns."""
 	if service_type not in SERVICES:
 		frappe.throw(_("Service must be one of: {0}").format(", ".join(SERVICES)))
-	if float(rate) <= 0:
+	if name and not category:
+		category = frappe.db.get_value("Laundry Rate", name, "category")
+	category = category if category in CATEGORIES else "Guest"
+	rate = float(rate or 0)
+	if category == "Guest" and rate <= 0:
 		frappe.throw(_("Rate must be positive."))
+	if rate < 0:
+		frappe.throw(_("Rate can't be negative."))
+	par = int(float(par_stock or 0))
+	if par < 0:
+		frappe.throw(_("Pieces owned can't be negative."))
 	if not (item_name or "").strip():
 		frappe.throw(_("Item name is required."))
 	if name:
@@ -67,9 +112,11 @@ def save_laundry_rate(property: str, item_name: str, service_type: str,
 		       else frappe.new_doc("Laundry Rate"))
 	doc.update({
 		"property": property, "item_name": item_name.strip()[:80],
-		"service_type": service_type, "rate": float(rate),
+		"service_type": service_type, "rate": rate,
 		"express_rate": float(express_rate) if express_rate else None,
 		"disabled": 1 if int(disabled or 0) else 0,
+		"category": category,
+		"par_stock": par if category == "House Linen" else 0,
 	})
 	doc.save(ignore_permissions=True)
 	return {"ok": True, "name": doc.name}
@@ -147,22 +194,31 @@ def import_laundry_rates(property: str, csv_text: str):
 
 
 def _price(property: str, item_name: str, service_type: str,
-           express: bool) -> float:
-	row = frappe.db.get_value(
-		"Laundry Rate",
-		{"property": property, "item_name": item_name,
-		 "service_type": service_type, "disabled": 0},
-		["rate", "express_rate"], as_dict=True)
+           express: bool, order_type: str = "Guest") -> float:
+	"""Guest bags are priced from the guest card only; house bags from the
+	hotel's linen list (falling back to any line, so uniforms and older
+	cards keep working)."""
+	base = {"property": property, "item_name": item_name,
+	        "service_type": service_type, "disabled": 0}
+	fields = ["rate", "express_rate"]
+	if order_type == "House":
+		row = (frappe.db.get_value("Laundry Rate", {**base, "category": "House Linen"},
+		                           fields, as_dict=True)
+		       or frappe.db.get_value("Laundry Rate", base, fields, as_dict=True))
+	else:
+		row = frappe.db.get_value(
+			"Laundry Rate", {**base, "category": ("not in", ["House Linen"])},
+			fields, as_dict=True)
 	if not row:
 		frappe.throw(_("No rate for {0} ({1}) - add it to the rate card "
 		              "first.").format(item_name, service_type))
 	if express:
 		return float(row.express_rate or 0) or round(
-			float(row.rate) * express_multiplier(property), 0)
-	return float(row.rate)
+			float(row.rate or 0) * express_multiplier(property), 0)
+	return float(row.rate or 0)
 
 
-def _load_lines(property: str, items, express: bool):
+def _load_lines(property: str, items, express: bool, order_type: str = "Guest"):
 	if isinstance(items, str):
 		items = frappe.parse_json(items)
 	lines = []
@@ -176,7 +232,8 @@ def _load_lines(property: str, items, express: bool):
 			"service_type": service,
 			"qty": qty,
 			"returned_qty": 0,
-			"rate": _price(property, r.get("item_name"), service, express),
+			"rate": _price(property, r.get("item_name"), service, express,
+			               order_type),
 		})
 	if not lines:
 		frappe.throw(_("Count at least one item."))
@@ -258,7 +315,8 @@ def collect_laundry(property: str, room: str | None = None, items=None,
 			"complimentary": 1 if int(complimentary or 0) else 0,
 			"notes": (notes or "").strip()[:200] or None,
 		})
-	doc.set("items", _load_lines(doc.property, items, bool(doc.express)))
+	doc.set("items", _load_lines(doc.property, items, bool(doc.express),
+	                             doc.order_type or "Guest"))
 	doc.status = "Collected"
 	doc.collected_by = frappe.session.user
 	doc.collected_at = now_datetime()
@@ -462,4 +520,86 @@ def laundry_revenue(property: str, days: int = 30):
 			1 for o in orders if o.order_type == "House" or o.complimentary),
 		"by_service": [
 			{"service_type": k, **v} for k, v in sorted(by_service.items())],
+	}
+
+
+# ── house linen ──────────────────────────────────────────────────────────
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Laundry Order", "price_laundry")
+def seed_house_linen(property: str):
+	"""Add the standard house-linen list (sheets, pillowcases, towels,
+	curtains, uniforms…) to the property's laundry items. Existing lines
+	are left as they are; nothing is priced or billed."""
+	created = 0
+	for item, service in STANDARD_HOUSE_LINEN:
+		if frappe.db.exists("Laundry Rate", {
+				"property": property, "item_name": item,
+				"service_type": service}):
+			continue
+		frappe.get_doc({
+			"doctype": "Laundry Rate", "property": property,
+			"item_name": item, "service_type": service,
+			"category": "House Linen", "rate": 0, "par_stock": 0,
+		}).insert(ignore_permissions=True)
+		created += 1
+	return {"ok": True, "created": created}
+
+
+@frappe.whitelist()
+@require_perm("Laundry Order", "view_laundry")
+def linen_stock(property: str, days: int = 30):
+	"""Per linen item: pieces the hotel owns, pieces at the laundry right
+	now (sent on open House bags, minus those already returned), pieces
+	available on the floors, and pieces delivered short in the last N
+	days. Counts every House bag, so uniforms show up too."""
+	items: dict[str, dict] = {}
+	for r in frappe.get_all(
+			"Laundry Rate",
+			filters={"property": property, "disabled": 0,
+			         "category": "House Linen"},
+			fields=["item_name", "par_stock"]):
+		it = items.setdefault(r.item_name, {"item_name": r.item_name, "par_stock": 0})
+		it["par_stock"] = max(it["par_stock"], int(r.par_stock or 0))
+
+	def lines(filters):
+		orders = frappe.get_all("Laundry Order", filters={
+			"property": property, "order_type": "House", **filters}, pluck="name")
+		if not orders:
+			return []
+		return frappe.get_all(
+			"Laundry Order Item", filters={"parent": ("in", orders)},
+			fields=["item_name", "qty", "returned_qty", "parent"])
+
+	open_bags = set()
+	for ln in lines({"status": ("in", list(OPEN_STATUSES))}):
+		it = items.setdefault(ln.item_name, {"item_name": ln.item_name, "par_stock": 0})
+		it["sent"] = it.get("sent", 0) + int(ln.qty or 0)
+		it["returned"] = it.get("returned", 0) + int(ln.returned_qty or 0)
+		open_bags.add(ln.parent)
+
+	since = add_to_date(now_datetime(), days=-int(days or 30))
+	for ln in lines({"status": "Delivered", "delivered_at": (">=", since)}):
+		short = int(ln.qty or 0) - int(ln.returned_qty or 0)
+		if short > 0:
+			it = items.setdefault(ln.item_name, {"item_name": ln.item_name, "par_stock": 0})
+			it["missing"] = it.get("missing", 0) + short
+
+	out = []
+	for it in sorted(items.values(), key=lambda x: x["item_name"]):
+		sent, back = it.get("sent", 0), it.get("returned", 0)
+		at_laundry = sent - back
+		par = it["par_stock"]
+		out.append({
+			"item_name": it["item_name"], "par_stock": par,
+			"sent": sent, "returned": back, "at_laundry": at_laundry,
+			"missing": it.get("missing", 0),
+			"available": (par - at_laundry) if par else None,
+		})
+	return {
+		"days": int(days or 30),
+		"open_bags": len(open_bags),
+		"items": out,
+		"at_laundry": sum(i["at_laundry"] for i in out),
+		"missing": sum(i["missing"] for i in out),
 	}

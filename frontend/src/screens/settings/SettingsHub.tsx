@@ -156,7 +156,8 @@ export default function SettingsHub() {
 
   const [schema, setSchema] = useState<SettingsSchema | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [countries, setCountries] = useState<string[]>([])
+  const [packs, setPacks] = useState<{ country: string; currency?: string | null; timezone?: string | null }[]>([])
+  const countries = useMemo(() => packs.map((c) => c.country), [packs])
   const [dirty, setDirty] = useState(false)
   const [q, setQ] = useState("")
   const [searchOpen, setSearchOpen] = useState(false)
@@ -168,9 +169,9 @@ export default function SettingsHub() {
   }, [])
   useEffect(() => {
     load()
-    call<{ country: string }[]>("kamra.api.localization_countries")
-      .then((cs) => setCountries(cs.map((c) => c.country)))
-      .catch(() => setCountries([]))
+    call<{ country: string; currency?: string | null; timezone?: string | null }[]>("kamra.api.localization_countries")
+      .then(setPacks)
+      .catch(() => setPacks([]))
   }, [load, property])
 
   // "/" focuses settings search, like most enterprise consoles
@@ -214,8 +215,8 @@ export default function SettingsHub() {
   }, [schema, country, verifyOn])
 
   const sources: OptionSources = useMemo(
-    () => ({ countries, timezones: TIMEZONES }),
-    [countries],
+    () => ({ countries, timezones: TIMEZONES, packs }),
+    [countries, packs],
   )
 
   const hits: SearchHit[] = useMemo(() => {

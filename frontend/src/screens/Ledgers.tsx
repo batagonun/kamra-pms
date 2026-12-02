@@ -9,6 +9,7 @@ import { fmtMoney } from "../lib/money"
 import { t as translate, useUILanguage } from "../lib/i18n"
 import { CheckCircle2, Info, TriangleAlert } from "lucide-react"
 
+import { DateInput } from "../components/ui/date-input"
 const inr = fmtMoney
 
 /** What each ledger card means, where to see it, how entries get there and
@@ -149,12 +150,12 @@ export default function Ledgers() {
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-1.5 text-sm text-zinc-500">
             {translate("From")}
-            <input type="date" className={dateInput} value={from} max={date || undefined}
+            <DateInput className={dateInput} value={from} max={date || undefined}
               onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label className="flex items-center gap-1.5 text-sm text-zinc-500">
             {translate("To")}
-            <input type="date" className={dateInput} value={date} onChange={(e) => setDate(e.target.value)} />
+            <DateInput className={dateInput} value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
         </div>
       </div>

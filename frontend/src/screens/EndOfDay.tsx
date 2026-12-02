@@ -24,6 +24,7 @@ import { fmtDay } from "./AuditPack"
 import { downloadCsv } from "../lib/csv"
 
 
+import { DateInput } from "../components/ui/date-input"
 const amount = (n: unknown) =>
   fmtAmount(n ?? 0)
 
@@ -234,12 +235,12 @@ export default function EndOfDay() {
             )}
             <label className="flex items-center gap-1 text-sm text-zinc-500">
               {t("From")}
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)}
+              <DateInput value={from} onChange={(e) => setFrom(e.target.value)}
                 className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm" />
             </label>
             <label className="flex items-center gap-1 text-sm text-zinc-500">
               {t("To")}
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
+              <DateInput value={to} onChange={(e) => setTo(e.target.value)}
                 className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm" />
             </label>
             <Button variant="outline" disabled={!history.length} onClick={exportHistory}>
