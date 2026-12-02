@@ -394,6 +394,48 @@ Only a document the Tax Authority accepted can be cancelled.,لا يمكن إل�
 A cancellation needs a reason.,الإلغاء يتطلب ذكر السبب.
 Only a failed or rejected document can be sent again.,لا يُعاد إرسال إلا مستند فشل إرساله أو رُفض.
 No ETA document for {0}.,لا يوجد مستند فاتورة إلكترونية للرقم {0}.
+A section holds 4 to 40 rooms.,يضم القسم من 4 إلى 40 غرفة.
+Area and minutes can't be negative.,لا يمكن أن تكون المساحة أو الدقائق سالبة.
+Choose a property.,اختر الفندق.
+Choose what the area is linked to.,اختر ما ترتبط به المنطقة.
+Credits can't be negative.,لا يمكن أن تكون النقاط سالبة.
+Empty section {0} before changing its type.,أفرغ القسم {0} قبل تغيير نوعه.
+Every room on floor {0} is already in a section.,كل غرف الدور {0} موزعة على أقسام بالفعل.
+"Give the section a code, for example 3-A.",أدخل رمزًا للقسم، مثل 3-A.
+Login {0} is already used by {1}.,حساب الدخول {0} مستخدم بالفعل للعامل {1}.
+Move the sections out of group {0} before changing its type.,انقل الأقسام من المجموعة {0} قبل تغيير نوعها.
+Quotas can't be negative.,لا يمكن أن تكون الحصص سالبة.
+Section {0} holds {1} but group {2} supervises {3}.,القسم {0} يضم {1} بينما المجموعة {2} تشرف على {3}.
+"Section {0} is for areas, not rooms.",القسم {0} مخصص للمناطق وليس للغرف.
+Section {0} is for rooms. Put the area in an areas section.,القسم {0} مخصص للغرف. ضع المنطقة في قسم مناطق.
+Staff still hold grade {0}. Disable it instead.,ما زال عاملون يحملون الدرجة {0}. عطّلها بدلًا من حذفها.
+The leaving date is before the start date.,تاريخ الانتهاء قبل تاريخ البدء.
+The level runs from 1 (head of department) to 9.,المستوى من 1 (رئيس القسم) إلى 9.
+{0} is not at a supervisor grade (level {1} or higher).,{0} ليس بدرجة إشرافية (المستوى {1} أو أعلى).
+{0} {1} belongs to another property.,{0} {1} يتبع فندقًا آخر.
+{0} {1} does not exist.,{0} {1} غير موجود.
+Executive Housekeeper,مدير الإشراف الداخلي
+Assistant Executive Housekeeper,مساعد مدير الإشراف الداخلي
+Floor Supervisor,مشرفة دور
+Public Area Supervisor,مشرف مناطق عامة
+Evening/Night Supervisor,مشرف وردية مسائية/ليلية
+Linen and Uniform Room,غرفة المفروشات والزي
+Room Attendant,عاملة غرف
+Houseman,عامل أدوار
+Public Area Attendant,عامل مناطق عامة
+Turndown Attendant,عاملة خدمة مسائية
+Morning,صباحية
+Evening,مسائية
+Night,ليلية
+HK Section,قسم الإشراف الداخلي
+HK Area,منطقة الإشراف الداخلي
+HK Grade,درجة الإشراف الداخلي
+HK Staff,عامل الإشراف الداخلي
+HK Shift,وردية الإشراف الداخلي
+HK Building,مبنى
+HK Supervision Group,مجموعة إشراف
+HK Section Room,غرفة في قسم
+"Heads housekeeping: the department's layout, staff, grades and assignment plans. Always holds Housekeeping Supervisor too.",يرأس الإشراف الداخلي: مخطط القسم والعاملين والدرجات وخطط التوزيع. يحمل دائمًا دور مشرف الإشراف الداخلي أيضًا.
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.

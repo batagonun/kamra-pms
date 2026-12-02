@@ -5,7 +5,7 @@ AGENT_ROLE = "Kamra Agent"
 
 
 # business roles a hotel assigns to staff that no doctype perm creates
-STAFF_ROLES = ("Housekeeping Supervisor", "Night Auditor", "F&B Manager",
+STAFF_ROLES = ("Housekeeping Supervisor", "Executive Housekeeper", "Night Auditor", "F&B Manager",
                # service account of a third-party POS (kamra.pos_interface)
                "POS Integrator",
                # a unit owner's login (kamra.owners); desk_access stays off
@@ -63,6 +63,7 @@ def ensure_staff_roles():
 				"doctype": "Role", "role_name": role, "desk_access": 0,
 			}).insert(ignore_permissions=True)
 	_mirror_custom_perms("Housekeeping", "Housekeeping Supervisor")
+	_mirror_custom_perms("Housekeeping Supervisor", "Executive Housekeeper")
 
 
 def _mirror_custom_perms(from_role: str, to_role: str):

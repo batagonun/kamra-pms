@@ -1,4 +1,4 @@
-import type { ScreenConfig } from "../components/ResourceScreen"
+import type { OptionSource, ScreenConfig } from "../components/ResourceScreen"
 import { floorSource } from "../components/ResourceScreen"
 import { lazy } from "react"
 
@@ -1074,5 +1074,217 @@ export const transactionCodesConfig: ScreenConfig = {
       hint: "Maps to Folio Charge.charge_type for display on older lines." },
     { field: "disabled", label: "Disabled", type: "check",
       hint: "Turn off instead of deleting when the journal already posted it." },
+  ],
+}
+
+// ---- Housekeeping layout (Settings > Housekeeping): the department's map,
+// grades, shifts and staff. kamra.hk_layout holds the rules.
+const hkSource = (linkDoctype: string, labelField: string, orderBy?: string): OptionSource => ({
+  linkDoctype, labelField, propertyScoped: true, orderBy: orderBy ?? `${labelField} asc`,
+})
+const HK_AREA_CATEGORIES = [
+  "Front of house", "Public restrooms", "F&B outlet", "Banquet and meetings",
+  "Recreation", "Back of house", "Exterior", "Housekeeping stores",
+]
+
+export const hkBuildingsConfig: ScreenConfig = {
+  doctype: "HK Building",
+  title: "Buildings",
+  description: "Only for a resort or a hotel with more than one building or wing.",
+  propertyScoped: true,
+  orderBy: "sort_order asc, building_name asc",
+  columns: [
+    { field: "building_name", label: "Building" },
+    { field: "sort_order", label: "Sort order" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "building_name", label: "Building", type: "data", required: true },
+    { field: "sort_order", label: "Sort order", type: "int" },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
+export const hkShiftsConfig: ScreenConfig = {
+  doctype: "HK Shift",
+  title: "Housekeeping shifts",
+  description: "The shifts housekeeping staff work.",
+  propertyScoped: true,
+  orderBy: "sort_order asc, shift_name asc",
+  columns: [
+    { field: "shift_name", label: "Shift" },
+    { field: "start_time", label: "Starts" },
+    { field: "end_time", label: "Ends" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "shift_name", label: "Shift", type: "data", required: true },
+    { field: "start_time", label: "Starts", type: "data", hint: "24-hour time, for example 07:00." },
+    { field: "end_time", label: "Ends", type: "data", hint: "24-hour time, for example 15:00." },
+    { field: "sort_order", label: "Sort order", type: "int" },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
+export const hkGradesConfig: ScreenConfig = {
+  doctype: "HK Grade",
+  title: "Housekeeping grades",
+  description: "Job grades in housekeeping, from the Executive Housekeeper to attendants.",
+  propertyScoped: true,
+  orderBy: "level asc, grade_code asc",
+  columns: [
+    { field: "grade_code", label: "Code", badge: true },
+    { field: "grade_name", label: "Grade" },
+    { field: "level", label: "Level" },
+    { field: "works_in", label: "Works in" },
+    { field: "credit_quota", label: "Credits per shift" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "grade_code", label: "Code", type: "data", required: true, hint: "Short code, for example RA or FS." },
+    { field: "grade_name", label: "Grade", type: "data", required: true },
+    { field: "level", label: "Level", type: "int", required: true, defaultValue: 5,
+      hint: "1 = head of department. Levels 1 to 3 can supervise a group of sections." },
+    { field: "works_in", label: "Works in", type: "select", options: ["Rooms", "Areas", "Rooms and areas", "Management"] },
+    { field: "login_role", label: "Kamra role", type: "select",
+      options: ["", "Executive Housekeeper", "Housekeeping Supervisor", "Housekeeping"],
+      hint: "The role this grade usually signs in with. Staff without a login are allowed." },
+    { field: "credit_quota", label: "Credits per shift", type: "float", hint: "A room attendant usually does 14 to 16 credits." },
+    { field: "room_quota", label: "Rooms per shift", type: "int", hint: "For turndown attendants, counted in rooms." },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
+export const hkStaffConfig: ScreenConfig = {
+  doctype: "HK Staff",
+  title: "Housekeeping staff",
+  description: "Everyone who works in housekeeping, with or without a login.",
+  propertyScoped: true,
+  searchFields: ["full_name", "employee_code"],
+  filters: [
+    { field: "grade", label: "Grade", linkDoctype: "HK Grade", labelField: "grade_name", propertyScoped: true },
+    { field: "active", label: "Status", options: ["1", "0"], optionLabels: { "1": "Active", "0": "Inactive" } },
+  ],
+  pageSize: 50,
+  orderBy: "full_name asc",
+  columns: [
+    { field: "full_name", label: "Name" },
+    { field: "employee_code", label: "Employee number" },
+    { field: "grade", label: "Grade", source: hkSource("HK Grade", "grade_name") },
+    { field: "usual_shift", label: "Usual shift", source: hkSource("HK Shift", "shift_name") },
+    { field: "day_off", label: "Weekly day off" },
+    { field: "active", label: "Status", activeCheck: true },
+  ],
+  form: [
+    { field: "full_name", label: "Full name", type: "data", required: true },
+    { field: "employee_code", label: "Employee number", type: "data" },
+    { field: "grade", label: "Grade", type: "select", required: true, source: hkSource("HK Grade", "grade_name", "level asc") },
+    { field: "user", label: "Login (optional)", type: "link", linkDoctype: "User",
+      hint: "Leave empty for staff who work from the printed section sheet." },
+    { field: "phone", label: "Phone", type: "data" },
+    { field: "usual_shift", label: "Usual shift", type: "select", source: hkSource("HK Shift", "shift_name", "sort_order asc") },
+    { field: "day_off", label: "Weekly day off", type: "select",
+      options: ["", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] },
+    { field: "skill_vip", label: "VIP rooms", type: "check" },
+    { field: "skill_suites", label: "Suites", type: "check" },
+    { field: "skill_deep_clean", label: "Deep cleaning", type: "check" },
+    { field: "skill_public_areas", label: "Public areas", type: "check" },
+    { field: "credit_quota", label: "Credits per shift (own)", type: "float", hint: "Leave 0 to use the grade's quota." },
+    { field: "start_date", label: "Started", type: "date" },
+    { field: "end_date", label: "Left", type: "date" },
+    { field: "active", label: "Active", type: "check", defaultValue: 1 },
+  ],
+}
+
+export const hkGroupsConfig: ScreenConfig = {
+  doctype: "HK Supervision Group",
+  title: "Supervision groups",
+  description: "Sections under one supervisor - for example the rooms of floors 3 and 4, or all public areas.",
+  propertyScoped: true,
+  orderBy: "sort_order asc, group_name asc",
+  columns: [
+    { field: "group_name", label: "Group" },
+    { field: "group_type", label: "Type" },
+    { field: "supervisor", label: "Supervisor", source: hkSource("HK Staff", "full_name") },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "group_name", label: "Group", type: "data", required: true },
+    { field: "group_type", label: "Type", type: "select", options: ["Rooms", "Areas"], defaultValue: "Rooms" },
+    { field: "supervisor", label: "Supervisor", type: "select", source: hkSource("HK Staff", "full_name"),
+      hint: "Someone at a supervisor grade (level 1 to 3)." },
+    { field: "sort_order", label: "Sort order", type: "int" },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
+export const hkSectionsConfig: ScreenConfig = {
+  doctype: "HK Section",
+  title: "Sections",
+  description: "A section is one person's work for a shift: a run of rooms, or a set of areas.",
+  propertyScoped: true,
+  searchFields: ["section_code", "section_name"],
+  filters: [
+    { field: "section_type", label: "Type", options: ["Rooms", "Areas"] },
+    { field: "supervision_group", label: "Supervision group", linkDoctype: "HK Supervision Group", labelField: "group_name", propertyScoped: true },
+  ],
+  orderBy: "sort_order asc, section_code asc",
+  columns: [
+    { field: "section_code", label: "Code", badge: true },
+    { field: "section_name", label: "Name" },
+    { field: "section_type", label: "Type" },
+    { field: "floor", label: "Main floor", source: hkSource("Floor", "floor_name") },
+    { field: "supervision_group", label: "Supervision group", source: hkSource("HK Supervision Group", "group_name") },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "section_code", label: "Code", type: "data", required: true, hint: "For example 3-A." },
+    { field: "section_name", label: "Name", type: "data", hint: "For example 301-314, or Lobby and restrooms." },
+    { field: "section_type", label: "Type", type: "select", options: ["Rooms", "Areas"], defaultValue: "Rooms" },
+    { field: "floor", label: "Main floor", type: "select", source: hkSource("Floor", "floor_name", "sort_order asc") },
+    { field: "building", label: "Building", type: "select", source: hkSource("HK Building", "building_name", "sort_order asc") },
+    { field: "supervision_group", label: "Supervision group", type: "select", source: hkSource("HK Supervision Group", "group_name") },
+    { field: "default_shift", label: "Shift", type: "select", source: hkSource("HK Shift", "shift_name", "sort_order asc") },
+    { field: "sort_order", label: "Sort order", type: "int" },
+    { field: "notes", label: "Notes", type: "data" },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
+
+export const hkAreasConfig: ScreenConfig = {
+  doctype: "HK Area",
+  title: "Public areas and outlets",
+  description: "Every place housekeeping cleans outside the guest rooms: lobby, restrooms, restaurants, halls, pool, back of house.",
+  propertyScoped: true,
+  searchFields: ["area_name"],
+  filters: [
+    { field: "area_category", label: "Category", options: HK_AREA_CATEGORIES },
+    { field: "section", label: "Section", linkDoctype: "HK Section", labelField: "section_code", propertyScoped: true },
+  ],
+  orderBy: "sort_order asc, area_name asc",
+  columns: [
+    { field: "area_name", label: "Area" },
+    { field: "area_category", label: "Category" },
+    { field: "floor", label: "Floor", source: hkSource("Floor", "floor_name") },
+    { field: "section", label: "Section", source: hkSource("HK Section", "section_code") },
+    { field: "linked_name", label: "Linked record" },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "area_name", label: "Area", type: "data", required: true },
+    { field: "area_category", label: "Category", type: "select", options: HK_AREA_CATEGORIES, required: true },
+    { field: "floor", label: "Floor", type: "select", source: hkSource("Floor", "floor_name", "sort_order asc") },
+    { field: "building", label: "Building", type: "select", source: hkSource("HK Building", "building_name", "sort_order asc") },
+    { field: "section", label: "Section", type: "select", source: hkSource("HK Section", "section_code"),
+      hint: "An areas section: the person on it cleans this area." },
+    { field: "linked_doctype", label: "Linked to", type: "select", options: ["", "POS Outlet", "Venue", "Recreation Facility"],
+      hint: "Link a restaurant, a banquet hall or a recreation facility you already set up." },
+    { field: "linked_name", label: "Linked record", type: "data", dependsOn: (d) => !!d.linked_doctype,
+      hint: "The record's ID, for example the outlet's name." },
+    { field: "area_sqm", label: "Area (m²)", type: "float" },
+    { field: "standard_minutes", label: "Standard minutes per clean", type: "int" },
+    { field: "inventory", label: "Area inventory", type: "data", hint: "What is in the area and must be cleaned." },
+    { field: "sort_order", label: "Sort order", type: "int" },
+    { field: "disabled", label: "Disabled", type: "check" },
   ],
 }

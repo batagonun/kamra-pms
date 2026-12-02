@@ -8,6 +8,7 @@
  "field_order": [
   "property",
   "floor_name",
+  "building",
   "sort_order",
   "disabled"
  ],
@@ -29,6 +30,13 @@
    "reqd": 1
   },
   {
+   "fieldname": "building",
+   "fieldtype": "Link",
+   "label": "Building",
+   "options": "HK Building",
+   "description": "Optional. For a resort or a hotel with more than one building or wing."
+  },
+  {
    "default": "0",
    "description": "Lower numbers come first on the boards and in the Floor filters.",
    "fieldname": "sort_order",
@@ -45,7 +53,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-01 10:00:00.000000",
+ "modified": "2026-12-01 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Floor",

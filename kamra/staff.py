@@ -37,6 +37,9 @@ ROLES = (
 	 "End of Day: arrivals, departures, cashier closure, room and tax posting, the audit pack."),
 	("F&B Manager", "F&B Manager",
 	 "Outlets, the menu, waiters and tables, the kitchen display, F&B reports and approving POS voids."),
+	("Executive Housekeeper", "Executive Housekeeper",
+	 "Heads housekeeping: the department's layout, staff, grades and assignment plans. "
+	 "Always holds Housekeeping Supervisor too."),
 	("Housekeeping Supervisor", "Housekeeping Supervisor",
 	 "The room board, inspections, task deadlines and laundry pricing."),
 	("Housekeeping", "Housekeeping",
@@ -186,6 +189,10 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 		frappe.throw(_("Unknown role: {0}").format(", ".join(unknown)))
 	if not want_roles:
 		frappe.throw(_("Pick at least one role."))
+	# the head of housekeeping does everything a supervisor does: the
+	# supervisor role is what the existing housekeeping screens check
+	if "Executive Housekeeper" in want_roles and "Housekeeping Supervisor" not in want_roles:
+		want_roles.append("Housekeeping Supervisor")
 	want_props = _parse_list(properties)
 	on = str(enabled).lower() in ("1", "true")
 

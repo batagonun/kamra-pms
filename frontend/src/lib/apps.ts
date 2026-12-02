@@ -167,8 +167,10 @@ export const APPS: AppDef[] = [
     icon: ClipboardCheck,
     tint: APP_TILE,
     description: "Room status board, tasks, lost & found, and the phone app.",
+    // the layout's record screens (/hk-sections, /hk-areas, ...) live here
+    extraPrefixes: ["/hk-"],
     roles: [
-      "Housekeeping", "Housekeeping Supervisor", "Front Desk", "Hotel Admin",
+      "Housekeeping", "Housekeeping Supervisor", "Executive Housekeeper", "Front Desk", "Hotel Admin",
       "System Manager", "Administrator",
     ],
     items: [
@@ -184,6 +186,16 @@ export const APPS: AppDef[] = [
         roles: ["Housekeeping Supervisor", "Front Desk", "Hotel Admin",
                 "System Manager", "Administrator"],
         keywords: ["Rooms", "Room history", "Who cleaned", "Room insights"] },
+      // the department's map and people (kamra.hk_layout): the Executive
+      // Housekeeper builds it; supervisors and the desk can look
+      { to: "/hk-layout", label: "Housekeeping layout", icon: Layers,
+        keywords: ["Sections", "Floors", "Public areas", "Outlets", "Supervision groups", "HK layout"],
+        roles: ["Executive Housekeeper", "Housekeeping Supervisor", "Front Desk", "Hotel Admin",
+                "System Manager", "Administrator"] },
+      { to: "/hk-staff", label: "Housekeeping staff", icon: Users,
+        keywords: ["Room attendants", "Grades", "Supervisors", "HK staff"],
+        roles: ["Executive Housekeeper", "Housekeeping Supervisor", "Hotel Admin",
+                "System Manager", "Administrator"] },
       { to: "/housekeeping", label: "Tasks", icon: ListChecks },
       { to: "/laundry", label: "Laundry", icon: Shirt },
       { to: "/lost-found", label: "Lost & Found", icon: PackageSearch },

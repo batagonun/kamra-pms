@@ -35,6 +35,7 @@ const TripConfirmation = lazy(() => import("./screens/TripConfirmation"))
 const Setup = lazy(() => import("./screens/Setup"))
 const GoLiveImport = lazy(() => import("./screens/GoLiveImport"))
 const HousekeepingBoard = lazy(() => import("./screens/HousekeepingBoard"))
+const HkLayout = lazy(() => import("./screens/HkLayout"))
 const Rooms = lazy(() => import("./screens/Rooms"))
 const Settings = lazy(() => import("./screens/settings/SettingsHub"))
 const FinishSetup = lazy(() => import("./screens/FinishSetup"))
@@ -399,6 +400,14 @@ export default function App() {
           <Route path="recreation" element={<Recreation />} />
           <Route path="unit-owners" element={<UnitOwners />} />
           <Route path="housekeeping-board" element={<HousekeepingBoard />} />
+          <Route path="hk-layout" element={<HkLayout />} />
+          <Route path="hk-sections" element={<ConfiguredScreen config="hkSectionsConfig" />} />
+          <Route path="hk-areas" element={<ConfiguredScreen config="hkAreasConfig" />} />
+          <Route path="hk-groups" element={<ConfiguredScreen config="hkGroupsConfig" />} />
+          <Route path="hk-staff" element={<ConfiguredScreen config="hkStaffConfig" />} />
+          <Route path="hk-grades" element={<ConfiguredScreen config="hkGradesConfig" />} />
+          <Route path="hk-shifts" element={<ConfiguredScreen config="hkShiftsConfig" />} />
+          <Route path="hk-buildings" element={<ConfiguredScreen config="hkBuildingsConfig" />} />
           <Route path="room-board" element={<Rooms />} />
           <Route
             path="housekeeping"
