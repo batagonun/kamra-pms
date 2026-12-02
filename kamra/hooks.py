@@ -71,6 +71,8 @@ scheduler_events = {
 		"30 6 * * *": ["kamra.hk_tasks.generate_stayovers_all"],
 		# 06:15 - the day's public-area tasks from each area's cleaning schedule
 		"15 6 * * *": ["kamra.hk_areas.generate_area_tasks_all"],
+		# 23:45 - keep the day's done credits on each rooms assignment (kamra.hk_reports)
+		"45 23 * * *": ["kamra.hk_reports.snapshot_credits_all"],
 		# 04:15 - wipe the public demo so it cannot be used as a live PMS
 		# (no-op unless kamra_demo_mode is on and the site is a playground)
 		"15 4 * * *": ["kamra.scripts.reset_demo.scheduled"],

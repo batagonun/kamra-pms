@@ -324,6 +324,9 @@ MODULES: tuple[Module, ...] = (
 				S("hk_generate_area_tasks", "Make public-area tasks every morning", "check", 1,
 				  hint="At 06:15 each area's cleaning schedule becomes the day's tasks for the person "
 				       "on its section. The area sheet prints them."),
+				S("hk_deep_clean_days", "Deep-clean cycle for rooms (days)", "number", 90,
+				  hint="A room is overdue for its deep clean this many days after the last one. "
+				       "Used by the deep-cleaning report."),
 				S("hk_dnd_cutoff", "DND follow-up after", "time", "14:00",
 				  hint="A room still on Do Not Disturb after this time is sent to its supervisor to "
 				       "follow up. After 24 hours the managers get a safety alert."),
