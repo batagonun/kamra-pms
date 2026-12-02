@@ -25,6 +25,7 @@ import {
 } from "./banquet/shared"
 import { t as translate, useUILanguage } from "../lib/i18n"
 
+import { DateInput } from "../components/ui/date-input"
 const REGISTERS = [
   ["functions", "Functions", "Everything booked in the period"],
   ["quotations", "Quotations", "What was quoted, and whether it landed"],
@@ -101,16 +102,14 @@ export default function BanquetRegisters() {
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <Field label={translate("From")}>
-            <input
-              type="date"
+            <DateInput
               className={inputCls + " !w-36"}
               value={from}
               onChange={(e) => setFrom(e.target.value)}
             />
           </Field>
           <Field label={translate("To")}>
-            <input
-              type="date"
+            <DateInput
               className={inputCls + " !w-36"}
               value={to}
               onChange={(e) => setTo(e.target.value)}

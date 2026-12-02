@@ -17,6 +17,9 @@ export interface Rate {
   service_type: string
   rate: number
   express_rate: number
+  /** "Guest" (priced, billed) or "House Linen" (the hotel's own linen). */
+  category?: string
+  par_stock?: number
 }
 export interface LaundryItem {
   name: string
@@ -85,6 +88,32 @@ export interface CollectLine {
 
 export type OrderType = "Guest" | "House"
 
+/** The items a bag is counted from: the guest price card for guest bags,
+ * the hotel's own linen list for house bags. A property that has no linen
+ * list yet falls back to every item so a house bag can still be logged. */
+export function ratesFor(rates: Rate[], orderType: OrderType = "Guest"): Rate[] {
+  const want = orderType === "House" ? "House Linen" : "Guest"
+  const picked = rates.filter((r) => (r.category || "Guest") === want)
+  return orderType === "House" && picked.length === 0 ? rates : picked
+}
+
+export interface LinenStockRow {
+  item_name: string
+  par_stock: number
+  sent: number
+  returned: number
+  at_laundry: number
+  missing: number
+  available: number | null
+}
+export interface LinenStock {
+  days: number
+  open_bags: number
+  at_laundry: number
+  missing: number
+  items: LinenStockRow[]
+}
+
 export const laundryApi = {
   requestPickup: (
     property: string,
@@ -135,6 +164,12 @@ export const laundryApi = {
 
   cancel: (order: string, reason: string) =>
     call("kamra.laundry.cancel_laundry", { order, reason }),
+
+  linenStock: (property: string) =>
+    call<LinenStock>("kamra.laundry.linen_stock", { property }),
+
+  seedHouseLinen: (property: string) =>
+    call<{ created: number }>("kamra.laundry.seed_house_linen", { property }),
 }
 
 /**

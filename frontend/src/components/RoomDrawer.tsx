@@ -39,6 +39,7 @@ import { HkMediaView } from "./HkMedia"
 import { GuestRequests, StayBilling } from "./RoomStayPanels"
 
 
+import { DateInput } from "./ui/date-input"
 export type RoomTab =
   | "status"
   | "now"
@@ -431,8 +432,7 @@ function StatusTab({
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="text-sm text-zinc-600">
                 {t("From")}
-                <input
-                  type="date"
+                <DateInput
                   value={from}
                   min={today}
                   onChange={(e) => setFrom(e.target.value)}
@@ -441,8 +441,7 @@ function StatusTab({
               </label>
               <label className="text-sm text-zinc-600">
                 {t("Back on (first night it can be sold)")}
-                <input
-                  type="date"
+                <DateInput
                   value={to}
                   min={from}
                   onChange={(e) => setTo(e.target.value)}

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card"
 import { Badge } from "../components/ui/badge"
 
 
+import { DateInput } from "../components/ui/date-input"
 interface Group {
   label: string
   count: number
@@ -159,10 +160,10 @@ export default function OpsSLA() {
           <p className="text-xs text-zinc-500">{translate("Are guest requests being resolved inside their promised window?")}</p>
         </div>
         <div className="flex items-center gap-2 text-sm">
-          <input type="date" className={inputCls} value={from}
+          <DateInput className={inputCls} value={from}
             onChange={(e) => setFrom(e.target.value)} />
           <span className="text-zinc-400">→</span>
-          <input type="date" className={inputCls} value={to}
+          <DateInput className={inputCls} value={to}
             onChange={(e) => setTo(e.target.value)} />
         </div>
       </div>
