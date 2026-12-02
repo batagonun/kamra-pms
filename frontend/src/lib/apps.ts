@@ -75,6 +75,7 @@ import {
   CalendarClock,
   Scale,
   Link2,
+  MapPinned,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 
@@ -203,6 +204,10 @@ export const APPS: AppDef[] = [
         keywords: ["Section sheet", "Discrepancy", "Skip", "Sleeper", "Sleep-out", "Evening report"],
         roles: ["Executive Housekeeper", "Housekeeping Supervisor", "Front Desk", "Night Auditor",
                 "Hotel Admin", "System Manager", "Administrator"] },
+      { to: "/hk-area-tasks", label: "Public area tasks", icon: MapPinned,
+        keywords: ["Area sheet", "Lobby", "Restrooms", "Outlets", "Cleaning schedule", "Public areas"],
+        roles: ["Executive Housekeeper", "Housekeeping Supervisor", "Hotel Admin",
+                "System Manager", "Administrator"] },
       { to: "/hk-plans", label: "Assignment plans", icon: CalendarRange,
         keywords: ["Weekly plan", "Monthly plan", "Roster", "Days off", "Substitute"],
         roles: ["Executive Housekeeper", "Housekeeping Supervisor", "Hotel Admin",

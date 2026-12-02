@@ -6,7 +6,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { BedDouble, CalendarRange, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
+import { BedDouble, CalendarRange, MapPinned, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { Button } from "../components/ui/button"
@@ -43,6 +43,8 @@ interface Row {
   done_credits?: number
   quota?: number
   over_quota?: boolean
+  planned_minutes?: number
+  done_minutes?: number
 }
 interface Board {
   work_date: string
@@ -148,6 +150,16 @@ export default function HkDaily() {
               <CalendarRange className="size-4" /> {t("Assignment plans")}
             </Button>
           </Link>
+          <Link to="/hk-area-tasks">
+            <Button variant="outline">
+              <MapPinned className="size-4" /> {t("Public area tasks")}
+            </Button>
+          </Link>
+          <Link to={`/hk-area-sheets/${day}`}>
+            <Button variant="outline">
+              <Printer className="size-4" /> {t("Area sheets")}
+            </Button>
+          </Link>
           <Link to="/hk-report">
             <Button variant="outline">
               <ClipboardList className="size-4" /> {t("Housekeeper's report")}
@@ -158,8 +170,9 @@ export default function HkDaily() {
               onClick={async () => {
                 setBusy(true)
                 try {
-                  await call("kamra.hk_sheet.issue_all", { property: getCurrentProperty(), work_date: day })
-                  navigate(`/hk-sheets/${day}`)
+                  const res = await call<{ sheets: string[]; area_sheets: string[] }>("kamra.hk_sheet.issue_all", { property: getCurrentProperty(), work_date: day })
+                  // rooms sheets first; the area sheets have their own print page
+                  navigate(res.sheets.length || !res.area_sheets.length ? `/hk-sheets/${day}` : `/hk-area-sheets/${day}`)
                 } catch (e) { setError(serverError(e)) } finally { setBusy(false) }
               }}>
               <Printer className="size-4" /> {t("Print all sheets")}
@@ -254,6 +267,12 @@ export default function HkDaily() {
                                     {r.over_quota && <div>{t("Over quota")}</div>}
                                   </div>
                                 )}
+                                {r.planned_minutes !== undefined && (
+                                  <div className="text-xs text-zinc-600" title={t("Standard minutes of the day's area tasks: planned, done")}>
+                                    <div>{t("{m} min", { m: r.planned_minutes })}</div>
+                                    <div>{t("done {n}", { n: String(r.done_minutes ?? 0) })}</div>
+                                  </div>
+                                )}
                               </td>
                               <td className="min-w-48 border border-zinc-900 px-1 py-1">
                                 {canEdit ? (
@@ -295,16 +314,18 @@ export default function HkDaily() {
                                 <div className="flex items-center gap-2">
                                   <span>{t(r.sheet_status)}</span>
                                   {r.sheet ? (
-                                    <Link to={`/hk-sheet/${r.sheet}`} className="ms-auto inline-flex items-center gap-1 underline">
+                                    <Link to={r.section_type === "Areas" ? `/hk-area-sheet/${r.sheet}` : `/hk-sheet/${r.sheet}`} className="ms-auto inline-flex items-center gap-1 underline">
                                       <FileText className="size-3.5" />{t("Open sheet")}{r.sheet_version && r.sheet_version > 1 ? ` (v${r.sheet_version})` : ""}
                                     </Link>
-                                  ) : canPrint && r.kind === "section" && r.section_type === "Rooms" && (
+                                  ) : canPrint && r.kind === "section" && (
                                     <button className="ms-auto inline-flex items-center gap-1 underline" disabled={busy}
                                       onClick={async () => {
                                         setBusy(true)
+                                        const areas = r.section_type === "Areas"
                                         try {
-                                          const res = await call<{ name: string }>("kamra.hk_sheet.issue_sheet", { daily_assignment: r.name, key_issued: 1 })
-                                          navigate(`/hk-sheet/${res.name}`)
+                                          const res = await call<{ name: string }>(areas ? "kamra.hk_areas.issue_area_sheet" : "kamra.hk_sheet.issue_sheet",
+                                            { daily_assignment: r.name, key_issued: 1 })
+                                          navigate(areas ? `/hk-area-sheet/${res.name}` : `/hk-sheet/${res.name}`)
                                         } catch (e) { setError(serverError(e)) } finally { setBusy(false) }
                                       }}>
                                       <Printer className="size-3.5" />{t("Print")}

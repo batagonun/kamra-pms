@@ -431,6 +431,10 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 	                                                      "status": ("!=", "Superseded")},
 	                         fields=["name", "daily_assignment", "version"]):
 		sheets[sh.daily_assignment] = sh
+	for sh in frappe.get_all("HK Area Sheet", filters={"property": property, "work_date": day,
+	                                                   "status": ("!=", "Superseded")},
+	                         fields=["name", "daily_assignment", "version"]):
+		sheets[sh.daily_assignment] = sh
 	rows = []
 	on_duty = set()
 	for r in frappe.get_all("HK Daily Assignment", filters={"property": property, "work_date": day},
@@ -469,6 +473,11 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 			x["planned_credits"], x["done_credits"], x["quota"] = c["planned"], c["done"], c["quota"]
 			x["over_quota"] = bool(c["quota"] and c["planned"] > c["quota"])
 			total_credits += c["planned"]
+		elif x["kind"] == "section" and x["section_type"] == "Areas":
+			# areas: standard minutes of the day's area tasks (kamra.hk_areas)
+			from kamra.hk_areas import section_minutes
+			m = section_minutes(property, x["section"], day)
+			x["planned_minutes"], x["done_minutes"] = m["planned"], m["done"]
 	covered = {r["section"] for r in rows if r["section"]}
 	uncovered = [{"name": s.name, "section_code": s.section_code, "section_name": s.section_name,
 	              "section_type": s.section_type, "rooms": room_counts.get(s.name, 0)}

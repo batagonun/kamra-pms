@@ -153,7 +153,7 @@ Service,الخدمة
 Service tickets,تذاكر الخدمة
 Commission,العمولة
 Share %,الحصة %
-Shift,المناوبة
+Shift,الوردية
 Shift date,تاريخ الوردية
 Shift handover,تسليم الوردية
 Shift handovers,تسليم الورديات
@@ -251,10 +251,10 @@ Monthly,شهري
 Shop,المتجر
 Revenue by department,الإيرادات حسب القسم
 Department,القسم
-"Rooms, each outlet, banquets and each minor department (laundry, spa, taxi...), as on the night audit report.",الغرف وكل منفذ والمآدب وكل قسم تشغيلي فرعي (الغسيل والسبا والتاكسي...)، كما في تقرير تدقيق الليل.
-Food and beverage on folios,الأغذية والمشروبات على الفواتير
+"Rooms, each outlet, banquets and each minor department (laundry, spa, taxi...), as on the night audit report.",الغرف وكل منفذ والحفلات وكل قسم تشغيلي فرعي (الغسيل والسبا والتاكسي...)، كما في تقرير تدقيق الليل.
+Food and beverage on folios,الطعام والمشروبات على الفواتير
 Meal plans and minibar,خطط الوجبات والميني بار
-Banquets,المآدب
+Banquets,الحفلات
 Laundry,الغسيل
 Spa,السبا
 Taxi,تاكسي
@@ -416,14 +416,14 @@ The level runs from 1 (head of department) to 9.,المستوى من 1 (رئيس
 {0} {1} does not exist.,{0} {1} غير موجود.
 Executive Housekeeper,مدير الإشراف الداخلي
 Assistant Executive Housekeeper,مساعد مدير الإشراف الداخلي
-Floor Supervisor,مشرفة دور
+Floor Supervisor,مشرف دور
 Public Area Supervisor,مشرف مناطق عامة
 Evening/Night Supervisor,مشرف وردية مسائية/ليلية
 Linen and Uniform Room,غرفة المفروشات والزي
-Room Attendant,عاملة غرف
+Room Attendant,عامل غرف
 Houseman,عامل أدوار
 Public Area Attendant,عامل مناطق عامة
-Turndown Attendant,عاملة خدمة مسائية
+Turndown Attendant,عامل خدمة مسائية
 Morning,صباحية
 Evening,مسائية
 Night,ليلية
@@ -476,6 +476,17 @@ Turndown,Turndown (الخدمة المسائية)
 Credits,النقاط
 DND since,DND منذ
 This room belongs to another property.,هذه الغرفة تابعة لفندق آخر.
+Area sheets are for areas sections. Rooms sections get the section sheet.,كشوف المناطق لأقسام المناطق العامة. أقسام الغرف لها كشف القسم.
+"An area sheet is printed for a section, not a supervision group.",يُطبع كشف المناطق لقسم وليس لمجموعة إشراف.
+Section {0} has no area tasks for this day. Add the cleaning schedule of its areas first.,لا توجد مهام مناطق للقسم {0} في هذا اليوم. أضف جدول نظافة مناطقه أولًا.
+Choose the day of the week.,اختر يوم الأسبوع.
+"The day of the month is 1 to 28, so it falls in every month.",يوم الشهر من 1 إلى 28 حتى يقع في كل شهر.
+Minutes can't be negative.,لا يمكن أن تكون الدقائق بالسالب.
+Area {0}: maintenance needed,المنطقة {0}: تحتاج صيانة
+Found on area sheet {0} ({1}).,سُجِّل في كشف المناطق {0} ({1}).
+HK Area Schedule,جدول نظافة منطقة
+HK Area Task,مهمة منطقة عامة
+HK Area Sheet,كشف المناطق العامة
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.

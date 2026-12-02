@@ -69,6 +69,8 @@ scheduler_events = {
 		"0 20 * * *": ["kamra.hk_assignment.generate_tomorrow_all"],
 		# 06:30 - stayover cleans for occupied rooms (off unless turned on)
 		"30 6 * * *": ["kamra.hk_tasks.generate_stayovers_all"],
+		# 06:15 - the day's public-area tasks from each area's cleaning schedule
+		"15 6 * * *": ["kamra.hk_areas.generate_area_tasks_all"],
 		# 04:15 - wipe the public demo so it cannot be used as a live PMS
 		# (no-op unless kamra_demo_mode is on and the site is a playground)
 		"15 4 * * *": ["kamra.scripts.reset_demo.scheduled"],
@@ -290,7 +292,7 @@ _PROPERTY_SCOPED = (
 	"Channel Provider Connection", "City Ledger Account", "City Ledger Entry",
 	"Copilot Conversation", "Credit Note", "Discount Voucher", "ERPNext Sync Log", "Exchange Rate",
 	"Exchange Transaction", "Experience", "External POS Charge", "Floor", "Folio", "Folio Ledger Entry",
-	"HK Area", "HK Assignment Plan", "HK Building", "HK Daily Assignment", "HK Section Sheet", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
+	"HK Area", "HK Area Schedule", "HK Area Sheet", "HK Area Task", "HK Assignment Plan", "HK Building", "HK Daily Assignment", "HK Section Sheet", "HK Grade", "HK Section", "HK Section Room", "HK Shift", "HK Staff",
 	"HK Supervision Group",
 	"Folio Reprint", "Group Booking", "Holiday Package", "Housekeeping Task", "Hurdle Rate",
 	"Ingredient", "Ingredient Ledger Entry", "Ingredient Stock", "Kamra Custom Report", "Kamra Notification", "Kitchen Printer",
@@ -328,6 +330,10 @@ permission_query_conditions = {
 	                        "kamra.hk_assignment.daily_query_conditions"],
 	"HK Section Sheet": ["kamra.authz.property_query_conditions",
 	                     "kamra.hk_sheet.sheet_query_conditions"],
+	"HK Area Sheet": ["kamra.authz.property_query_conditions",
+	                  "kamra.hk_areas.sheet_query_conditions"],
+	"HK Area Task": ["kamra.authz.property_query_conditions",
+	                 "kamra.hk_areas.task_query_conditions"],
 }
 
 has_permission = {
@@ -339,6 +345,10 @@ has_permission = {
 	                        "kamra.hk_assignment.daily_has_permission"],
 	"HK Section Sheet": ["kamra.authz.property_has_permission",
 	                     "kamra.hk_sheet.sheet_has_permission"],
+	"HK Area Sheet": ["kamra.authz.property_has_permission",
+	                  "kamra.hk_areas.sheet_has_permission"],
+	"HK Area Task": ["kamra.authz.property_has_permission",
+	                 "kamra.hk_areas.sheet_has_permission"],
 }
 
 # Document Events

@@ -1288,3 +1288,49 @@ export const hkAreasConfig: ScreenConfig = {
     { field: "disabled", label: "Disabled", type: "check" },
   ],
 }
+
+const HK_FREQUENCIES = ["Every shift", "Daily", "Weekly", "Monthly"]
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+// what is cleaned in each area and how often (kamra.hk_areas): every
+// morning the lines due that day become the area tasks on the area sheet
+export const hkAreaSchedulesConfig: ScreenConfig = {
+  doctype: "HK Area Schedule",
+  title: "Area cleaning schedules",
+  description: "What is cleaned in each public area and how often. Every morning the tasks due that day go on the area sheet of the person on the area's section.",
+  propertyScoped: true,
+  searchFields: ["task_name"],
+  filters: [
+    { field: "area", label: "Area", linkDoctype: "HK Area", labelField: "area_name", propertyScoped: true },
+    { field: "frequency", label: "Frequency", options: HK_FREQUENCIES },
+  ],
+  orderBy: "area asc, frequency asc, task_name asc",
+  columns: [
+    { field: "area", label: "Area", source: hkSource("HK Area", "area_name") },
+    { field: "task_name", label: "Task" },
+    { field: "frequency", label: "Frequency" },
+    { field: "weekday", label: "Day of the week" },
+    { field: "day_of_month", label: "Day of the month" },
+    { field: "shift", label: "Shift", source: hkSource("HK Shift", "shift_name") },
+    { field: "standard_minutes", label: "Standard minutes" },
+    { field: "deep_clean", label: "Deep clean", statusCheck: true },
+    { field: "disabled", label: "Status", statusCheck: true },
+  ],
+  form: [
+    { field: "area", label: "Area", type: "select", source: hkSource("HK Area", "area_name"), required: true },
+    { field: "task_name", label: "Task", type: "data", required: true,
+      hint: "For example: vacuum and dust, check and refill the restrooms, polish the marble, wash the windows." },
+    { field: "frequency", label: "Frequency", type: "select", options: HK_FREQUENCIES, required: true },
+    { field: "weekday", label: "Day of the week", type: "select", options: ["", ...WEEKDAYS],
+      dependsOn: (d) => d.frequency === "Weekly" },
+    { field: "day_of_month", label: "Day of the month", type: "int", dependsOn: (d) => d.frequency === "Monthly",
+      hint: "1 to 28, so it falls in every month." },
+    { field: "shift", label: "Shift", type: "select", source: hkSource("HK Shift", "shift_name", "sort_order asc"),
+      dependsOn: (d) => d.frequency !== "Every shift",
+      hint: "The shift that does it. Empty: the first shift of the day." },
+    { field: "standard_minutes", label: "Standard minutes", type: "int" },
+    { field: "deep_clean", label: "Deep clean", type: "check" },
+    { field: "instructions", label: "Instructions", type: "data", hint: "Printed under the task on the area sheet." },
+    { field: "disabled", label: "Disabled", type: "check" },
+  ],
+}
