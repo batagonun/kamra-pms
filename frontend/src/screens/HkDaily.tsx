@@ -5,8 +5,8 @@
     kamra.hk_assignment holds the rules. */
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
-import { CalendarRange, ChevronLeft, ChevronRight, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
+import { Link, useNavigate } from "react-router-dom"
+import { CalendarRange, ChevronLeft, ChevronRight, ClipboardList, FileText, Printer, RefreshCw, RotateCcw, Wand2 } from "lucide-react"
 import { call, getCurrentProperty } from "../lib/api"
 import { serverError } from "../lib/resource"
 import { Button } from "../components/ui/button"
@@ -37,6 +37,8 @@ interface Row {
   person: Person | null
   planned_person: Person | null
   sheet_status: string
+  sheet: string | null
+  sheet_version: number | null
 }
 interface Board {
   work_date: string
@@ -61,6 +63,8 @@ export default function HkDaily() {
   const { t } = useT()
   const { roles } = useAuth()
   const canEdit = (roles ?? []).some((r: string) => EDITORS.includes(r))
+  const canPrint = canEdit || (roles ?? []).includes("Housekeeping Supervisor")
+  const navigate = useNavigate()
   const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10))
   const [board, setBoard] = useState<Board | null>(null)
   const [staff, setStaff] = useState<StaffOpt[]>([])
@@ -139,6 +143,23 @@ export default function HkDaily() {
               <CalendarRange className="size-4" /> {t("Assignment plans")}
             </Button>
           </Link>
+          <Link to="/hk-report">
+            <Button variant="outline">
+              <ClipboardList className="size-4" /> {t("Housekeeper's report")}
+            </Button>
+          </Link>
+          {canPrint && (board?.rows.length ?? 0) > 0 && (
+            <Button variant="outline" disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                try {
+                  await call("kamra.hk_sheet.issue_all", { property: getCurrentProperty(), work_date: day })
+                  navigate(`/hk-sheets/${day}`)
+                } catch (e) { setError(serverError(e)) } finally { setBusy(false) }
+              }}>
+              <Printer className="size-4" /> {t("Print all sheets")}
+            </Button>
+          )}
           {canEdit && (
             <Button disabled={busy || !board?.plan}
               onClick={() => run("kamra.hk_assignment.generate_daily", { property: getCurrentProperty(), work_date: day },
@@ -246,7 +267,27 @@ export default function HkDaily() {
                                   )}
                                 </div>
                               </td>
-                              <td className="border border-zinc-900 px-2 py-1 text-xs">{t(r.sheet_status)}</td>
+                              <td className="border border-zinc-900 px-2 py-1 text-xs">
+                                <div className="flex items-center gap-2">
+                                  <span>{t(r.sheet_status)}</span>
+                                  {r.sheet ? (
+                                    <Link to={`/hk-sheet/${r.sheet}`} className="ms-auto inline-flex items-center gap-1 underline">
+                                      <FileText className="size-3.5" />{t("Open sheet")}{r.sheet_version && r.sheet_version > 1 ? ` (v${r.sheet_version})` : ""}
+                                    </Link>
+                                  ) : canPrint && r.kind === "section" && r.section_type === "Rooms" && (
+                                    <button className="ms-auto inline-flex items-center gap-1 underline" disabled={busy}
+                                      onClick={async () => {
+                                        setBusy(true)
+                                        try {
+                                          const res = await call<{ name: string }>("kamra.hk_sheet.issue_sheet", { daily_assignment: r.name, key_issued: 1 })
+                                          navigate(`/hk-sheet/${res.name}`)
+                                        } catch (e) { setError(serverError(e)) } finally { setBusy(false) }
+                                      }}>
+                                      <Printer className="size-3.5" />{t("Print")}
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
                             </tr>
                             {pending?.row.name === r.name && (
                               <tr className="bg-zinc-100">

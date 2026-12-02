@@ -460,6 +460,18 @@ HK Assignment Plan,خطة توزيع الإشراف الداخلي
 HK Plan Line,بند خطة التوزيع
 HK Daily Assignment,التوزيع اليومي للإشراف الداخلي
 Weekly,أسبوعي
+"A section sheet is printed for a section, not a supervision group.",يُطبع كشف القسم لقسم، لا لمجموعة إشراف.
+Section sheets are for rooms sections. Areas sections get the area sheet.,كشوف الأقسام لأقسام الغرف، أما أقسام المناطق فلها كشف المناطق.
+Section {0} has no rooms.,القسم {0} لا يضم غرفًا.
+This sheet was already entered for the day.,أُدخل هذا الكشف بالفعل لهذا اليوم.
+Only a printed sheet can be received.,لا يُستلم إلا كشف مطبوع.
+A newer version of this sheet was printed. Enter that one.,طُبعت نسخة أحدث من هذا الكشف، فأدخل النسخة الأحدث.
+This sheet was already entered.,أُدخل هذا الكشف بالفعل.
+Room {0}: unknown finding {1}.,الغرفة {0}: ملاحظة غير معروفة {1}.
+Room {0}: unknown status {1}.,الغرفة {0}: حالة غير معروفة {1}.
+HK Section Sheet,كشف القسم
+HK Sheet Line,بند كشف القسم
+Section sheet,كشف القسم
 A stock entry cannot be dated before {0}.,لا يمكن تأريخ قيد المخزون قبل {0}.
 "Rate can't be negative.",لا يمكن أن يكون السعر سالبًا.
 "Pieces owned can't be negative.",لا يمكن أن يكون العدد المملوك سالبًا.

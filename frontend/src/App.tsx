@@ -38,6 +38,8 @@ const HousekeepingBoard = lazy(() => import("./screens/HousekeepingBoard"))
 const HkLayout = lazy(() => import("./screens/HkLayout"))
 const HkPlans = lazy(() => import("./screens/HkPlans"))
 const HkDaily = lazy(() => import("./screens/HkDaily"))
+const HkSheet = lazy(() => import("./screens/HkSheet"))
+const HkReport = lazy(() => import("./screens/HkReport"))
 const Rooms = lazy(() => import("./screens/Rooms"))
 const Settings = lazy(() => import("./screens/settings/SettingsHub"))
 const FinishSetup = lazy(() => import("./screens/FinishSetup"))
@@ -405,6 +407,9 @@ export default function App() {
           <Route path="hk-layout" element={<HkLayout />} />
           <Route path="hk-plans" element={<HkPlans />} />
           <Route path="hk-daily" element={<HkDaily />} />
+          <Route path="hk-sheet/:name" element={<HkSheet />} />
+          <Route path="hk-sheets/:date" element={<HkSheet />} />
+          <Route path="hk-report" element={<HkReport />} />
           <Route path="hk-sections" element={<ConfiguredScreen config="hkSectionsConfig" />} />
           <Route path="hk-areas" element={<ConfiguredScreen config="hkAreasConfig" />} />
           <Route path="hk-groups" element={<ConfiguredScreen config="hkGroupsConfig" />} />

@@ -426,6 +426,11 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 		s = staff_rows.get(name) if name else None
 		return {"name": s.name, "full_name": s.full_name, "grade_name": grade_names.get(s.grade)} if s else None
 
+	sheets = {}
+	for sh in frappe.get_all("HK Section Sheet", filters={"property": property, "work_date": day,
+	                                                      "status": ("!=", "Superseded")},
+	                         fields=["name", "daily_assignment", "version"]):
+		sheets[sh.daily_assignment] = sh
 	rows = []
 	on_duty = set()
 	for r in frappe.get_all("HK Daily Assignment", filters={"property": property, "work_date": day},
@@ -446,6 +451,8 @@ def get_daily_board(property: str, work_date: str | None = None) -> dict:
 			"areas": area_counts.get(r.section, 0),
 			"group": grp.name if grp else None,
 			"group_name": grp.group_name if grp else None,
+			"sheet": sheets[r.name].name if r.name in sheets else None,
+			"sheet_version": sheets[r.name].version if r.name in sheets else None,
 			"person": person(r.staff),
 			"planned_person": person(r.planned_staff),
 			"sort": (0 if r.supervision_group else 1, (grp.sort_order or 0) if grp else 999,
