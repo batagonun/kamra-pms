@@ -15,9 +15,7 @@ on:
       kamra_ref:
         description: "kamra branch to package"
         default: develop
-  push:
-    branches:
-      - "claude/windows-installer"
+  pull_request:
     paths:
       - "deploy/windows/**"
       - ".github/workflows/windows-installer.yml"
