@@ -304,7 +304,7 @@ namespace Kamra
                 if (quiet) return 2;
                 using (var dlg = new FolderBrowserDialog())
                 {
-                    dlg.Description = "اختار مجلد النسخة الاحتياطية (اسمه بيبدأ بـ KAMRA-)";
+                    dlg.Description = "اختار مجلد النسخة الاحتياطية (اسمه بيبدأ بكلمة KAMRA وبعدها التاريخ)";
                     dlg.SelectedPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KAMRA-Backups");
                     if (dlg.ShowDialog() != DialogResult.OK) return 5;
                     src = dlg.SelectedPath;

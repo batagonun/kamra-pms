@@ -7,7 +7,7 @@ ROOT_PW="build-$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 
 mkdir -p /run/mysqld /var/lib/kamra /var/log/kamra
 chown mysql:mysql /run/mysqld
-chown frappe:frappe /var/lib/kamra /var/log/kamra
+chown frappe /var/lib/kamra /var/log/kamra
 
 # Fresh data dir so it carries our settings (utf8mb4 etc.).
 rm -rf /var/lib/mysql/*
@@ -35,7 +35,7 @@ cat > $B/sites/common_site_config.json <<JSON
  "use_redis_auth": false
 }
 JSON
-chown frappe:frappe $B/sites/common_site_config.json
+chown frappe $B/sites/common_site_config.json
 
 cd $B
 KAMRA_RPW="$ROOT_PW" su frappe -s /bin/bash -c '

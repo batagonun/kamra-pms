@@ -8,8 +8,14 @@ SITE=localhost
 SRC="$(wslpath -u "$SRC_WIN")"
 SQL="$(ls -1 "$SRC"/*-database.sql.gz 2>/dev/null | head -1)"
 [ -n "$SQL" ] || { echo "no *-database.sql.gz in $SRC_WIN" >&2; exit 2; }
-PUB="$(ls -1 "$SRC"/*-files.tar 2>/dev/null | grep -v private | head -1 || true)"
-PRIV="$(ls -1 "$SRC"/*-private-files.tar 2>/dev/null | head -1 || true)"
+PUB=""; PRIV=""
+for f in "$SRC"/*-files.tar; do
+  [ -e "$f" ] || continue
+  case "$(basename "$f")" in
+    *-private-files.tar) PRIV="$f" ;;
+    *) PUB="$f" ;;
+  esac
+done
 ROOT_PW="$(cat /var/lib/kamra/root.pw)"
 
 /opt/kamra/bin/kamra-wait-db true
@@ -18,9 +24,25 @@ cp "$SQL" "$TMP/"
 ARGS="$TMP/$(basename "$SQL")"
 if [ -n "$PUB" ]; then cp "$PUB" "$TMP/"; ARGS="$ARGS --with-public-files $TMP/$(basename "$PUB")"; fi
 if [ -n "$PRIV" ]; then cp "$PRIV" "$TMP/"; ARGS="$ARGS --with-private-files $TMP/$(basename "$PRIV")"; fi
-chown -R frappe:frappe "$TMP"
+chown -R frappe "$TMP"
 
 supervisorctl -c /etc/kamra/supervisord.conf stop schedule worker >/dev/null 2>&1 || true
+
+# A backup from another install (e.g. before reinstalling) carries that
+# install's encryption key; without it, saved passwords in the data can't be
+# read. Keep this install's DB password, take the backup's key.
+CONF_BK="$(ls -1 "$SRC"/*-site_config_backup.json 2>/dev/null | head -1 || true)"
+if [ -n "$CONF_BK" ]; then
+  python3 - "$B/sites/$SITE/site_config.json" "$CONF_BK" <<'PY'
+import json, sys
+cur_p, bk_p = sys.argv[1], sys.argv[2]
+cur, bk = json.load(open(cur_p)), json.load(open(bk_p))
+if bk.get("encryption_key"):
+    cur["encryption_key"] = bk["encryption_key"]
+    json.dump(cur, open(cur_p, "w"), indent=1, sort_keys=True)
+PY
+  chown frappe "$B/sites/$SITE/site_config.json"
+fi
 KAMRA_RPW="$ROOT_PW" su frappe -s /bin/bash -c "cd $B && bench --site $SITE --force restore $ARGS --db-root-username root --db-root-password \"\$KAMRA_RPW\"" </dev/null >>/var/log/kamra/backup.log 2>&1
 su frappe -s /bin/bash -c "cd $B && bench --site $SITE migrate && bench --site $SITE clear-cache" </dev/null >>/var/log/kamra/backup.log 2>&1
 supervisorctl -c /etc/kamra/supervisord.conf restart web socketio worker schedule >/dev/null 2>&1 || true

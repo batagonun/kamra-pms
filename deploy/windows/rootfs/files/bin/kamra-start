@@ -5,7 +5,7 @@
 set -u
 mkdir -p /run/mysqld /var/log/kamra /var/lib/kamra
 chown mysql:mysql /run/mysqld
-chown frappe:frappe /var/log/kamra /var/lib/kamra
+chown frappe /var/log/kamra /var/lib/kamra
 exec 9>/run/kamra.lock
 if ! flock -n 9; then
   echo "KAMRA is already running"

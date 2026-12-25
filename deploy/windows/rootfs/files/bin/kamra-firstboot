@@ -1,6 +1,7 @@
 #!/bin/bash
 # First start on the hotel's PC. Replaces every secret the image was built
-# with: MariaDB root and site passwords, the site encryption key, and the
+# with: MariaDB root and site passwords, the site encryption key and flow
+# secret, and the
 # Administrator password (read from stdin, one line).
 set -euo pipefail
 B=/home/frappe/frappe-bench
@@ -48,14 +49,16 @@ for h in $(mysql_root -N -e "SELECT Host FROM mysql.user WHERE User='root'"); do
 done
 mysql_root -e "$SQL FLUSH PRIVILEGES;"
 python3 - "$CFG" "$NEW_DB" <<'PY'
-import base64, json, os, sys
+import base64, json, os, secrets, sys
 p, pw = sys.argv[1], sys.argv[2]
 c = json.load(open(p))
 c["db_password"] = pw
 c["encryption_key"] = base64.urlsafe_b64encode(os.urandom(32)).decode()
+if "flow_server_secret" in c:
+    c["flow_server_secret"] = secrets.token_hex(24)
 json.dump(c, open(p, "w"), indent=1, sort_keys=True)
 PY
-chown frappe:frappe "$CFG"
+chown frappe "$CFG"
 umask 077
 echo "$NEW_ROOT" > /var/lib/kamra/root.pw
 rm -f /var/lib/kamra/build-root.pw
