@@ -1,0 +1,20 @@
+# KAMRA: MariaDB tuned for one hotel on an office PC, safe under WSL1 and WSL2.
+[mysqld]
+bind-address            = 127.0.0.1
+port                    = 3306
+character-set-client-handshake = FALSE
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci
+skip-log-bin
+skip-name-resolve
+innodb_buffer_pool_size = 256M
+innodb_log_file_size    = 64M
+innodb_file_per_table   = 1
+# WSL1 has no Linux native AIO
+innodb_use_native_aio   = 0
+innodb_flush_method     = fsync
+max_connections         = 100
+max_allowed_packet      = 256M
+
+[mysql]
+default-character-set   = utf8mb4

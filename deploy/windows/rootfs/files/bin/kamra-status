@@ -1,0 +1,2 @@
+#!/bin/bash
+supervisorctl -c /etc/kamra/supervisord.conf status 2>/dev/null || echo "KAMRA is not running"

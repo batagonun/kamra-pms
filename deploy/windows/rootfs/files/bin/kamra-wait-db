@@ -1,0 +1,12 @@
+#!/bin/bash
+# Wait until MariaDB and both Redis instances answer, then run the command.
+for i in $(seq 1 120); do
+  if mariadb-admin --protocol=tcp -h 127.0.0.1 ping >/dev/null 2>&1 \
+     && redis-cli -p 13000 ping >/dev/null 2>&1 \
+     && redis-cli -p 11000 ping >/dev/null 2>&1; then
+    exec "$@"
+  fi
+  sleep 1
+done
+echo "database did not start" >&2
+exit 1

@@ -1,0 +1,26 @@
+#!/bin/bash
+# kamra-backup <Windows folder>
+# Full backup (database + public and private files) copied into a dated
+# subfolder of the given Windows folder. Prints that subfolder's Windows path.
+set -euo pipefail
+DEST_WIN="${1:?usage: kamra-backup <windows folder>}"
+B=/home/frappe/frappe-bench
+SITE=localhost
+BK=$B/sites/$SITE/private/backups
+STAMP="$(date +%Y%m%d-%H%M%S)"
+
+/opt/kamra/bin/kamra-wait-db true
+before="$(ls -1 $BK 2>/dev/null | sort)"
+su frappe -s /bin/bash -c "cd $B && bench --site $SITE backup --with-files" </dev/null >>/var/log/kamra/backup.log 2>&1
+after="$(ls -1 $BK | sort)"
+new="$(comm -13 <(echo "$before") <(echo "$after"))"
+[ -n "$new" ] || { echo "backup produced no files" >&2; exit 1; }
+
+DEST="$(wslpath -u "$DEST_WIN")/KAMRA-$STAMP"
+mkdir -p "$DEST"
+for f in $new; do cp "$BK/$f" "$DEST/"; done
+cat > "$DEST/README.txt" <<TXT
+KAMRA backup $STAMP
+Restore: KAMRA start menu > restore backup, then choose this folder.
+TXT
+wslpath -w "$DEST"

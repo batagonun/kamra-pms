@@ -1,0 +1,249 @@
+name: Windows installer
+
+# Builds KAMRA-Setup.exe (deploy/windows) and tests it on a Windows runner:
+#   rootfs   - Linux: layered Frappe image (frappe + payments + this repo's
+#              kamra), plus MariaDB/Redis/nginx/supervisord and the site,
+#              smoke-tested in Docker, exported as the WSL tar.gz
+#   windows  - compiles the launcher, builds the installer with Inno Setup,
+#              then installs it silently, sets KAMRA up, signs in, backs up,
+#              restores, restarts and uninstalls
+# GitHub's Windows runners have no nested virtualization, so the Windows test
+# runs KAMRA under WSL 1 (the installer's fallback for PCs without VT-x).
+on:
+  workflow_dispatch:
+    inputs:
+      kamra_ref:
+        description: "kamra branch to package"
+        default: develop
+  pull_request:
+    paths:
+      - "deploy/windows/**"
+      - ".github/workflows/windows-installer.yml"
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  KAMRA_REF: ${{ inputs.kamra_ref || 'develop' }}
+  FRAPPE_DOCKER_REF: 3d0a0e53d8ab03903f6c3f125976a37d7a0f9875
+
+jobs:
+  rootfs:
+    name: Linux side (WSL image)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Fetch frappe_docker
+        run: |
+          git init -q fd
+          git -C fd remote add origin https://github.com/frappe/frappe_docker.git
+          git -C fd fetch -q --depth 1 origin "$FRAPPE_DOCKER_REF"
+          git -C fd checkout -q FETCH_HEAD
+
+      - name: Build Frappe + payments + kamra image
+        run: |
+          cat > apps.json <<EOF
+          [
+            {"url": "https://github.com/frappe/payments", "branch": "develop"},
+            {"url": "https://github.com/${{ github.repository }}", "branch": "${KAMRA_REF}"}
+          ]
+          EOF
+          cd fd
+          DOCKER_BUILDKIT=1 docker build -t kamra:local \
+            -f images/layered/Containerfile \
+            --build-arg FRAPPE_PATH=https://github.com/frappe/frappe \
+            --build-arg FRAPPE_BRANCH=version-16 \
+            --build-arg CACHE_BUST="${KAMRA_REF}-$(date +%s)" \
+            --secret id=apps_json,src=../apps.json .
+
+      - name: Build WSL image
+        run: |
+          DOCKER_BUILDKIT=1 docker build -t kamra-wsl:local \
+            --build-arg BASE_IMAGE=kamra:local \
+            -f deploy/windows/rootfs/Containerfile deploy/windows/rootfs
+          docker image ls
+
+      - name: Smoke test in Docker (first boot, sign in, backup)
+        run: |
+          docker run -d --name smoke -p 8780:8780 kamra-wsl:local sleep infinity
+          echo 'Smoke-Test-Pass-1' | docker exec -i smoke /opt/kamra/bin/kamra-firstboot
+          docker exec -d smoke /opt/kamra/bin/kamra-start
+          for i in $(seq 1 90); do curl -fsS http://localhost:8780/api/method/ping && break; sleep 2; done
+          curl -fsS http://localhost:8780/api/method/ping | grep pong
+          curl -fsS -c jar -X POST -d 'usr=Administrator&pwd=Smoke-Test-Pass-1' http://localhost:8780/api/method/login
+          curl -fsS -b jar http://localhost:8780/api/method/frappe.auth.get_logged_user | grep Administrator
+          curl -fsS -o /dev/null -w 'kamra page: %{http_code}\n' -b jar http://localhost:8780/kamra
+          docker exec smoke mkdir -p /mnt/c/bk
+          docker exec smoke bash -c 'ls /var/lib/kamra; /opt/kamra/bin/kamra-status'
+        # wslpath is WSL-only, so backup/restore are tested on Windows.
+
+      - name: Smoke logs
+        if: always()
+        run: docker exec smoke bash -c 'tail -n 40 /var/log/kamra/*.log' || true
+
+      - name: Export WSL root filesystem
+        run: |
+          docker rm -f smoke || true
+          cid=$(docker create kamra-wsl:local)
+          docker export "$cid" | gzip -6 > kamra-rootfs.tar.gz
+          docker rm "$cid"
+          ls -la kamra-rootfs.tar.gz
+          sha256sum kamra-rootfs.tar.gz | tee kamra-rootfs.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kamra-rootfs
+          path: |
+            kamra-rootfs.tar.gz
+            kamra-rootfs.sha256
+          compression-level: 0
+          retention-days: 7
+
+  windows:
+    name: Installer build and Windows test
+    needs: rootfs
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kamra-rootfs
+          path: stage
+
+      - name: Get Microsoft's WSL package (for offline PCs)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo microsoft/WSL --pattern "wsl.*.x64.msi" --dir stage
+          $msi = Get-ChildItem stage -Filter "wsl.*.x64.msi" | Select-Object -First 1
+          Write-Host "WSL package: $($msi.Name) $([math]::Round($msi.Length/1MB)) MB"
+          Rename-Item $msi.FullName "wsl.msi"
+
+      - name: Compile launcher
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /codepage:65001 /optimize+ `
+            /win32icon:deploy\windows\launcher\kamra.ico `
+            /r:System.Windows.Forms.dll /r:System.Drawing.dll `
+            /out:stage\KAMRA.exe deploy\windows\launcher\KAMRA.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item deploy\windows\launcher\kamra.ico stage\
+          Copy-Item deploy\windows\installer\prepare-windows.ps1 stage\
+          if (Test-Path deploy\windows\installer\guide.pdf) { Copy-Item deploy\windows\installer\guide.pdf stage\ }
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress | Out-Null
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          Write-Host "ISCC: $($iscc.FullName)"
+          $ver = (Select-String -Path kamra\__init__.py -Pattern '__version__ = "([^"]+)"').Matches[0].Groups[1].Value
+          & $iscc.FullName "/DAppVersion=$ver" "/DSourceDir=$PWD\stage" deploy\windows\installer\KAMRA.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem deploy\windows\installer\output | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KAMRA-Setup
+          path: deploy/windows/installer/output/KAMRA-Setup.exe
+          compression-level: 0
+          retention-days: 14
+
+      - name: Test on Windows (install, set up, sign in, backup, restore, restart, uninstall)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Step($m) { Write-Host "`n=== $m" }
+          function Wait-Exit($file, $argList, $minutes) {
+            $p = Start-Process -FilePath $file -ArgumentList $argList -PassThru
+            if (-not $p.WaitForExit($minutes * 60000)) { throw "$file timed out" }
+            return $p.ExitCode
+          }
+          $pw = "CI-Admin-Pass-2026"
+          $exe = "$env:ProgramFiles\KAMRA\KAMRA.exe"
+
+          Step "silent install"
+          $c = Wait-Exit "deploy\windows\installer\output\KAMRA-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=`"$env:TEMP\kamra-install.log`"" 30
+          Write-Host "installer exit: $c"
+          if (-not (Test-Path $exe)) { throw "KAMRA.exe not installed" }
+          if (-not (Test-Path "$env:PUBLIC\Desktop\KAMRA.lnk")) { throw "desktop icon missing" }
+          Get-Content "$env:ProgramData\KAMRA\prepare.log"
+
+          Step "first-run setup (WSL import + new secrets)"
+          $t = Measure-Command { $c = Wait-Exit $exe "--setup --quiet --admin-password $pw" 60 }
+          Write-Host "setup exit: $c in $([int]$t.TotalMinutes) min"
+          if ($c -ne 0) { throw "setup failed ($c)" }
+          wsl.exe -l -v
+
+          Step "sign in"
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:8780/api/method/ping
+          if ($r.Content -notmatch "pong") { throw "no pong" }
+          $s = $null
+          $r = Invoke-WebRequest -UseBasicParsing -Method Post -Body @{usr="Administrator"; pwd=$pw} -SessionVariable s http://localhost:8780/api/method/login
+          Write-Host $r.Content
+          $r = Invoke-WebRequest -UseBasicParsing -WebSession $s http://localhost:8780/api/method/frappe.auth.get_logged_user
+          if ($r.Content -notmatch "Administrator") { throw "not signed in" }
+          $r = Invoke-WebRequest -UseBasicParsing -WebSession $s http://localhost:8780/kamra
+          Write-Host "kamra page: $($r.StatusCode) $($r.Content.Length) bytes"
+          $bad = $false
+          try { Invoke-WebRequest -UseBasicParsing -Method Post -Body @{usr="Administrator"; pwd="admin"} http://localhost:8780/api/method/login | Out-Null; $bad = $true } catch { }
+          if ($bad) { throw "default password accepted" }
+
+          Step "backup"
+          New-Item -ItemType Directory -Force C:\kamra-bk | Out-Null
+          $c = Wait-Exit $exe "--backup C:\kamra-bk --quiet" 30
+          if ($c -ne 0) { throw "backup failed ($c)" }
+          $bk = Get-ChildItem C:\kamra-bk -Directory | Select-Object -First 1
+          Get-ChildItem $bk.FullName | Format-Table Name, Length
+
+          Step "restore"
+          $c = Wait-Exit $exe "--restore `"$($bk.FullName)`" --quiet" 30
+          if ($c -ne 0) { throw "restore failed ($c)" }
+          $r = Invoke-WebRequest -UseBasicParsing -Method Post -Body @{usr="Administrator"; pwd=$pw} http://localhost:8780/api/method/login
+          Write-Host "login after restore: $($r.StatusCode)"
+
+          Step "stop and start again"
+          $c = Wait-Exit $exe "--stop --quiet" 5
+          Start-Sleep 5
+          $down = $true
+          try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://localhost:8780/api/method/ping | Out-Null; $down = $false } catch { }
+          if (-not $down) { throw "still answering after stop" }
+          $c = Wait-Exit $exe "--server --quiet" 10
+          if ($c -ne 0) { throw "server start failed ($c)" }
+          $r = Invoke-WebRequest -UseBasicParsing http://localhost:8780/api/method/ping
+          Write-Host "after restart: $($r.Content)"
+
+          Step "uninstall (with data removal)"
+          $c = Wait-Exit "$env:ProgramFiles\KAMRA\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /REMOVEDATA=1" 15
+          Write-Host "uninstaller exit: $c"
+          Start-Sleep 10
+          if (Test-Path $exe) { throw "KAMRA.exe still there" }
+          $left = (wsl.exe -l -q) -replace "`0", "" | Where-Object { $_ -match "KAMRA" }
+          if ($left) { throw "KAMRA distribution still registered" }
+          Write-Host "`nALL WINDOWS TESTS PASSED"
+
+      - name: Logs
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($f in "$env:TEMP\kamra-install.log", "$env:ProgramData\KAMRA\prepare.log", "$env:LOCALAPPDATA\KAMRA\logs\launcher.log") {
+            if (Test-Path $f) { Write-Host "`n----- $f"; Get-Content $f -Tail 120 }
+          }
+          wsl.exe -l -v 2>$null
+          wsl.exe -d KAMRA -u root -- bash -c "tail -n 40 /var/log/kamra/*.log" 2>$null

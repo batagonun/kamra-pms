@@ -1,0 +1,76 @@
+#!/bin/bash
+# First start on the hotel's PC. Replaces every secret the image was built
+# with: MariaDB root and site passwords, the site encryption key and flow
+# secret, and the
+# Administrator password (read from stdin, one line).
+set -euo pipefail
+B=/home/frappe/frappe-bench
+SITE=localhost
+CFG=$B/sites/$SITE/site_config.json
+MARK=/var/lib/kamra/firstboot.done
+LOG=/var/log/kamra/firstboot.log
+
+if [ -f "$MARK" ]; then
+  echo "already done"
+  exit 0
+fi
+IFS= read -r ADMIN_PW || true
+if [ "${#ADMIN_PW}" -lt 8 ]; then
+  echo "admin password must be at least 8 characters" >&2
+  exit 2
+fi
+
+exec 3>&1
+exec >>"$LOG" 2>&1
+echo "== firstboot $(date -Is)"
+
+# Start the stack in the background and wait for it.
+/opt/kamra/bin/kamra-start &
+STACK=$!
+for i in $(seq 1 180); do
+  mariadb-admin --protocol=tcp -h 127.0.0.1 ping >/dev/null 2>&1 && redis-cli -p 13000 ping >/dev/null 2>&1 && break
+  sleep 1
+done
+
+OLD_ROOT="$(cat /var/lib/kamra/build-root.pw)"
+NEW_ROOT="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+NEW_DB="$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24)"
+DB_NAME="$(python3 -c "import json;print(json.load(open('$CFG'))['db_name'])")"
+mysql_root() { mariadb --protocol=tcp -h 127.0.0.1 -uroot -p"$OLD_ROOT" "$@"; }
+
+# Site DB user and root, every host entry, in one statement batch (the
+# connection itself uses root, so it must change last and all at once).
+SQL=""
+for h in $(mysql_root -N -e "SELECT Host FROM mysql.user WHERE User='$DB_NAME'"); do
+  SQL="$SQL ALTER USER '$DB_NAME'@'$h' IDENTIFIED BY '$NEW_DB';"
+done
+for h in $(mysql_root -N -e "SELECT Host FROM mysql.user WHERE User='root'"); do
+  SQL="$SQL ALTER USER 'root'@'$h' IDENTIFIED BY '$NEW_ROOT';"
+done
+mysql_root -e "$SQL FLUSH PRIVILEGES;"
+python3 - "$CFG" "$NEW_DB" <<'PY'
+import base64, json, os, secrets, sys
+p, pw = sys.argv[1], sys.argv[2]
+c = json.load(open(p))
+c["db_password"] = pw
+c["encryption_key"] = base64.urlsafe_b64encode(os.urandom(32)).decode()
+if "flow_server_secret" in c:
+    c["flow_server_secret"] = secrets.token_hex(24)
+json.dump(c, open(p, "w"), indent=1, sort_keys=True)
+PY
+chown frappe "$CFG"
+umask 077
+echo "$NEW_ROOT" > /var/lib/kamra/root.pw
+rm -f /var/lib/kamra/build-root.pw
+
+# Restart the app processes so they read the new DB password.
+supervisorctl -c /etc/kamra/supervisord.conf restart web worker schedule socketio >/dev/null || true
+cd $B
+KAMRA_PW="$ADMIN_PW" su frappe -s /bin/bash -c 'cd /home/frappe/frappe-bench && bench --site localhost set-admin-password "$KAMRA_PW"' </dev/null
+su frappe -s /bin/bash -c "cd $B && bench --site $SITE clear-cache" </dev/null || true
+
+touch "$MARK"
+echo "== firstboot done"
+/opt/kamra/bin/kamra-stop
+wait "$STACK" 2>/dev/null || true
+echo "ok" >&3
