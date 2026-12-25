@@ -1,0 +1,11 @@
+#!/bin/bash
+# Stop KAMRA cleanly (MariaDB flushes to disk before WSL shuts down).
+if [ -S /run/kamra-supervisor.sock ]; then
+  supervisorctl -c /etc/kamra/supervisord.conf stop schedule worker web socketio nginx >/dev/null 2>&1
+  supervisorctl -c /etc/kamra/supervisord.conf shutdown >/dev/null 2>&1
+fi
+for i in $(seq 1 60); do
+  pgrep -x mariadbd >/dev/null || exit 0
+  sleep 1
+done
+exit 0

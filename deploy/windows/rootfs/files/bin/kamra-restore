@@ -1,0 +1,28 @@
+#!/bin/bash
+# kamra-restore <Windows folder made by kamra-backup>
+# Replaces the current data with the backup, then migrates.
+set -euo pipefail
+SRC_WIN="${1:?usage: kamra-restore <windows folder>}"
+B=/home/frappe/frappe-bench
+SITE=localhost
+SRC="$(wslpath -u "$SRC_WIN")"
+SQL="$(ls -1 "$SRC"/*-database.sql.gz 2>/dev/null | head -1)"
+[ -n "$SQL" ] || { echo "no *-database.sql.gz in $SRC_WIN" >&2; exit 2; }
+PUB="$(ls -1 "$SRC"/*-files.tar 2>/dev/null | grep -v private | head -1 || true)"
+PRIV="$(ls -1 "$SRC"/*-private-files.tar 2>/dev/null | head -1 || true)"
+ROOT_PW="$(cat /var/lib/kamra/root.pw)"
+
+/opt/kamra/bin/kamra-wait-db true
+TMP="$(mktemp -d /tmp/kamra-restore.XXXX)"
+cp "$SQL" "$TMP/"
+ARGS="$TMP/$(basename "$SQL")"
+if [ -n "$PUB" ]; then cp "$PUB" "$TMP/"; ARGS="$ARGS --with-public-files $TMP/$(basename "$PUB")"; fi
+if [ -n "$PRIV" ]; then cp "$PRIV" "$TMP/"; ARGS="$ARGS --with-private-files $TMP/$(basename "$PRIV")"; fi
+chown -R frappe:frappe "$TMP"
+
+supervisorctl -c /etc/kamra/supervisord.conf stop schedule worker >/dev/null 2>&1 || true
+KAMRA_RPW="$ROOT_PW" su frappe -s /bin/bash -c "cd $B && bench --site $SITE --force restore $ARGS --db-root-username root --db-root-password \"\$KAMRA_RPW\"" </dev/null >>/var/log/kamra/backup.log 2>&1
+su frappe -s /bin/bash -c "cd $B && bench --site $SITE migrate && bench --site $SITE clear-cache" </dev/null >>/var/log/kamra/backup.log 2>&1
+supervisorctl -c /etc/kamra/supervisord.conf restart web socketio worker schedule >/dev/null 2>&1 || true
+rm -rf "$TMP"
+echo ok

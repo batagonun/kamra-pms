@@ -1,0 +1,66 @@
+# KAMRA for Windows: the Linux side, imported into WSL by the Windows installer.
+#
+# Built on top of the layered Frappe image (frappe + payments + kamra) that
+# deploy/install.sh builds with frappe_docker. Adds MariaDB, two Redis
+# instances, nginx and supervisord into the same filesystem, creates the
+# site "localhost", then the CI job exports the container as a tar.gz that
+# `wsl --import` takes.
+#
+#   docker build -t kamra-wsl --build-arg BASE_IMAGE=kamra:local -f Containerfile .
+ARG BASE_IMAGE=kamra:local
+FROM ${BASE_IMAGE}
+
+USER root
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      mariadb-server mariadb-client redis-server supervisor util-linux curl \
+      fonts-noto-core \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && rm -f /etc/nginx/sites-enabled/default /etc/nginx/conf.d/default.conf
+
+COPY files/conf/wsl.conf        /etc/wsl.conf
+COPY files/conf/mariadb.cnf     /etc/mysql/mariadb.conf.d/99-kamra.cnf
+COPY files/conf/redis-cache.conf /etc/kamra/redis-cache.conf
+COPY files/conf/redis-queue.conf /etc/kamra/redis-queue.conf
+COPY files/conf/supervisord.conf /etc/kamra/supervisord.conf
+COPY files/conf/nginx.conf      /etc/kamra/nginx.conf
+COPY files/bin/                 /opt/kamra/bin/
+COPY files/build-site.sh        /opt/kamra/build-site.sh
+
+# Assets: the layered image keeps them in bench/assets; Frappe serves them
+# from sites/assets, so link them back.
+RUN chmod 755 /opt/kamra/bin/* /opt/kamra/build-site.sh \
+ && B=/home/frappe/frappe-bench \
+ && if [ -d $B/assets ] && [ ! -e $B/sites/assets ]; then ln -s ../assets $B/sites/assets; fi \
+ && mkdir -p /etc/nginx/conf.d/site-aliases /var/log/kamra /var/lib/kamra \
+ && chown frappe:frappe /var/log/kamra
+
+
+ENV BACKEND=127.0.0.1:8000 \
+    SOCKETIO=127.0.0.1:9000 \
+    FRAPPE_SITE_NAME_HEADER=localhost \
+    NGINX_LISTEN_PORT=8780 \
+    UPSTREAM_REAL_IP_ADDRESS=127.0.0.1 \
+    UPSTREAM_REAL_IP_HEADER=X-Forwarded-For \
+    UPSTREAM_REAL_IP_RECURSIVE=off \
+    PROXY_READ_TIMEOUT=300 \
+    CLIENT_MAX_BODY_SIZE=50m \
+    TRUST_UPSTREAM_FORWARDED_PROTO=off
+
+RUN envsubst '${BACKEND} ${SOCKETIO} ${FRAPPE_SITE_NAME_HEADER} ${NGINX_LISTEN_PORT} ${UPSTREAM_REAL_IP_ADDRESS} ${UPSTREAM_REAL_IP_HEADER} ${UPSTREAM_REAL_IP_RECURSIVE} ${PROXY_READ_TIMEOUT} ${CLIENT_MAX_BODY_SIZE} ${TRUST_UPSTREAM_FORWARDED_PROTO}' \
+      < /templates/nginx/frappe.conf.template > /etc/nginx/conf.d/kamra.conf \
+ && sed -i 's/listen 8780;/listen 8780 default_server;/' /etc/nginx/conf.d/kamra.conf \
+ && nginx -t -c /etc/kamra/nginx.conf
+
+# Create the site with throwaway passwords. kamra-firstboot replaces every
+# secret (DB passwords, encryption key, Administrator password) on the
+# hotel's PC, so no two installs share them.
+RUN /opt/kamra/build-site.sh
+
+# WSL starts processes as root with this as the working directory.
+WORKDIR /root
+USER root
+ENTRYPOINT []
+CMD ["/opt/kamra/bin/kamra-start"]

@@ -1,0 +1,14 @@
+#!/bin/bash
+# Start the whole KAMRA stack in the foreground (the Windows launcher keeps
+# this wsl.exe process alive, which keeps the WSL instance running).
+# A second call while the stack runs exits at once.
+set -u
+mkdir -p /run/mysqld /var/log/kamra /var/lib/kamra
+chown mysql:mysql /run/mysqld
+chown frappe:frappe /var/log/kamra /var/lib/kamra
+exec 9>/run/kamra.lock
+if ! flock -n 9; then
+  echo "KAMRA is already running"
+  exit 0
+fi
+exec /usr/bin/supervisord -n -c /etc/kamra/supervisord.conf

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Exit 0 when the web front answers.
+curl -fsS -m 5 http://127.0.0.1:8780/api/method/ping >/dev/null 2>&1
