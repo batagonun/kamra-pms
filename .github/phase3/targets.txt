@@ -11,3 +11,4 @@ test_night_prices_booking
 test_charged_night_rates
 test_move_keeps_price
 test_whole_price_dates
+test_wafy_exchange
