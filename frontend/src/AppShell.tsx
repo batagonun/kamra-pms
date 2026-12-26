@@ -38,6 +38,7 @@ import {
   myProperties,
   setCurrentProperty,
   type PropertyRow,
+  signInOptions,
 } from "./lib/api"
 import { asset } from "./lib/asset"
 import { useAuth } from "./lib/auth"
@@ -51,6 +52,7 @@ import { useKiosk } from "./lib/kiosk"
 import { getSiteInfo, versionLabel } from "./lib/siteInfo"
 import AlertSettings from "./components/AlertSettings"
 import NotificationHost from "./components/NotificationHost"
+import PhoneEmergencyAlert from "./components/PhoneEmergencyAlert"
 import NotificationBell from "./components/NotificationBell"
 import CashierPinDialog from "./components/CashierPinDialog"
 import { useCashierAuth } from "./lib/cashierAuth"
@@ -79,6 +81,10 @@ export interface BookingInitial {
   adults?: number
   children?: number
   walkIn?: boolean
+  /** nights asked for (an enquiry being booked) */
+  nights?: number
+  /** booking this Room Enquiry: linked to the booking once it is saved */
+  enquiry?: string
 }
 
 export interface ShellContext {
@@ -132,6 +138,10 @@ function AccountMenu({
   const [open, setOpen] = useState(false)
   const { status: pinStatus, refresh: refreshPinStatus } = useCashierAuth()
   const [settingPin, setSettingPin] = useState(false)
+  const [passwords, setPasswords] = useState(true)
+  useEffect(() => {
+    signInOptions().then((o) => setPasswords(o.password_login))
+  }, [])
   const [dark, setDark] = useState(() =>
     document.documentElement.classList.contains("dark"),
   )
@@ -226,15 +236,17 @@ function AccountMenu({
             <SettingsIcon className="size-4 shrink-0 text-zinc-500" aria-hidden />
             {t("Settings")}
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={itemCls}
-            onClick={() => go("/update-password")}
-          >
-            <KeyRound className="size-4 shrink-0 text-zinc-500" aria-hidden />
-            {t("Change password")}
-          </button>
+          {passwords && (
+            <button
+              type="button"
+              role="menuitem"
+              className={itemCls}
+              onClick={() => go("/update-password")}
+            >
+              <KeyRound className="size-4 shrink-0 text-zinc-500" aria-hidden />
+              {t("Change password")}
+            </button>
+          )}
           {pinStatus?.approves && (
             <button
               type="button"
@@ -473,8 +485,15 @@ export default function AppShell() {
   }, [property])
 
   function switchProperty(name: string) {
+    if (name === "__all__") {
+      navigate("/all-properties")
+      return
+    }
     setCurrentProperty(name)
     setProperty(name)
+    if (location.pathname === "/all-properties") {
+      navigate("/")
+    }
   }
   // a screen can switch the property too (the owner view on a phone)
   useEffect(() => {
@@ -576,7 +595,7 @@ export default function AppShell() {
       <NavLink
         key={item.to}
         to={item.to!}
-        end={item.to === "/"}
+        end={item.to === "/" || !!item.end}
         className={({ isActive }) =>
           cn(
             "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium",
@@ -675,6 +694,7 @@ export default function AppShell() {
     // content scrolls; everything else keeps normal page flow.
     <div className={cn("flex min-h-screen flex-col", floor && "lg:h-screen")}>
       <NotificationHost />
+      <PhoneEmergencyAlert property={property} />
       {demoMode && !kiosk && (
         <div className="bg-amber-500 px-4 py-1.5 text-center text-xs font-medium text-amber-950">
           {t("Shared playground, not your hotel. Data is wiped every night.")}
@@ -688,10 +708,10 @@ export default function AppShell() {
         </div>
       )}
       {!kiosk && !demoMode && <UpdateNag />}
-      {!kiosk && !demoMode && <SetupNag />}
+      {!kiosk && !demoMode && properties.some((p) => p.name === property) && <SetupNag />}
       <div className="flex min-h-0 flex-1">
       {!kiosk && (
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200 bg-white px-3 py-5 sm:sticky sm:top-0 sm:flex sm:h-screen sm:overflow-y-auto sm:overscroll-contain">
+      <aside className="hidden w-56 shrink-0 flex-col border-r border-zinc-200 bg-white px-3 py-5 sm:sticky sm:top-0 sm:flex sm:h-screen sm:overflow-y-auto sm:overscroll-contain print:hidden">
         <div className="mb-5">{navBrand}</div>
         {navAppLabel}
         <nav className="space-y-0.5">{navGroups}</nav>
@@ -728,7 +748,7 @@ export default function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {!kiosk && (
-        <header className="sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b border-zinc-200 bg-white/90 px-4 py-2.5 backdrop-blur">
+        <header className="sticky top-0 z-40 flex min-w-0 items-center gap-2 border-b border-zinc-200 bg-white/90 px-4 py-2.5 backdrop-blur print:hidden">
           <button
             type="button"
             className="grid size-8 shrink-0 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 sm:hidden"
@@ -743,10 +763,13 @@ export default function AppShell() {
           {properties.length > 1 ? (
             <select
               className="min-w-0 max-w-[40vw] truncate rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm font-medium focus:outline-2 focus:outline-brand-600 lg:max-w-xs"
-              value={property}
+              value={location.pathname === "/all-properties" ? "__all__" : property}
               onChange={(e) => switchProperty(e.target.value)}
               aria-label={t("Property")}
             >
+              {allowed("Unit Owner", "read", ["Hotel Admin", "System Manager", "Administrator"]) && (
+                <option value="__all__">{t("All properties")}</option>
+              )}
               {properties.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.property_name}

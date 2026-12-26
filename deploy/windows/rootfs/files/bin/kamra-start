@@ -2,6 +2,9 @@
 # Start the whole KAMRA stack in the foreground (the Windows launcher keeps
 # this wsl.exe process alive, which keeps the WSL instance running).
 # A second call while the stack runs exits at once.
+# WSL hands over the Windows locale, which this system does not have;
+# Redis refuses to start with an unknown locale.
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 set -u
 mkdir -p /run/mysqld /var/log/kamra /var/lib/kamra
 chown mysql:mysql /run/mysqld

@@ -13,11 +13,13 @@ a separate Start or a per-browser printer switch.
 """
 
 import re
+from decimal import Decimal
 
 import frappe
 from frappe import _
-from frappe.utils import cint
+from frappe.utils import cint, flt
 
+from kamra import pos_prices
 from kamra.authz import assert_record_access, require_perm
 
 POS_ROLES = ("Front Desk", "Finance", "F&B Manager", "Kamra Agent")
@@ -33,6 +35,11 @@ def _course_order(property: str | None = None) -> list[str]:
 	return custom or list(COURSE_ORDER)
 # a bill still being served: not paid, posted, made NC or cancelled
 OPEN_STATUSES = ("Placed", "Confirmed", "Preparing")
+# the kitchen display: how long a ticket stays once every dish is ready (so a
+# wrong tap can be undone), and how long unfinished dishes stay on a bill that
+# is already closed or cancelled
+KITCHEN_READY_MINUTES = 15
+KITCHEN_HOURS = 12
 
 
 def _unfired_alert_min(outlet: str) -> int:
@@ -50,7 +57,7 @@ def outlets(property: str):
 		"POS Outlet", filters={"property": property, "disabled": 0},
 		fields=["name", "outlet_name", "outlet_type", "gst_rate", "kot_mode",
 		        "logo", "receipt_design", "levy_label", "levy_percent",
-		        "levy_taxable"],
+		        "levy_taxable", "prices_include_tax", "prices_include_levy"],
 		order_by="outlet_name")
 	for r in rows:
 		r["auto_kot"] = 1 if _auto_kot(property, r.kot_mode) else 0
@@ -77,6 +84,11 @@ def outlet_auto_kot(outlet: str) -> bool:
 @require_perm("POS Order", "take_orders")
 def pos_menu(outlet: str):
 	"""The digital menu for an outlet: available items grouped by category."""
+	return menu_of(outlet)
+
+
+def menu_of(outlet: str) -> dict:
+	"""pos_menu without the staff gate (the guest QR menu reads it too)."""
 	items = frappe.get_all(
 		"Menu Item",
 		filters={"outlet": outlet, "available": 1},
@@ -705,7 +717,7 @@ def split_order(order: str, item_rows, table_no: str | None = None):
 		"notes": src.notes,
 		"items": [{
 			"menu_item": it.menu_item, "item_name": it.item_name,
-			"qty": it.qty, "rate": it.rate,
+			"qty": it.qty, "rate": it.rate, "menu_rate": it.menu_rate,
 			"modifiers": it.modifiers, "modifier_total": it.modifier_total,
 			"instructions": it.instructions, "kot_status": it.kot_status,
 			"fired_at": it.fired_at, "started_at": it.started_at,
@@ -716,6 +728,8 @@ def split_order(order: str, item_rows, table_no: str | None = None):
 			"stock_item": it.stock_item,
 		} for it in move],
 	})
+	# the new bill reads its menu prices as this one does
+	new.flags.price_basis = {f: src.get(f) for f in pos_prices.FLAGS}
 	new.insert(ignore_permissions=True)
 	for it in move:
 		src.remove(it)
@@ -742,6 +756,7 @@ def order_detail(order: str):
 		"creation": str(doc.creation), "guest": doc.guest,
 		"reservation": doc.reservation, "allergy_note": doc.allergy_note,
 		"posted_to_folio": doc.posted_to_folio,
+		"company_bill": company_bill(doc) if _is_company_bill(doc) else None,
 		"cancel_reason": doc.cancel_reason, "cancelled_by": doc.cancelled_by,
 		"cancelled_at": str(doc.cancelled_at) if doc.cancelled_at else None,
 		"cancel_approved_by": doc.cancel_approved_by,
@@ -751,6 +766,7 @@ def order_detail(order: str):
 		"served_by": _served_by(doc), "cashier": _full_name(doc.settled_by),
 		"name": doc.name, "outlet": doc.outlet, "status": doc.status,
 		"source": doc.source, "room": doc.room, "table_no": doc.table_no,
+		"room_unverified": doc.room_unverified,
 		"order_type": doc.order_type, "kot_no": doc.kot_no,
 		"guests": doc.guests, "customer_name": doc.customer_name,
 		"customer_phone": doc.customer_phone,
@@ -760,6 +776,10 @@ def order_detail(order: str):
 		"kot_tickets": _kot_tickets_of(doc),
 		"paid": doc.paid, "payment_mode": doc.payment_mode,
 		"discount_amount": doc.discount_amount, "discount_reason": doc.discount_reason,
+		# where menu prices include tax or the levy: the discount as typed
+		"prices_include_tax": doc.prices_include_tax,
+		"prices_include_levy": doc.prices_include_levy,
+		"menu_discount": doc.menu_discount, "menu_tax": doc.menu_tax,
 		"subtotal": doc.subtotal, "order_total": doc.order_total,
 		# what the outlet's levy added to this bill (the tax base follows levy_taxable)
 		"levy_label": doc.levy_label, "levy_percent": doc.levy_percent,
@@ -810,10 +830,11 @@ def confirm_order(order: str):
 def apply_discount(order: str, amount: float, reason: str = ""):
 	"""The guest-discount popup - a captain grants a discount with a reason."""
 	doc = frappe.get_doc("POS Order", order)
-	doc.discount_amount = float(amount or 0)
+	doc.give_discount(amount)
 	doc.discount_reason = reason or None
 	doc.save(ignore_permissions=True)
-	return {"ok": True, "discount": doc.discount_amount,
+	return {"ok": True,
+	        "discount": doc.menu_discount if pos_prices.included(doc) else doc.discount_amount,
 	        "order_total": doc.order_total}
 
 
@@ -832,7 +853,11 @@ def fire_kot(order: str, course: str | None = None):
 	With auto KOT on (the F&B setting, or the outlet's override) this also
 	accepts the ticket, so the kitchen does not press Start, and the
 	response tells the till to print."""
-	return _fire(frappe.get_doc("POS Order", order), course)
+	doc = frappe.get_doc("POS Order", order)
+	if doc.status in ("Delivered", "Cancelled"):
+		# a till that still shows the bill open: its dishes are no longer wanted
+		frappe.throw(_("This order is already closed."))
+	return _fire(doc, course)
 
 
 def _fire(doc, course: str | None = None) -> dict:
@@ -905,6 +930,10 @@ def _fire(doc, course: str | None = None) -> dict:
 	# (all of them when the property has no printers set up).
 	from kamra.printing import route_kot
 	routed = route_kot(doc, fired_rows, ticket) if fired_rows else {"jobs": [], "unrouted": []}
+	if fired:
+		# the kitchen's devices ring, where a property turned that on; never fails the send
+		from kamra import kitchen_alerts
+		kitchen_alerts.start(doc)
 	return {"ok": True, "status": doc.status, "kot_no": doc.kot_no,
 	        "nc": bool(doc.nc), "fired_items": fired, "ticket": ticket,
 	        "print_jobs": routed["jobs"],
@@ -985,12 +1014,90 @@ def _next_kot_round(doc) -> int:
 	return (len(history) if isinstance(history, list) else 0) + 1
 
 
+def _refunded_in_full(order) -> bool:
+	"""Everything the bill took has been given back."""
+	from kamra.pos_refunds import SAME
+
+	paid = float(order.get("paid_amount") or 0)
+	return paid > 0 and paid - float(order.get("refunded_amount") or 0) < SAME
+
+
+def _kitchen_ticket(status: str, rows: list, now) -> list:
+	"""The lines of one bill the kitchen display shows, as (row, state) pairs.
+	Empty when the bill is off the display.
+
+	A bill is on it while a line is cooking, held or cancelled, and for
+	KITCHEN_READY_MINUTES after the last one was marked ready. On a closed
+	bill nothing more will be sent, and what is unfinished is dropped once it
+	was sent more than KITCHEN_HOURS ago."""
+	closed = status == "Delivered"
+	oldest = frappe.utils.add_to_date(now, hours=-KITCHEN_HOURS)
+	shown = []
+	for r in rows:
+		if r.voided:
+			if r.void_seen or r.kot_status not in ("Fired", "Prepared"):
+				continue  # acknowledged, or voided before it ever reached the line
+			state = "cancelled"
+		elif status == "Cancelled":
+			continue  # a cancelled bill only shows what the cook must stop
+		elif r.kot_status == "Prepared":
+			state = "done"
+		elif r.kot_status == "New":
+			if closed:
+				continue  # never sent, and now never will be
+			state = "held"
+		else:
+			state = "cooking"
+		if closed and state != "done" and not (
+				r.fired_at and frappe.utils.get_datetime(r.fired_at) >= oldest):
+			continue
+		shown.append((r, state))
+	if any(state != "done" for _r, state in shown):
+		return shown
+	ready_since = frappe.utils.add_to_date(now, minutes=-KITCHEN_READY_MINUTES)
+	ready = [frappe.utils.get_datetime(r.prepared_at) for r, _s in shown if r.prepared_at]
+	return shown if ready and max(ready) >= ready_since else []
+
+
+def _still_on_display(doc, recalled: list) -> bool:
+	"""A closed bill is on the kitchen display, and would stay on it with
+	these lines cooking again."""
+	if not doc.kot_fired or _refunded_in_full(doc):
+		return False
+	now = frappe.utils.now_datetime()
+	oldest = frappe.utils.add_to_date(now, hours=-KITCHEN_HOURS)
+	return bool(_kitchen_ticket(doc.status, doc.items, now)) and all(
+		it.fired_at and frappe.utils.get_datetime(it.fired_at) >= oldest
+		for it in recalled)
+
+
+def _closed_on_display(property: str, outlet: str | None, now) -> list[str]:
+	"""Closed bills that may still have a line for the kitchen display. Picked
+	by their lines in one query, so the display, which polls, does not read
+	every bill of the day; _kitchen_ticket then decides."""
+	return frappe.db.sql(
+		"""select distinct o.name from `tabPOS Order` o
+		join `tabPOS Order Item` i on i.parent = o.name and i.parenttype = 'POS Order'
+		where o.property = %(property)s and o.status = 'Delivered' and o.kot_fired = 1
+		  and o.modified >= %(oldest)s
+		  and (%(outlet)s = '' or o.outlet = %(outlet)s)
+		  and (i.prepared_at >= %(ready)s
+		       or (i.fired_at >= %(oldest)s
+		           and ((i.voided = 0 and i.kot_status = 'Fired')
+		                or (i.voided = 1 and i.void_seen = 0))))""",
+		{"property": property, "outlet": outlet or "",
+		 "oldest": frappe.utils.add_to_date(now, hours=-KITCHEN_HOURS),
+		 "ready": frappe.utils.add_to_date(now, minutes=-KITCHEN_READY_MINUTES)},
+		pluck=True)
+
+
 @frappe.whitelist()
 @require_perm("POS Order", "take_orders")
 def kitchen_queue(property: str, outlet: str | None = None,
                   station: str | None = None):
-	"""The kitchen display: fired orders the kitchen still has work on. Scope
-	to one outlet (each restaurant's own kitchen) and/or one station.
+	"""The kitchen display: fired orders the kitchen still has work on, and
+	those it finished in the last few minutes. Scope to one outlet (each
+	restaurant's own kitchen) and/or one station.
 
 	Each line carries a `state` the screen renders directly:
 	  cooking   - fired, still to make
@@ -1000,21 +1107,25 @@ def kitchen_queue(property: str, outlet: str | None = None,
 	              now, so it stays on the ticket (loudly) until acknowledged
 	  done      - already prepared; kept for context and to allow a recall
 
-	A ticket is on the board while it has cooking, held or cancelled lines.
-	Done lines ride along but never hold a ticket open, so "all ready" still
-	clears it.
+	A ticket is on the board while it has cooking, held or cancelled lines,
+	and for 15 minutes after the last line is marked ready, so a wrong tap
+	can be undone. Paying a bill, charging it to a room or making it
+	complimentary does not take it off: its sent lines stay until ready.
+	Unfinished lines of a closed bill drop off 12 hours after they were sent,
+	lines never sent do not show on it, and a bill refunded in full leaves.
 
 	`fired_at` per line is what the display ages against - a table that sat an
 	hour over drinks must not hand the kitchen a ticket that is already red."""
 	from kamra.menu_modifiers import names_of
-	filters = {"property": property, "status": "Preparing", "kot_fired": 1}
+	now = frappe.utils.now_datetime()
+	filters = {"property": property, "kot_fired": 1}
 	if outlet:
 		filters["outlet"] = outlet
 	fields = ["name", "outlet", "room", "table_no", "creation", "notes",
 	          "kot_no", "order_type", "guests", "captain", "waiter", "allergy_note",
-	          "order_total", "accepted_at", "status"]
-	orders = frappe.get_all("POS Order", filters=filters, fields=fields,
-	                        order_by="creation asc")
+	          "order_total", "accepted_at", "status", "paid_amount", "refunded_amount"]
+	orders = frappe.get_all("POS Order", filters={**filters, "status": "Preparing"},
+	                        fields=fields, order_by="creation asc")
 	# A bill cancelled after its KOT went out keeps its ticket on the board,
 	# every line struck as cancelled, until the chef acknowledges each one:
 	# the food may be on the pass already. Only bills cancelled through
@@ -1023,12 +1134,17 @@ def kitchen_queue(property: str, outlet: str | None = None,
 		"POS Order",
 		filters={**filters, "status": "Cancelled",
 		         "cancelled_at": [">=", frappe.utils.add_to_date(
-		             frappe.utils.now_datetime(), hours=-12)]},
+		             now, hours=-KITCHEN_HOURS)]},
 		fields=fields, order_by="creation asc")
+	# closed bills the kitchen is not done with, or has only just finished
+	closed = _closed_on_display(property, outlet, now)
+	if closed:
+		orders += [o for o in frappe.get_all(
+			"POS Order", filters={"name": ["in", closed]}, fields=fields)
+			if not _refunded_in_full(o)]
 	if not orders:
 		return []
 	orders.sort(key=lambda o: o.creation)
-	cancelled_bill = {o.name for o in orders if o.status == "Cancelled"}
 
 	# One query for every line, one for the menu meta, one for the outlet
 	# names: the display polls this, so it must not scale with ticket count.
@@ -1053,36 +1169,31 @@ def kitchen_queue(property: str, outlet: str | None = None,
 
 	by_order = {}
 	for r in rows:
-		if r.voided and (r.void_seen or r.kot_status not in ("Fired", "Prepared")):
-			continue  # acknowledged, or voided before it ever reached the line
-		if r.parent in cancelled_bill and not r.voided:
-			continue  # a cancelled bill only shows what the cook must stop
 		meta = menu.get(r.menu_item) or {}
 		if station and meta.get("prep_station") != station:
 			continue
-		# the cook reads the choices' names under the dish
-		r["modifiers"] = names_of(r.modifiers)
-		if r.voided:
-			r["state"] = "cancelled"
-		elif r.kot_status == "New":
-			r["state"] = "held"
-		elif r.kot_status == "Prepared":
-			r["state"] = "done"
-		else:
-			r["state"] = "cooking"
-		r["is_veg"] = meta.get("is_veg")
-		r["is_alcohol"] = meta.get("is_alcohol")
-		r["prep_station"] = meta.get("prep_station")
-		r["course"] = meta.get("course") or DEFAULT_COURSE
-		r["allergens"] = meta.get("allergens")
-		r["allergy_hits"] = _allergy_hits(allergy_of.get(r.parent), meta.get("allergens"))
 		by_order.setdefault(r.parent, []).append(r)
 
 	out = []
 	for o in orders:
-		items = by_order.get(o.name) or []
-		if not any(i["state"] in ("cooking", "held", "cancelled") for i in items):
+		items = []
+		for r, state in _kitchen_ticket(o.status, by_order.get(o.name) or [], now):
+			meta = menu.get(r.menu_item) or {}
+			# the cook reads the choices' names under the dish
+			r["modifiers"] = names_of(r.modifiers)
+			r["state"] = state
+			r["is_veg"] = meta.get("is_veg")
+			r["is_alcohol"] = meta.get("is_alcohol")
+			r["prep_station"] = meta.get("prep_station")
+			r["course"] = meta.get("course") or DEFAULT_COURSE
+			r["allergens"] = meta.get("allergens")
+			r["allergy_hits"] = _allergy_hits(allergy_of.get(r.parent), meta.get("allergens"))
+			items.append(r)
+		if not items:
 			continue
+		# only read to leave out refunded bills
+		o.pop("paid_amount")
+		o.pop("refunded_amount")
 		o["outlet_name"] = outlet_names.get(o.outlet)
 		o["served_by"] = _served_by(o)
 		o["room_no"] = (o.room or "").split("-")[-1]
@@ -1113,9 +1224,9 @@ def mark_prepared(order: str, item_row: str | None = None):
 		it.kot_status = "Prepared"
 		it.prepared_at = now
 	doc.save(ignore_permissions=True)
-	live = [it for it in doc.items if not it.voided]
-	all_done = bool(live) and all(it.kot_status == "Prepared" for it in live)
-	return {"ok": True, "all_prepared": all_done}
+	from kamra.notifications import all_prepared
+	return {"ok": True,
+	        "all_prepared": all_prepared(doc.items, doc.status == "Delivered")}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1141,17 +1252,18 @@ def accept_ticket(order: str):
 @require_perm("POS Order", "take_orders")
 def recall_prepared(order: str, item_row: str | None = None):
 	"""Undo a mark-prepared: the line goes back to Fired and reappears on the
-	display. A mis-tap on a greasy touchscreen must not be one-way."""
+	display. A mis-tap on a greasy touchscreen must not be one-way. On a
+	closed bill this works while the bill is still on the display."""
 	doc = frappe.get_doc("POS Order", order)
-	if doc.status in ("Delivered", "Cancelled"):
+	lines = [it for it in doc.items if not it.voided and it.kot_status == "Prepared"
+	         and (not item_row or it.name == item_row)]
+	if doc.status == "Cancelled" or (
+			doc.status == "Delivered" and not _still_on_display(doc, lines)):
 		frappe.throw(_("This order has already left the kitchen."))
-	for it in doc.items:
-		if it.voided:
-			continue
-		if (item_row and it.name == item_row) or (not item_row and it.kot_status == "Prepared"):
-			it.kot_status = "Fired"
-			it.prepared_at = None
-			it.picked_up_at = None
+	for it in lines:
+		it.kot_status = "Fired"
+		it.prepared_at = None
+		it.picked_up_at = None
 	doc.save(ignore_permissions=True)
 	return {"ok": True}
 
@@ -1312,13 +1424,7 @@ def pay_order(order: str, mode: str, pin: str | None = None,
 	from kamra.authz import require_cashier_pin
 	require_cashier_pin(prop, pin)
 	from kamra.cashier import record_cashier_txn, require_open_session
-	sess = None
-	try:
-		sess = require_open_session(prop, doc.outlet)
-	except Exception:
-		if "Kamra Agent" not in frappe.get_roles() and \
-		   frappe.session.user != "Administrator":
-			raise
+	sess = require_open_session(prop, doc.outlet)
 	from kamra.card_network import clean as clean_card
 	card_network, card_last4 = clean_card(mode, card_network, card_last4)
 	doc.paid = 1
@@ -1331,7 +1437,8 @@ def pay_order(order: str, mode: str, pin: str | None = None,
 	# the till takes what the guest paid: the bill with its tax. Kept on the
 	# bill too: it is the most a refund can give back, whatever rates change
 	tax = _bill_tax(doc)[1]
-	paid = round(float(doc.order_total or 0) + tax, 2)
+	from kamra.ledger import calc_digits
+	paid = round(float(doc.order_total or 0) + tax, calc_digits(doc.property))
 	doc.db_set({"paid_amount": paid, "paid_tax": tax})
 	record_cashier_txn(
 		prop, "Payment", mode, paid,
@@ -1434,6 +1541,222 @@ def mark_nc(order: str, authorized_by: str, note: str = "", undo: int = 0):
 	return {"ok": True, "nc": bool(doc.nc), "order_total": doc.order_total}
 
 
+# ── bill to a company ────────────────────────────────────────────────────
+#
+# A bill a company pays later (its staff eat, the company is invoiced) goes
+# to the company's city ledger account the way an account invoice does
+# (kamra.receivables.create_ar_invoice): the bill's lines go on an Account
+# folio, transfer_to_city_ledger moves it to the account (credit control,
+# restricted accounts and the AR ledger included) and the folio closes with
+# its invoice number. So the bill is on the company's receivables, aging
+# and statements like any other. It needs a supervisor (POS Order:
+# approve_voids), as extending credit is not a captain's call; an agent
+# never does it. Cancelling it later is the till's cancel with a
+# supervisor: a credit note takes it off the account.
+#
+# ponytail: no POS Order field; the bill is "posted to a folio" with no
+# stay, and the account's Invoice entry carries the bill's name as its
+# reference (company_bill). Add a link field if reports need to filter by it.
+
+def _is_company_bill(o) -> bool:
+	return bool(o.get("posted_to_folio")) and not o.get("reservation")
+
+
+def company_bill(doc) -> dict | None:
+	"""The company account a bill was billed to: folio, invoice number, the
+	account it is on now (a bill moved between accounts follows), and the
+	company's name and tax ID for the printed bill."""
+	first = frappe.db.get_value(
+		"City Ledger Entry", {"reference": doc.name, "kind": "Invoice"},
+		["folio", "account"], as_dict=True, order_by="creation asc")
+	if not first or not first.folio:
+		return None
+	account = frappe.db.get_value(
+		"City Ledger Entry", {"folio": first.folio, "kind": "Invoice"},
+		"account", order_by="creation desc") or first.account
+	company = frappe.db.get_value("City Ledger Account", account, "company")
+	c = frappe.db.get_value("Corporate Account", company,
+	                        ["company_name", "gstin"], as_dict=True) or {}
+	f = frappe.db.get_value("Folio", first.folio,
+	                        ["invoice_number", "grand_total"], as_dict=True)
+	return {"folio": first.folio, "account": account, "company": company,
+	        "company_name": c.get("company_name") or company,
+	        "tax_id": c.get("gstin") or None,
+	        "invoice_number": f.invoice_number, "total": f.grand_total}
+
+
+@frappe.whitelist()
+@require_perm("POS Order", "take_orders")
+def company_accounts(property: str):
+	"""Companies a bill can go to at this property: an open city ledger
+	account, on credit, not restricted."""
+	from kamra.crs import assert_property_access
+	assert_property_access(property)
+	rows = frappe.db.sql(
+		"""SELECT a.name AS account, a.company, a.account_number,
+		          COALESCE(c.company_name, a.company) AS company_name
+		   FROM `tabCity Ledger Account` a
+		   JOIN `tabCorporate Account` c ON c.name = a.company
+		   WHERE a.property = %s AND IFNULL(a.disabled, 0) = 0
+		     AND IFNULL(a.restricted, 0) = 0 AND IFNULL(c.credit_allowed, 0) = 1
+		   ORDER BY company_name""", property, as_dict=True)
+	return rows
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("POS Order", "take_orders", scope={"order": "POS Order"})
+def bill_to_company(order: str, account: str, pin: str | None = None,
+                    supervisor: str | None = None,
+                    supervisor_pin: str | None = None,
+                    credit_override_reason: str | None = None):
+	"""Settle a bill to a company's city ledger account. A supervisor
+	approves (their own session, or `supervisor` + `supervisor_pin`). The
+	property's credit control runs on the bill's total with tax: over the
+	limit or overdue it warns, or blocks (CREDIT_BLOCKED) unless Finance or
+	a Hotel Admin gives `credit_override_reason`. Returns the invoice."""
+	from kamra.authz import require_cashier_pin
+	from kamra.pos_refunds import lock_bill
+	from kamra.receivables import assert_billable
+
+	lock_bill(order)
+	doc = frappe.get_doc("POS Order", order)
+	if doc.status in ("Delivered", "Cancelled") or doc.paid or doc.posted_to_folio:
+		frappe.throw(_("This order is already closed."))
+	if doc.nc:
+		frappe.throw(_("This is an NC (complimentary) bill - there is nothing to bill."))
+	if doc.room or doc.reservation:
+		frappe.throw(_("This bill is on a room. Post it to the room, or take it "
+		              "off the room first."))
+	if flt(doc.order_total) <= 0:
+		frappe.throw(_("There is nothing to bill on this order."))
+	acc = frappe.db.get_value("City Ledger Account", account,
+	                          ["property", "company"], as_dict=True)
+	if not acc or acc.property != doc.property:
+		frappe.throw(_("Pick a company account at this property."))
+	assert_billable(account)
+	require_cashier_pin(doc.property, pin)
+	approver = _supervisor_approval(
+		doc, supervisor, supervisor_pin,
+		_("An agent can't bill a company. A supervisor does that at the till."),
+		_("SUPERVISOR_REQUIRED: billing a company needs a supervisor's approval "
+		  "with their PIN."))
+
+	# a refusal part way (credit control, say) leaves nothing half billed,
+	# whoever called this
+	frappe.db.savepoint("pos_company_bill")
+	try:
+		out, folio, invoice = _post_company_bill(doc, acc, account,
+		                                         credit_override_reason)
+	except Exception:
+		frappe.db.rollback(save_point="pos_company_bill")
+		raise
+	from kamra.localization import amount_text
+	from kamra.savings import log_action
+	log_action("pos_bill_to_company", "POS Order", doc.name, doc.property,
+	           rationale=f"{acc.company}: invoice {invoice} for "
+	                     f"{amount_text(doc.property, folio.grand_total)} ({folio.name})",
+	           approver=approver, channel=_channel())
+	return {"ok": True, "order": doc.name, "status": "Delivered",
+	        "folio": folio.name, "invoice_number": invoice,
+	        "account": account, "company": acc.company,
+	        "total": folio.grand_total, "approved_by": approver,
+	        "credit": out.get("credit")}
+
+
+def _post_company_bill(doc, acc, account, credit_override_reason):
+	"""Close the bill and put it on the account: an Account folio with the
+	bill's lines, moved to the city ledger and closed with its invoice."""
+	from frappe.utils import now_datetime
+
+	from kamra.folio import _recalculate, close_folio
+	from kamra.ledger import code_for_charge_type, save_folio, transfer_to_city_ledger
+
+	doc.posted_to_folio = 1
+	doc.status = "Delivered"
+	doc.save(ignore_permissions=True)
+	_flag_cleaning_if_freed(doc)
+	company_name = frappe.db.get_value(
+		"Corporate Account", acc.company, "company_name") or acc.company
+	folio = frappe.get_doc({
+		"doctype": "Folio", "property": doc.property, "guest_name": company_name,
+		"folio_type": "Account", "status": "Open", "opened_on": now_datetime(),
+	})
+	code = code_for_charge_type("Food & Beverage")
+	for line in doc.folio_lines():
+		folio.append("charges", {**line, "transaction_code": code})
+	_recalculate(folio)
+	save_folio(folio)
+	out = transfer_to_city_ledger(
+		folio.name, acc.company, credit_override_reason=credit_override_reason,
+		account=account)
+	invoice = close_folio(folio.name)
+	# the bill's name on the account's invoice: the statement shows it and
+	# company_bill finds it
+	frappe.db.set_value("City Ledger Entry", {"folio": folio.name, "kind": "Invoice"},
+	                    "reference", doc.name)
+	return out, folio, invoice
+
+
+def _cancel_company_bill(doc, reason, reason_code, supervisor, supervisor_pin) -> dict:
+	"""Cancel a bill already on a company's account: a supervisor approves,
+	and a credit note takes the whole bill off the account. Refused once
+	the company has paid any of it or the bill was changed on the account:
+	then Finance corrects it on Receivables."""
+	from kamra.ledger import (
+		_lock_account,
+		calc_digits,
+		cent_tol,
+		issue_credit_note,
+		locked_account_figures,
+	)
+	from kamra.pos_refunds import lock_bill
+
+	lock_bill(doc.name)
+	doc.reload()
+	text = _reason_text(reason, reason_code)
+	bill = company_bill(doc)
+	if not bill:
+		frappe.throw(_("Couldn't find this bill on a company's account."))
+	approver = _supervisor_approval(
+		doc, supervisor, supervisor_pin,
+		_("An agent can't cancel a company bill. A supervisor does that at the till."),
+		_("SUPERVISOR_REQUIRED: cancelling a company bill needs a supervisor's "
+		  "approval with their PIN."))
+	_lock_account(bill["account"])
+	item = next((r for r in locked_account_figures(bill["account"])["open_items"]
+	             if r["folio"] == bill["folio"]), None)
+	d = calc_digits(doc.property)
+	total = round(flt(bill["total"]), d)
+	if not item or item["paid"] > cent_tol(0.005, d) or abs(item["outstanding"] - total) > cent_tol(0.01, d):
+		frappe.throw(_("The company has paid part of this bill, or it was changed "
+		              "on the company's account. Finance corrects it in Receivables."))
+	# the folio's own credit note: an AR credit on the account the bill is on
+	issue_credit_note.__wrapped__(bill["folio"], total,
+	                              f"POS bill {doc.name} cancelled: {text}")
+	live = [it for it in doc.items if not it.voided]
+	value = _value(live)
+	_void_lines(doc, live, text, approver)
+	doc.levy_amount = 0
+	doc.status = "Cancelled"
+	doc.cancel_reason = text
+	doc.cancelled_by = frappe.session.user
+	doc.cancelled_at = frappe.utils.now()
+	doc.cancel_approved_by = approver
+	doc.notes = (f"{doc.notes}\n" if doc.notes else "") + f"Cancelled: {text}"
+	doc.save(ignore_permissions=True)
+	from kamra.localization import amount_text
+	from kamra.savings import log_action
+	log_action("pos_cancel_order", "POS Order", doc.name, doc.property,
+	           rationale=(f"{_label(doc.as_dict())}: company bill to "
+	                      f"{bill['company']} cancelled, credit note for "
+	                      f"{amount_text(doc.property, total)} on {bill['invoice_number']}. Reason: {text}"),
+	           approver=approver, channel=_channel(),
+	           before_snapshot={"status": "company", "value": value, "total": total},
+	           after_snapshot={"status": "Cancelled"})
+	return {"ok": True, "status": "Cancelled", "voided_value": value,
+	        "kitchen_lines": 0, "approved_by": approver, "credited": total}
+
+
 # ── cancel, void, remove ──────────────────────────────────────────────────
 #
 # What a captain may undo depends on what the kitchen already has:
@@ -1494,14 +1817,24 @@ def _reason_text(reason: str | None, reason_code: str | None) -> str:
 
 
 def _approve_kitchen_void(doc, supervisor: str | None, supervisor_pin) -> str:
-	"""Who approves voiding lines the kitchen already has. A supervisor at
-	the till approves for themselves (with their cashier PIN where the
-	property asks for PINs); anyone else needs a supervisor's user and PIN.
-	Agents are always refused."""
+	"""Who approves voiding lines the kitchen already has."""
+	return _supervisor_approval(
+		doc, supervisor, supervisor_pin,
+		_("The kitchen already has items on this bill. An agent "
+		  "cannot void them: a supervisor does that at the till."),
+		_("SUPERVISOR_REQUIRED: the kitchen already has items on "
+		  "this bill. A supervisor approves voiding them with "
+		  "their PIN."))
+
+
+def _supervisor_approval(doc, supervisor: str | None, supervisor_pin,
+                         agent_msg: str, need_msg: str) -> str:
+	"""Who approves what a captain may not do alone. A supervisor at the
+	till (POS Order: approve_voids) approves for themselves (with their
+	cashier PIN where the property asks for PINs); anyone else needs a
+	supervisor's user and PIN. Agents are always refused."""
 	if _agent_call():
-		frappe.throw(_("The kitchen already has items on this bill. An agent "
-		              "cannot void them: a supervisor does that at the till."),
-		             SupervisorRequired)
+		frappe.throw(agent_msg, SupervisorRequired)
 	from kamra.authz import (POS_APPROVE, is_supervisor,
 	                         require_cashier_pin, verify_supervisor)
 	if is_supervisor(perm=POS_APPROVE) and \
@@ -1509,9 +1842,7 @@ def _approve_kitchen_void(doc, supervisor: str | None, supervisor_pin) -> str:
 		require_cashier_pin(doc.property, supervisor_pin)
 		return frappe.session.user
 	if not supervisor:
-		frappe.throw(_("SUPERVISOR_REQUIRED: the kitchen already has items on "
-		              "this bill. A supervisor approves voiding them with "
-		              "their PIN."), SupervisorRequired)
+		frappe.throw(need_msg, SupervisorRequired)
 	return verify_supervisor(doc.property, supervisor, supervisor_pin, POS_APPROVE)
 
 
@@ -1521,7 +1852,7 @@ def _void_lines(doc, lines, reason: str, approver: str | None):
 		was_sent = (it.kot_status or "New") != "New"
 		it.voided = 1
 		it.void_reason = reason
-		it.voided_by = user
+		it.voided_by = it.voided_by or user  # set already: who asked an approval app
 		if was_sent:
 			it.void_approved_by = approver
 
@@ -1530,28 +1861,83 @@ def _value(lines) -> float:
 	return round(sum(float(it.qty or 0) * float(it.rate or 0) for it in lines), 2)
 
 
+def _void_app(doc, lines, reason: str, reason_code: str | None, approve, cancel: bool):
+	"""A connected app deciding voids of food the kitchen has
+	(kamra.approval_hook): (app, reason, reply). A person's void waits for the
+	app (reply: the pending answer); the app's own call is its decision on
+	what waits, its reply set only when it refuses. (None, None, None) with
+	no app: the supervisor approves as before."""
+	from kamra.approval_hook import handler, is_app, tell
+	app = handler(doc.property, "pos_void")
+	if not app:
+		return None, None, None
+	user = frappe.session.user
+	if not is_app(app):
+		text = _reason_text(reason, reason_code)
+		# kept on the lines, not voided: the kitchen goes on, the bill stands
+		for it in lines:
+			it.void_reason, it.voided_by = text[:140], user
+		if cancel:
+			doc.cancel_reason, doc.cancelled_by = text, user
+		doc.save(ignore_permissions=True)
+		tell("approval.requested", app, doc.property, "pos_void", doc.name, {
+			"cancel": cancel, "reason": text, "requested_by": user, "value": _value(lines),
+			"lines": [{"row": it.name, "item_name": it.item_name, "qty": float(it.qty or 0)}
+			          for it in lines]})
+		from kamra.savings import log_action
+		log_action("pos_void_requested", "POS Order", doc.name, doc.property,
+		           rationale=f"{_label(doc.as_dict())}: asked {app.name} to "
+		                     f"{'cancel the bill' if cancel else 'void a line'}. Reason: {text}",
+		           channel=_channel(), approval_status="Pending")
+		return app, text, {"ok": True, "pending": True, "approval": "pos_void", "app": app.name}
+	pending = doc.cancel_reason if cancel else (lines[0].void_reason if lines else None)
+	if not pending:
+		frappe.throw(_("Nothing on {0} is waiting for approval.").format(doc.name))
+	if cint(approve):
+		return app, pending, None
+	for it in lines:
+		it.void_reason = it.voided_by = None
+	if cancel:
+		doc.cancel_reason = doc.cancelled_by = None
+	doc.save(ignore_permissions=True)
+	tell("approval.decided", app, doc.property, "pos_void", doc.name,
+	     {"status": "Rejected", "decided_by": user, "decision_note": reason or None})
+	return app, pending, {"ok": True, "status": "Rejected"}
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("POS Order", "take_orders")
 def cancel_order(order: str, reason: str = "", reason_code: str | None = None,
-                 supervisor: str | None = None, supervisor_pin: str | None = None):
+                 supervisor: str | None = None, supervisor_pin: str | None = None,
+                 approve: int = 1):
 	"""Cancel an open bill with a reason. Nothing sent to the kitchen yet: the
 	captain (or an agent) cancels alone. Items already sent: every live line
 	is voided rather than deleted, the kitchen gets a VOID slip and sees the
 	ticket as cancelled, and a supervisor approves (`supervisor` +
 	`supervisor_pin`, or a supervisor's own session). Paid, posted or
 	already cancelled bills are refused. Who, why and who approved are kept
-	on the bill and in the activity log; the table is freed."""
+	on the bill and in the activity log; the table is freed. With a
+	connected app deciding voids (kamra.approval_hook) a bill the kitchen
+	has waits for it ({"pending": true}); `approve` is the app's answer."""
 	doc = frappe.get_doc("POS Order", order)
+	if _is_company_bill(doc) and doc.status == "Delivered":
+		return _cancel_company_bill(doc, reason, reason_code, supervisor,
+		                            supervisor_pin)
 	_assert_open(doc)
-	text = _reason_text(reason, reason_code)
 	sent = _kitchen_lines(doc)
-	approver = _approve_kitchen_void(doc, supervisor, supervisor_pin) if sent else None
+	app, text, reply = _void_app(doc, [it for it in doc.items if not it.voided], reason,
+	                             reason_code, approve, cancel=True) if sent else (None, None, None)
+	if reply:
+		return reply
+	text = text or _reason_text(reason, reason_code)
+	approver = (app.user if app else _approve_kitchen_void(doc, supervisor, supervisor_pin)) \
+		if sent else None
 	live = [it for it in doc.items if not it.voided]
 	value = _value(live)
 	_void_lines(doc, live, text, approver)
 	doc.status = "Cancelled"
 	doc.cancel_reason = text
-	doc.cancelled_by = frappe.session.user
+	doc.cancelled_by = doc.cancelled_by or frappe.session.user
 	doc.cancelled_at = frappe.utils.now()
 	doc.cancel_approved_by = approver
 	# kept for reports written before the cancel fields existed
@@ -1562,10 +1948,11 @@ def cancel_order(order: str, reason: str = "", reason_code: str | None = None,
 		void_slip(doc, sent)
 		# food reached the table: it needs clearing before the next party
 		_flag_cleaning_if_freed(doc)
+	from kamra.localization import amount_text
 	from kamra.savings import log_action
 	log_action("pos_cancel_order", "POS Order", doc.name, doc.property,
 	           rationale=(f"{_label(doc.as_dict())}: cancelled "
-	                      f"{len(live)} line(s), value {value:.2f}"
+	                      f"{len(live)} line(s), value {amount_text(doc.property, value)}"
 	                      f"{f', {len(sent)} already in the kitchen' if sent else ', nothing sent to the kitchen'}"
 	                      f". Reason: {text}"),
 	           approver=approver, channel=_channel(),
@@ -1580,7 +1967,7 @@ def cancel_order(order: str, reason: str = "", reason_code: str | None = None,
 @require_perm("POS Order", "take_orders")
 def void_item(order: str, item_row: str, reason: str = "",
               reason_code: str | None = None, supervisor: str | None = None,
-              supervisor_pin: str | None = None):
+              supervisor_pin: str | None = None, approve: int = 1):
 	"""Void one line with a reason. The line stays on the order (struck
 	through, amount zero) so the KOT-vs-bill audit holds up. A line the
 	kitchen already has needs a supervisor's approval (see cancel_order) and
@@ -1592,18 +1979,24 @@ def void_item(order: str, item_row: str, reason: str = "",
 		frappe.throw(_("Order line not found."))
 	if target.voided:
 		frappe.throw(_("That line is already voided."))
-	text = _reason_text(reason, reason_code)
 	was_sent = (target.kot_status or "New") != "New"
-	approver = _approve_kitchen_void(doc, supervisor, supervisor_pin) if was_sent else None
+	app, text, reply = _void_app(doc, [target], reason, reason_code, approve, cancel=False) \
+		if was_sent else (None, None, None)
+	if reply:
+		return reply
+	text = text or _reason_text(reason, reason_code)
+	approver = (app.user if app else _approve_kitchen_void(doc, supervisor, supervisor_pin)) \
+		if was_sent else None
 	_void_lines(doc, [target], text, approver)
 	doc.save(ignore_permissions=True)
 	if was_sent:
 		from kamra.printing import void_slip
 		void_slip(doc, [target])
+	from kamra.localization import amount_text
 	from kamra.savings import log_action
 	log_action("pos_void_item", "POS Order", doc.name, doc.property,
 	           rationale=(f"{_label(doc.as_dict())}: voided {target.item_name} "
-	                      f"x{float(target.qty or 0):g}, value {_value([target]):.2f}"
+	                      f"x{float(target.qty or 0):g}, value {amount_text(doc.property, _value([target]))}"
 	                      f"{' (already in the kitchen)' if was_sent else ''}. Reason: {text}"),
 	           approver=approver, channel=_channel())
 	return {"ok": True, "order_total": doc.order_total,
@@ -1646,19 +2039,21 @@ def void_approvers(outlet: str):
 
 # ── the orders list ───────────────────────────────────────────────────────
 
-LIST_STATES = ("open", "sent", "paid", "room", "nc", "closed", "cancelled")
+LIST_STATES = ("open", "sent", "paid", "room", "company", "nc", "closed", "cancelled")
 
 
 def _order_list_state(o) -> str:
 	"""One word for where a bill stands:
 	open (nothing sent to the kitchen), sent (the kitchen has it, not
-	settled), paid (at the outlet), room (posted to a room folio), nc
-	(complimentary), closed (closed at zero, every line voided) or
+	settled), paid (at the outlet), room (posted to a room folio), company
+	(billed to a company's account), nc (complimentary), closed (closed at zero, every line voided) or
 	cancelled."""
 	status = o.get("status")
 	if status == "Cancelled":
 		return "cancelled"
 	if status == "Delivered":
+		if _is_company_bill(o):
+			return "company"
 		if o.get("posted_to_folio"):
 			return "room"
 		if o.get("nc"):
@@ -1764,7 +2159,8 @@ def orders_list(outlet: str, date: str | None = None, to_date: str | None = None
 	scoped, counts = [], dict.fromkeys(LIST_STATES, 0)
 	for r in typed:
 		st = _order_list_state(r)
-		paid_by = "Room" if st == "room" else (r.payment_mode if st == "paid" else None)
+		paid_by = {"room": "Room", "company": "Company"}.get(st) or (
+			r.payment_mode if st == "paid" else None)
 		if mode and paid_by != mode:
 			continue
 		counts[st] += 1
@@ -1774,7 +2170,7 @@ def orders_list(outlet: str, date: str | None = None, to_date: str | None = None
 	totals = {"bills": len(shown), "sales": 0.0, "cancelled": 0.0, "by_mode": {}, "by_type": {}}
 	for r, st, paid_by in shown:
 		amt = float(r.order_total or 0)
-		if st in ("paid", "room"):
+		if st in ("paid", "room", "company"):
 			totals["sales"] += amt
 			totals["by_mode"][paid_by or "Other"] = totals["by_mode"].get(paid_by or "Other", 0.0) + amt
 			key = r.order_type or "Other"
@@ -1887,8 +2283,9 @@ def orders_export(outlet: str, date: str | None = None, to_date: str | None = No
 			or_filters.append(["kot_no", "=", int(qq)])
 	filters = {"outlet": outlet, "creation": ["between", [
 		f"{start} 00:00:00", f"{end} 23:59:59.999999"]]}
-	if mode == "Room":
+	if mode in ("Room", "Company"):
 		filters["posted_to_folio"] = 1
+		filters["reservation"] = ["is", "set" if mode == "Room" else "not set"]
 	elif mode:
 		filters["payment_mode"] = mode
 	if order_type:
@@ -1933,7 +2330,7 @@ def orders_export(outlet: str, date: str | None = None, to_date: str | None = No
 			r.table_no or "", (r.room or "").split("-")[-1] if r.room else "",
 			r.customer_name or stays.get(r.reservation) or "",
 			_shown_phone(r.customer_phone) or "", st,
-			r.payment_mode if st == "paid" else ("Room" if st == "room" else ""),
+			r.payment_mode if st == "paid" else {"room": "Room", "company": "Company"}.get(st, ""),
 			live.get(r.name, 0), float(r.discount_amount or 0),
 			float(r.order_total or 0), r.nc_authorized_by or "", r.captain or "",
 			r.cancel_reason or "", r.cancelled_by or "",
@@ -1979,7 +2376,8 @@ def _shown_phone(phone: str | None) -> str | None:
 	from kamra.authz import is_supervisor
 	if not phone:
 		return None
-	if is_supervisor():
+	from kamra.guest_contact import can_view_contact
+	if is_supervisor() and can_view_contact():
 		return phone
 	d = _digits(phone)
 	return f"•••• {d[-4:]}" if len(d) >= 4 else "••••"
@@ -2216,12 +2614,32 @@ def _bill_tax_base(doc) -> float:
 	return total
 
 
-def _bill_tax(doc) -> tuple[float, float]:
+def _bill_tax(doc, payable: bool = True) -> tuple[float, float]:
 	"""The outlet's tax rate on this bill and the tax amount, as the bill
-	prints it. The guest pays order_total plus this tax."""
-	rate = frappe.db.get_value("POS Outlet", doc.outlet, "gst_rate")
-	rate = 0.0 if doc.nc else float(5 if rate is None else rate)
-	return rate, round(_bill_tax_base(doc) * rate / 100, 2)
+	prints it. The guest pays order_total plus this tax. Where the menu prices
+	include the tax, both are the ones the bill was priced with (a cancelled
+	bill reads like any other). `payable` rounds what the guest pays to the
+	currency's unit, where the property rounds bill totals."""
+	from kamra.ledger import calc_digits, home_digits, rounding_for, totals_in_units
+	included = bool(doc.get("prices_include_tax") and not doc.nc
+	                and doc.get("status") != "Cancelled")
+	if included:
+		rate = float(doc.get("menu_tax_percent") or 0)
+		tax = flt(doc.get("menu_tax"), 6)
+	else:
+		rate = frappe.db.get_value("POS Outlet", doc.outlet, "gst_rate")
+		rate = 0.0 if doc.nc else float(5 if rate is None else rate)
+		tax = _bill_tax_base(doc) * rate / 100
+	# the guest pays a whole number of the currency's unit; the POS tax line
+	# carries that rounding (a separate POS rounding line is a later step).
+	# 2-decimal currencies with 2-decimal items come out as before.
+	if not payable or not totals_in_units(doc.property):
+		return rate, tax if included else round(tax, calc_digits(doc.property))
+	total = Decimal(str(doc.order_total or 0))
+	tax += float(rounding_for(doc.property, total + Decimal(str(tax))))
+	# a total before tax cut out of a menu price has 6+ decimals: so must the
+	# tax, or the two no longer add up to the payable figure
+	return rate, round(tax, 6 if included else max(2, home_digits(doc.property)))
 
 
 @frappe.whitelist()
@@ -2244,13 +2662,15 @@ def bill_data(order: str):
 	prop_doc = frappe.get_cached_doc("Property", doc.property)
 	tax_label = pack.locale(prop_doc).get("tax_label") or "Tax"
 	split = loc.tax_split(pack, prop_doc, None)
+	from kamra.ledger import calc_digits
+	digits = calc_digits(doc.property)
 	return {
 		"tax_label": tax_label,
 		# no tax lines on a bill that carries no tax (a 0% outlet, a hotel in
 		# a country without hotel tax); both printers print what is here
 		"tax_parts": [
 			{"label": label.upper(), "rate": round(gst_rate * float(share), 4),
-			 "amount": round(gst_amount * float(share), 2)}
+			 "amount": round(gst_amount * float(share), digits)}
 			for label, share in split] if gst_amount else [],
 		"statutory": loc.invoice_print_block(pack, "POS Order", doc.name)
 		             if doc.paid else None,
@@ -2274,14 +2694,16 @@ def bill_data(order: str):
 			for it in doc.items if not it.voided],
 		"subtotal": doc.subtotal, "discount_amount": doc.discount_amount,
 		"taxable": taxable, "gst_rate": gst_rate,
-		"cgst": round(gst_amount / 2, 2), "sgst": round(gst_amount / 2, 2),
-		"grand_total": round(float(doc.order_total or 0) + gst_amount, 2),
+		"cgst": round(gst_amount / 2, digits), "sgst": round(gst_amount / 2, digits),
+		"grand_total": round(float(doc.order_total or 0) + gst_amount, digits),
 		# the outlet's levy as charged on this bill (None when there is none)
 		"levy": {"label": doc.levy_label or "", "percent": doc.levy_percent,
 		         "amount": doc.levy_amount} if float(doc.levy_amount or 0) else None,
 		"paid": doc.paid, "payment_mode": doc.payment_mode,
 		"nc": doc.nc, "nc_authorized_by": doc.nc_authorized_by,
 		"nc_note": doc.nc_note,
+		# billed to a company's account: who pays, and the invoice it is on
+		"bill_to": company_bill(doc) if _is_company_bill(doc) else None,
 	}
 
 
@@ -2301,7 +2723,7 @@ def outlet_dashboard(outlet: str, date: str | None = None,
 	orders = frappe.get_all(
 		"POS Order",
 		filters={"outlet": outlet, "creation": ["between", [start, end]]},
-		fields=["name", "status", "order_type", "room", "table_no",
+		fields=["name", "status", "order_type", "room", "reservation", "table_no",
 		        "customer_name", "order_total", "subtotal", "paid",
 		        "payment_mode", "nc", "nc_authorized_by", "nc_note", "guests",
 		        "posted_to_folio", "notes", "kot_no", "creation", "modified",
@@ -2337,6 +2759,8 @@ def outlet_dashboard(outlet: str, date: str | None = None,
 		        sorted(out.items(), key=lambda kv: -kv[1]["total"])]
 
 	def tender(o) -> str:
+		if _is_company_bill(o):
+			return "Company account"
 		if o.posted_to_folio:
 			return "Room folio"
 		return o.payment_mode or "Unsettled"

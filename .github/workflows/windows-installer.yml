@@ -183,6 +183,7 @@ jobs:
           Write-Host "installer exit: $c"
           if (-not (Test-Path $exe)) { throw "KAMRA.exe not installed" }
           if (-not (Test-Path "$env:PUBLIC\Desktop\KAMRA.lnk")) { throw "desktop icon missing" }
+          if (-not (Test-Path "$env:ProgramData\KAMRA\prepare.log")) { throw "prepare-windows.ps1 did not run" }
           Get-Content "$env:ProgramData\KAMRA\prepare.log"
 
           Step "first-run setup (WSL import + new secrets)"
@@ -247,3 +248,4 @@ jobs:
           }
           wsl.exe -l -v 2>$null
           wsl.exe -d KAMRA -u root -- bash -c "tail -n 40 /var/log/kamra/*.log" 2>$null
+          exit 0

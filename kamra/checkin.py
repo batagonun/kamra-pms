@@ -21,6 +21,7 @@ with a reason, or left open and finished after check-in.
 from __future__ import annotations
 
 import json
+import re
 from contextlib import nullcontext
 
 import frappe
@@ -182,6 +183,28 @@ def _mask(value: str | None) -> str | None:
 	return v if len(v) <= 4 else "•" * (len(v) - 4) + v[-4:]
 
 
+def _unbilled_stay_money(res) -> tuple[float, float] | None:
+	"""(paid, left to pay) for a guest's stay with no night on the bill yet,
+	where the bill's own balance is short of the stay (a down payment alone
+	reads as a negative figure). Counted on the bill as check-out will find it -
+	every night, fee, voucher and booked extra - posted and thrown away again,
+	the way the departures list does it. A security deposit is held to be given
+	back, so it pays nothing. None once a night is billed (the bill speaks for
+	itself), for a booking that is not arriving or in house, or if the bill
+	cannot be worked out."""
+	from kamra.api import _checkout_projection
+	from kamra.deposit import deposit_state
+	from kamra.folio import charged_nights
+	# a cancelled or no-show booking has no nights left to bill
+	if res.status not in ("Confirmed", "Checked In") or charged_nights(res.name):
+		return None
+	after = _checkout_projection([res.name]).get(res.name)
+	if not after:
+		return None
+	held = flt(sum(p["amount"] for p in deposit_state(res)["held_on"] if p["own"]))
+	return flt(after.paid) - held, max(0.0, flt(flt(after.due) + held, 6))
+
+
 def _billing(res) -> dict:
 	"""Who pays, as the booking says it - the desk confirms or corrects."""
 	company_name = rules = None
@@ -217,7 +240,11 @@ def _billing(res) -> dict:
 	elif payer == "OTA prepaid":
 		balance = 0.0
 	else:
-		balance = max(0.0, round(total - paid, 2))
+		from kamra.ledger import calc_digits
+		balance = max(0.0, round(total - paid, calc_digits(res.property)))
+	# a company's stay too: what the company pays is not the guest's to pay
+	if payer in ("Guest", "OTA, guest pays here", "Company"):
+		paid, balance = _unbilled_stay_money(res) or (paid, balance)
 	labels = {
 		"OTA prepaid": _("{0} has collected the room. Extras are paid by the guest.").format(
 			res.get("channel") or _("The OTA")),
@@ -240,6 +267,76 @@ def _billing(res) -> dict:
 		"group_master_folio": master,
 		"stay_total": total, "advance_paid": paid, "balance_due": balance,
 		"options": list(PAYERS),
+		# an OTA that collected the room: its account can take the room
+		"ota_offer": _ota_offer(res) if payer == "OTA prepaid" else None,
+	}
+
+
+def _ota_key(name: str | None) -> str:
+	"""A site's name as a comparison key: letters and digits only, in lower
+	case, so "Booking.com", "booking com" and "BOOKING.COM" are one OTA."""
+	return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+
+
+def _ota_account_for(channel: str | None) -> tuple[str | None, str | None]:
+	"""(the company account that is this OTA's, why the one by its name can't
+	be used). One OTA, one account: a name that is already taken - switched
+	off, or not on credit - is never opened a second time. Looks at every
+	account whoever asks (get_all): one this person may not see is still taken."""
+	key = _ota_key(channel)
+	if not key:
+		return None, None
+	taken = None
+	for a in frappe.get_all("Corporate Account", order_by="company_name asc",
+	                        fields=["name", "company_name", "credit_allowed", "disabled"]):
+		if _ota_key(a.company_name) != key:
+			continue
+		if not a.disabled and a.credit_allowed:
+			return a.name, None
+		taken = taken or (
+			_("The account {0} is switched off. Switch it on under Companies instead of "
+			  "opening a second one.").format(a.name) if a.disabled else
+			_("The account {0} is not on credit. Tick \"Credit allowed\" on it under "
+			  "Companies, then bill the room to it.").format(a.name))
+	return None, taken
+
+
+def _ota_offer(res) -> dict | None:
+	"""What the Who pays step offers when the OTA collected the room and the
+	booking has no company: bill the room to the OTA's company account, so
+	the guest settles only the extras. The account matching the booking's OTA
+	is preselected; if there is none, someone allowed to open accounts can
+	open it in one click."""
+	if res.status not in ("Confirmed", "Checked In"):
+		return None
+	from kamra.channel_manager import canonical_channel
+	channel = canonical_channel(res.get("channel"))
+	match, blocked = _ota_account_for(channel)
+	# list only what this person may see. get_list refuses someone with no right
+	# on accounts at all, and check-in and the booking drawer both come through
+	# here, so they are listed none rather than stopped
+	may_see = frappe.has_permission("Corporate Account", "select")
+	accounts = []
+	if may_see:
+		# a role that may only pick (Night Auditor) gets the names alone
+		fields = ["name", "company_name"]
+		accounts = frappe.get_list(
+			"Corporate Account", filters={"disabled": 0, "credit_allowed": 1},
+			fields=fields, order_by="company_name asc", limit=500)
+		# the OTA's own can sit past the first 500
+		if match and match not in {a.name for a in accounts}:
+			accounts += frappe.get_list("Corporate Account", filters={"name": match},
+			                            fields=fields)
+	return {
+		"channel": channel,
+		"match": match,
+		"blocked": blocked,
+		"accounts": [{"name": a.name, "company_name": a.get("company_name") or a.name}
+		             for a in accounts],
+		"can_link": bool(may_see and frappe.has_permission("Folio", "bill")),
+		"can_create": bool(channel and not match and not blocked
+		                   and frappe.has_permission("Corporate Account", "create")
+		                   and frappe.has_permission("City Ledger Account", "manage_accounts")),
 	}
 
 
@@ -411,6 +508,68 @@ def early_arrival_to(res) -> str | None:
 	return today if str(res.check_in_date) > today else None
 
 
+def audit_overdue(property: str) -> str | None:
+	"""The open business date when its night audit is overdue and the
+	property blocks check-in for it (block_check_in_audit_pending), else
+	None. Overdue: the business date is before the property's calendar date
+	and the day's audit time (night_audit_time + grace) has passed, or it is
+	two or more days behind. Between midnight and the audit time the open
+	date is yesterday by design, so that is not overdue."""
+	from datetime import timedelta
+
+	from frappe.utils import getdate
+
+	from kamra.business_date import get_business_date
+	from kamra.folio import audit_clock, audit_due_at
+	from kamra.settings import get_setting
+	if not cint(get_setting(property, "block_check_in_audit_pending")):
+		return None
+	now = audit_clock(property)
+	today = now.date()
+	bd = getdate(get_business_date(property))
+	if bd >= today:
+		return None
+	if bd < today - timedelta(days=1) or now >= audit_due_at(property, today):
+		return str(bd)
+	return None
+
+
+def audit_block(res) -> dict | None:
+	"""What the check-in screen shows when the audit is overdue: the open
+	date, and whether the user approves themselves or picks a supervisor."""
+	# a walk-in (also one deferred to the guided check-in) is never turned
+	# away for a late audit, as walk_in books it on the calendar date
+	if res.status != "Confirmed" or res.get("source") == "Walk-in":
+		return None
+	bd = audit_overdue(res.property)
+	if not bd:
+		return None
+	from kamra.authz import is_supervisor, supervisors_for
+	mine = is_supervisor()
+	return {"business_date": bd, "can_approve": mine,
+	        "approvers": [] if mine else supervisors_for(res.property)}
+
+
+def assert_audit_closed(res, supervisor: str | None = None,
+                        supervisor_pin=None) -> str | None:
+	"""Refuse a check-in while the night audit is overdue (audit_overdue),
+	unless a supervisor approves: the caller, or one who types their own
+	PIN here, as for a cash refund over the limit. Walk-ins are never
+	blocked. Returns the approving supervisor when the block was lifted."""
+	block = audit_block(res)
+	if not block:
+		return None
+	if block["can_approve"]:
+		return frappe.session.user
+	if not supervisor:
+		frappe.throw(_("The night audit for {0} has not run, so check-in "
+		               "is blocked. Close the day in End of Day, or have a supervisor "
+		               "approve this check-in.").format(block["business_date"]),
+		             title=_("Night audit overdue"))
+	from kamra.authz import verify_supervisor
+	return verify_supervisor(res.property, supervisor, supervisor_pin)
+
+
 def after_check_in(res) -> dict | None:
 	"""Called by check_in once the guest is in: a connected lock system
 	makes the keys the desk recorded in the Keys step. The manual adapter
@@ -562,6 +721,9 @@ def _flow_payload(res, steps, ctx, guest) -> dict:
 		"rooms": _free_rooms(res) if not res.room else [],
 		# booked to arrive after today: check_in moves the arrival here
 		"early_arrival_to": early_arrival_to(res),
+		# the night audit is overdue: check_in needs a supervisor (or the
+		# property turned the block off)
+		"audit_block": audit_block(res),
 		"request_presets": [{"key": k, "label": v[0], "priced": bool(v[3])}
 		                    for k, v in REQUEST_PRESETS.items()],
 		# the deposit step takes money: is the operator's till open, or can
@@ -724,6 +886,87 @@ def confirm_billing(reservation: str, payer: str, note: str | None = None):
 	return checkin_flow(reservation)
 
 
+def _open_ota_account(res, offer: dict) -> str:
+	"""The company account of the booking's OTA: the one it has, or - for
+	whoever may open accounts - a new one on credit with no billing rules
+	(the way Receivables opens any account)."""
+	if offer["match"]:
+		return offer["match"]
+	if offer["blocked"]:
+		frappe.throw(offer["blocked"])
+	if not offer["channel"]:
+		frappe.throw(_("This booking does not say which OTA it came from. Pick an account instead."))
+	if not offer["can_create"]:
+		frappe.throw(_("Only Finance or a Hotel Admin can open an account. Pick an account "
+		               "that exists, or ask them to open one for {0}.").format(offer["channel"]),
+		             frappe.PermissionError)
+	from kamra.receivables import save_ar_account
+	frappe.db.savepoint("kamra_ota_account")
+	try:
+		doc = frappe.get_doc({"doctype": "Corporate Account", "company_name": offer["channel"],
+		                      "credit_allowed": 1}).insert()
+	except frappe.DuplicateEntryError:
+		# a second desk opened it a moment ago: use that one
+		frappe.db.rollback(save_point="kamra_ota_account")
+		match, blocked = _ota_account_for(offer["channel"])
+		if not match:
+			frappe.throw(blocked or _("The account for {0} could not be opened.").format(offer["channel"]))
+		return match
+	save_ar_account(res.property, doc.name)
+	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Reservation", "guided_check_in")
+def bill_room_to_ota_account(reservation: str, company: str | None = None, create: int = 0):
+	"""The OTA collected the room: bill the room to the OTA's company account,
+	so the room goes to the account at check-out and the guest settles only
+	the extras. `company` picks an account that exists; `create` takes the
+	OTA's own account, opening it first when there is none (Finance or a Hotel
+	Admin). Only for a booking that says the OTA prepaid and has no company -
+	what that means for the bill is change_stay_company's job, which this
+	calls. Hands back the check-in flow, with Who pays recorded as Company."""
+	res = _res(reservation)
+	_open(res)
+	offer = _billing(res).get("ota_offer")
+	if not offer:
+		frappe.throw(_("The OTA has not prepaid this booking, or it already has a company."))
+	if cint(create):
+		company = _open_ota_account(res, offer)
+	else:
+		company = (company or "").strip()
+		if not company:
+			frappe.throw(_("Pick the account to bill the room to."))
+		row = frappe.db.get_value("Corporate Account", company,
+		                          ["disabled", "credit_allowed"], as_dict=True)
+		if not row or row.disabled:
+			frappe.throw(_("Pick an active company account."))
+		if not row.credit_allowed:
+			frappe.throw(_("{0} is not on credit, so it cannot take the room. Tick \"Credit "
+			               "allowed\" on it under Companies first.").format(company))
+	from kamra.api import change_stay_company
+	from kamra.credit import CreditBlocked
+	name = frappe.db.get_value("Corporate Account", company, "company_name") or company
+	try:
+		change_stay_company(res.name, _("{0} collected the room: billed to the account {1} at check-in")
+		                    .format(offer["channel"] or _("The OTA"), name), company)
+	except CreditBlocked as blocked:
+		# there is no override on this screen: say how to carry on instead.
+		# Still raised, so the request rolls the company change back
+		frappe.clear_messages()
+		frappe.throw(
+			_("Credit control blocks {0}. {1} Carry on with the check-in without the "
+			  "account and take no money for the room. Finance or a Hotel Admin can bill "
+			  "the room to it later with Change company on the bill.").format(
+				name, " ".join(blocked.reasons)),
+			CreditBlocked, title=_("Company credit"))
+	frappe.db.set_value("Corporate Account", company, "travel_agent", 1)
+	res.reload()
+	record_step(res, "billing_check", "done", payer="Company",
+	            note=_("Room billed to {0}").format(name))
+	return checkin_flow(reservation)
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Reservation", "guided_check_in")
 def assign_checkin_room(reservation: str, room: str | None = None):
@@ -863,7 +1106,7 @@ def log_checkin_requests(reservation: str, requests=None, note: str | None = Non
 			amount = flt((prices or {}).get(key))
 			if charge_type and amount > 0 and key not in billed:
 				post_stay_charge(res.name, charge_type, subject, amount,
-				                 _request_tax_rate(res, charge_type))
+				                 _request_tax_rate(res, charge_type), levy=1)
 				billed.append(key)
 			tickets.append(create_ticket(
 				res.property, f"{subject} ({res.guest_name})", category,

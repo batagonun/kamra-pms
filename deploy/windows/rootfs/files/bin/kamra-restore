@@ -1,6 +1,9 @@
 #!/bin/bash
 # kamra-restore <Windows folder made by kamra-backup>
 # Replaces the current data with the backup, then migrates.
+# WSL hands over the Windows locale, which this system does not have;
+# Redis refuses to start with an unknown locale.
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 set -euo pipefail
 SRC_WIN="${1:?usage: kamra-restore <windows folder>}"
 B=/home/frappe/frappe-bench

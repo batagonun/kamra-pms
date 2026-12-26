@@ -222,12 +222,14 @@ export default function Setup() {
           ),
           property_kind: kind,
         },
+        // A type with no price yet still goes in (price 0, set later in
+        // Rates); dropping it left its rooms pointing at an unknown code.
         room_types: roomTypes
-          .filter((r) => r.code && r.name && r.base_price)
+          .filter((r) => r.code && r.name)
           .map((r) => ({
             code: r.code.toUpperCase(),
             name: r.name,
-            base_price: Number(r.base_price),
+            base_price: Number(r.base_price) || 0,
             adults: Number(r.adults) || 2,
             room_category:
               isStr && topology === "whole_property" ? "Villa" : r.room_category,

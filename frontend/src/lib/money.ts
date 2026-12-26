@@ -25,6 +25,8 @@ interface Locale {
   instant_payment_modes: string[]
   /** What an outlet bill settles with: Cash, Card and the instant modes. */
   outlet_payment_modes: string[]
+  /** The property's own ways to pay; the server posts them as Other (#814). */
+  other_payment_methods?: string[]
   default_nationality: string
   /** Under this age an occupant is a minor: name and age only. */
   adult_age: number
@@ -40,6 +42,8 @@ interface Locale {
   fnb_charge_words?: string[]
   /** Off for a dry property: alcohol fields and labels are hidden. */
   sells_alcohol?: boolean
+  /** the levy's name where staff choose it on an extra */
+  levy_choice?: string | null
 }
 
 export interface Integrations {
@@ -143,6 +147,19 @@ export function moneyDigits(currency = cache.currency) {
   }
   return 2
 }
+
+/** Decimals an amount is added up and paid in: the currency's own where it
+ *  has more than two (a dinar's fils), else two. As the server's calc_digits. */
+export const calcDigits = () => Math.max(2, moneyDigits())
+/** An amount without floating-point noise, to calcDigits(). */
+export const toMoney = (n: number) => {
+  const f = 10 ** calcDigits()
+  return Math.round(n * f) / f
+}
+/** A "close enough" written for cents, a tenth of it for a dinar. */
+export const moneyEps = (cents = 0.009) => (calcDigits() > 2 ? cents / 10 : cents)
+/** The step of a typed amount: 0.01, or 0.001 for a dinar. */
+export const moneyStep = () => (calcDigits() > 2 ? "0.001" : "0.01")
 /** An amount with the currency's normal decimals, always the same count
  *  (2,27,255.40, never 2,27,255.4), so a column of figures lines up. Pass the
  *  currency code of an amount that is not in the property's own currency (a stay

@@ -2,6 +2,9 @@
 # kamra-backup <Windows folder>
 # Full backup (database + public and private files) copied into a dated
 # subfolder of the given Windows folder. Prints that subfolder's Windows path.
+# WSL hands over the Windows locale, which this system does not have;
+# Redis refuses to start with an unknown locale.
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 set -euo pipefail
 DEST_WIN="${1:?usage: kamra-backup <windows folder>}"
 B=/home/frappe/frappe-bench

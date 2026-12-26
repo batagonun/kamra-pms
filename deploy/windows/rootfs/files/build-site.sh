@@ -50,6 +50,7 @@ KAMRA_RPW="$ROOT_PW" su frappe -s /bin/bash -c '
   bench --site localhost execute kamra.scripts.first_boot.execute
   bench --site localhost enable-scheduler
   bench --site localhost set-config host_name "http://localhost:8780"
+  bench --site localhost set-config -p disable_update_nag 1
 ' </dev/null
 
 # Arabic desk, Cairo time (the hotel can change both in System Settings).

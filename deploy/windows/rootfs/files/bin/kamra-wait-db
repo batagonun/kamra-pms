@@ -1,9 +1,11 @@
 #!/bin/bash
-# Wait until MariaDB and both Redis instances answer, then run the command.
+# Wait until MariaDB and both Redis instances accept connections, then run
+# the command. (A plain TCP check: a client ping without a password fills
+# the MariaDB log with "access denied" lines.)
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
+port_open() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 for i in $(seq 1 120); do
-  if mariadb-admin --protocol=tcp -h 127.0.0.1 ping >/dev/null 2>&1 \
-     && redis-cli -p 13000 ping >/dev/null 2>&1 \
-     && redis-cli -p 11000 ping >/dev/null 2>&1; then
+  if port_open 3306 && redis-cli -p 13000 ping >/dev/null 2>&1 && redis-cli -p 11000 ping >/dev/null 2>&1; then
     exec "$@"
   fi
   sleep 1

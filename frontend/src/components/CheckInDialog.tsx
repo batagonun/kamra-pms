@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from "react"
 import {
   BedDouble,
   Check,
@@ -21,12 +21,16 @@ import { Badge } from "./ui/badge"
 import { Sheet } from "./ui/sheet"
 import { IdDocumentField } from "./IdDocumentField"
 import CheckInGuests, { type GuestOccupant } from "./CheckInGuests"
+import NationalityList from "./NationalityList"
+import OtaAccountOffer, { type OtaOffer } from "./OtaAccountOffer"
+import { normalizeNationality } from "../lib/nationalities"
 import type { IdRead } from "./IdScan"
 import { SignaturePad } from "./SignaturePad"
 import DepositPanel, { type DepositState } from "./DepositPanel"
 import SecurityDepositPanel, { type SecurityDepositState } from "./SecurityDepositPanel"
 import RoomChangeDialog from "./RoomChangeDialog"
 import TillCard, { type TillState } from "./TillCard"
+import { isMaskedContact } from "../lib/phone"
 import {
   StepFlowFooter,
   StepFlowHeader,
@@ -121,6 +125,12 @@ interface Flow {
   rooms: Room[]
   /** booked to arrive after today: check-in moves the arrival to this date */
   early_arrival_to: string | null
+  /** the night audit is overdue: a supervisor approves the check-in */
+  audit_block: {
+    business_date: string
+    can_approve: boolean
+    approvers: { user: string; full_name: string }[]
+  } | null
   request_presets: { key: string; label: string; priced?: boolean }[]
   ids: {
     ok: boolean
@@ -145,6 +155,8 @@ interface Flow {
     advance_paid: number
     balance_due: number
     options: string[]
+    /** the OTA collected the room and no company is set: bill the room to its account */
+    ota_offer: OtaOffer | null
   }
   room: {
     room: string | null
@@ -237,11 +249,12 @@ const BUILT_IN: Record<string, { title: string; instruction: string }> = {
 }
 
 /** Not the property country's own nationality ("Indian" / "IND"); blank is not foreign.
- *  An empty home list (generic pack / no country) never marks anyone foreign. */
+ *  An empty home list (generic pack / no country) never marks anyone foreign.
+ *  Both sides are tidied first, so "india" typed at the desk is home, not foreign. */
 function isForeign(nationality: string, home: string[]): boolean {
-  const n = nationality.trim().toLowerCase()
+  const n = normalizeNationality(nationality).toLowerCase()
   if (!n || home.length === 0) return false
-  return !home.some((h) => h.trim().toLowerCase() === n)
+  return !home.some((h) => normalizeNationality(h).toLowerCase() === n)
 }
 
 const PAYER_LABEL: Record<string, string> = {
@@ -351,6 +364,8 @@ export default function CheckInDialog(props: {
   // what an ID scan read beyond the form's fields; saved with the details
   const [scanned, setScanned] = useState<IdRead | null>(null)
   const [payer, setPayer] = useState("")
+  // set once the room is billed to the OTA's account, so the step says so
+  const [otaBilled, setOtaBilled] = useState<string | null>(null)
   const [room, setRoom] = useState("")
   const [changeRoom, setChangeRoom] = useState(false)
   const [upgrade, setUpgrade] = useState(false)
@@ -367,6 +382,8 @@ export default function CheckInDialog(props: {
   const [keyMessage, setKeyMessage] = useState<string | null>(null)
   // an early arrival's new price, from the server's own preview
   const [early, setEarly] = useState<RepricePreview | null>(null)
+  const [sup, setSup] = useState("")
+  const [supPin, setSupPin] = useState("")
 
   const adopt = useCallback((f: Flow) => {
     setFlow(f)
@@ -481,7 +498,7 @@ export default function CheckInDialog(props: {
     const f = await run<Flow>("kamra.checkin.save_guest_details", {
       phone: details.phone,
       email: details.email,
-      nationality: details.nationality,
+      nationality: normalizeNationality(details.nationality),
       id_type: details.id_type || undefined,
       id_number: details.id_number || undefined,
       date_of_birth: scanned?.date_of_birth ?? undefined,
@@ -500,6 +517,16 @@ export default function CheckInDialog(props: {
       setDetails((d) => ({ ...d, id_number: "", visa_number: "" }))
     }
     return !!f
+  }
+
+  async function billToOtaAccount(args: { company?: string; create?: boolean }) {
+    const f = await run<Flow>("kamra.checkin.bill_room_to_ota_account", {
+      company: args.company, create: args.create ? 1 : 0,
+    }, false)
+    if (f) {
+      setPayer("Company")
+      setOtaBilled(f.billing.company_name ?? f.billing.company)
+    }
   }
 
   async function onContinue() {
@@ -593,6 +620,7 @@ export default function CheckInDialog(props: {
         {
           reservation: props.reservation,
           ...(early ? { early_arrival: 1, confirm_price: early.needs_confirmation ? 1 : 0 } : {}),
+          ...(auditBlock && !auditBlock.can_approve ? { supervisor: sup, supervisor_pin: supPin } : {}),
         },
       )
       setFinished({ room: flow?.room.room_number ?? out.room, keys: out.keys ?? null })
@@ -662,6 +690,8 @@ export default function CheckInDialog(props: {
   }
 
   const isConfirm = nav.current === "confirm"
+  const auditBlock = flow?.audit_block ?? null
+  const needsSupervisor = !!auditBlock && !auditBlock.can_approve && !(sup && supPin.trim())
   const hardStep = step?.step_key === HARD_STEP
   const optional = !isConfirm && step && !hardStep && step.state !== "done"
   const softPending = flow?.pending_backfill?.length ?? 0
@@ -697,10 +727,12 @@ export default function CheckInDialog(props: {
           onBack={nav.isFirst ? undefined : nav.back}
           onSkip={optional ? onSkip : undefined}
           onContinue={onContinue}
-          continueDisabled={isConfirm && (!!flow?.missing_required.length || (!!earlyTo && !early))}
+          continueDisabled={isConfirm && (!!flow?.missing_required.length || (!!earlyTo && !early) || needsSupervisor)}
           disabledReason={flow?.missing_required.length
             ? t("Assign a room before check-in.")
-            : t("Check-in needs the new price first.")}
+            : needsSupervisor
+              ? t("A supervisor approves this check-in first.")
+              : t("Check-in needs the new price first.")}
           continueLabel={
             busy
               ? t("Saving…")
@@ -826,9 +858,20 @@ export default function CheckInDialog(props: {
                         setDetails((d) => ({ ...d, [k]: e.target.value }))
                         setDetailsDirty(true)
                       }}
+                      {...(k === "nationality" && {
+                        // pick from the list: the default is selected, so typing replaces it
+                        list: "checkin-nationalities",
+                        autoComplete: "off",
+                        onFocus: (e: FocusEvent<HTMLInputElement>) => e.target.select(),
+                        onBlur: (e: FocusEvent<HTMLInputElement>) => {
+                          const tidy = normalizeNationality(e.target.value)
+                          if (tidy !== e.target.value) setDetails((d) => ({ ...d, nationality: tidy }))
+                        },
+                      })}
                     />
                   </label>
                 ))}
+                <NationalityList id="checkin-nationalities" />
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-zinc-500">{t("ID type")}</span>
                   <select
@@ -1028,6 +1071,14 @@ export default function CheckInDialog(props: {
                   </ul>
                   {sellsAlcohol() && <p className="mt-1 text-xs text-zinc-400">{t("Alcohol is always paid by the guest.")}</p>}
                 </div>
+              )}
+              {payer === "Company" && otaBilled && flow.billing.company && (
+                <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                  {t("The room is billed to {account}. The guest pays only the extras.", { account: otaBilled })}
+                </p>
+              )}
+              {payer === "OTA prepaid" && flow.billing.ota_offer && (
+                <OtaAccountOffer offer={flow.billing.ota_offer} busy={busy} onBill={(a) => void billToOtaAccount(a)} />
               )}
               {payer === "OTA prepaid" && (
                 <p className="text-sm text-zinc-600">
@@ -1297,6 +1348,33 @@ export default function CheckInDialog(props: {
           {isConfirm && (
             <div className="space-y-3">
               <h3 className="text-lg font-semibold text-zinc-900">{t("Check-in summary")}</h3>
+              {auditBlock && (
+                <div className="space-y-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+                  <p>
+                    {t("The night audit for {date} has not run. Check-in is blocked until End of Day closes that day.", { date: auditBlock.business_date })}
+                  </p>
+                  {auditBlock.can_approve ? (
+                    <p className="font-medium">{t("You approve this check-in as a supervisor. It is logged.")}</p>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_7rem]">
+                      <select className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                        value={sup} onChange={(e) => setSup(e.target.value)} aria-label={t("Supervisor")}>
+                        <option value="">{t("Supervisor…")}</option>
+                        {auditBlock.approvers.map((a) => <option key={a.user} value={a.user}>{a.full_name}</option>)}
+                      </select>
+                      <input className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                        type="password" inputMode="numeric" autoComplete="off" value={supPin}
+                        onChange={(e) => setSupPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
+                        placeholder={t("Their PIN")} aria-label={t("Supervisor PIN")} />
+                      {auditBlock.approvers.length === 0 && (
+                        <p className="text-xs sm:col-span-2">
+                          {t("No supervisor with a cashier PIN can approve here yet. A Hotel Admin or Finance user sets a PIN first.")}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               {earlyTo && early && (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                   {t("Booked to arrive {date}. Checking in now moves the arrival to {target}: {n} extra night(s), total {old} → {new}.", {
@@ -1401,7 +1479,7 @@ function StayInfoCard({ flow }: { flow: Flow }) {
     ] as [string, string][]
   ).filter(([, v]) => v)
   const text = lines.map(([k, v]) => `${k}: ${v}`).join("\n")
-  const phone = (flow.guest.phone ?? "").replace(/[^\d]/g, "")
+  const phone = isMaskedContact(flow.guest.phone) ? "" : (flow.guest.phone ?? "").replace(/[^\d]/g, "")
 
   function print() {
     const w = window.open("", "_blank", "width=420,height=600")

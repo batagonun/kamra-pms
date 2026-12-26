@@ -17,12 +17,17 @@ import { Download,
   XCircle,
 } from "lucide-react"
 import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom"
-import { call, guestSearch, setGuestBlacklist, type GuestHit } from "../lib/api"
+import { call, getCurrentProperty, guestSearch, setGuestBlacklist, type GuestHit } from "../lib/api"
 import { useAuth } from "../lib/auth"
 import { serverError, updateResource } from "../lib/resource"
 import type { ShellContext } from "../AppShell"
 import EditableNationality from "../components/EditableNationality"
+import EditableGuestName from "../components/EditableGuestName"
 import GuestDocuments, { GuestAvatar, type GuestDocs } from "../components/GuestDocuments"
+import { LoyaltyPoints } from "../components/DeskExtras"
+
+
+import TaxExemptControl from "../components/TaxExemptControl"
 import { Badge } from "../components/ui/badge"
 import { Button } from "../components/ui/button"
 import {
@@ -69,6 +74,8 @@ interface Journey {
     id_expiry_date: string | null
     blacklisted: 0 | 1
     blacklist_reason: string | null
+    tax_exempt: 0 | 1
+    tax_exempt_reason: string | null
     marketing_consent: 0 | 1
     marketing_consent_date: string | null
     marketing_consent_source: string | null
@@ -417,7 +424,12 @@ export default function GuestJourney() {
             <GuestAvatar guestId={guest.name} has={!!data.documents?.photo} initial={guest.full_name?.slice(0, 1) ?? "G"} />
             <div className="min-w-0 flex-1">
               <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
-                {guest.full_name}
+                <EditableGuestName
+                  value={guest.full_name}
+                  guestId={guest.name}
+                  editable={allowed("Guest", "handle_guests", ["Front Desk", "Hotel Admin"])}
+                  onSaved={() => load()}
+                />
                 {Boolean(guest.vip) && (
                   <Star
                     className="size-4 fill-amber-400 text-amber-400"
@@ -553,7 +565,7 @@ export default function GuestJourney() {
                       <div className="flex flex-wrap items-baseline gap-x-3">
                         {e.reference && e.type !== "agent" ? (
                           <Link
-                            to={`/reservations?q=${encodeURIComponent(e.reference)}`}
+                            to={`/reservations?open=${encodeURIComponent(e.reference)}`}
                             className="text-sm font-medium text-brand-700 hover:underline"
                             title={translate("Open {v0}", { v0: String(e.reference) })}
                           >
@@ -666,6 +678,16 @@ export default function GuestJourney() {
                       : translate("Opted out on {v0} ({v1})", consentWhen)}
                 </p>
               </div>
+              <LoyaltyPoints property={getCurrentProperty()} guest={guest.name} />
+
+
+              <TaxExemptControl
+                doctype="Guest"
+                name={guest.name}
+                exempt={Boolean(guest.tax_exempt)}
+                reason={guest.tax_exempt_reason}
+                onDone={load}
+              />
               {canBlacklist && (
                 <BlacklistControl
                   guest={guest.name}
