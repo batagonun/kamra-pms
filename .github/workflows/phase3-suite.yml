@@ -172,6 +172,10 @@ jobs:
             | bench --site test.localhost console > ../results/eval.out 2>&1
           printf 'from kamra.scripts.frontdesk_eval import execute\nexecute()\nexit\n' \
             | bench --site test.localhost console > ../results/journey.out 2>&1
+          # every check that did not pass, in the log (the artifact is not
+          # reachable from every place the results are read)
+          grep -nE "^\s*(FAIL|ERROR)|✗|Traceback" ../results/eval.out | head -80 || true
+          grep -nE "^\s*(FAIL|ERROR)|✗" ../results/journey.out | head -40 || true
           e=$(grep -oE "eval harness: [0-9]+/[0-9]+ passed" ../results/eval.out | tail -1)
           j=$(grep -oE "Front-desk journey: [0-9]+/[0-9]+[^\n]*" ../results/journey.out | tail -1)
           echo -e "script\teval_harness\t0\t0\t$e" | tee -a ../results/summary.tsv
