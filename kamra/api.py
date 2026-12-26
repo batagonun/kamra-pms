@@ -8997,6 +8997,39 @@ def _early_arrival_preview(doc) -> dict:
 	return _reprice_preview(doc, check_in_date=target)
 
 
+def _nights_a_date_change_keeps(doc, check_in_date, check_out_date) -> set[str]:
+	"""The organisation's rule for a date change (extend, shorten, move): a
+	night still in the stay keeps the rate it was booked at unless the change
+	itself changes its price (a length-of-stay rule that the new length
+	earns or loses). Only the nights added, and the nights the change
+	affects, take today's price. A night is unaffected when today's rules
+	price it the same for the old dates and the new ones.
+
+	Same dates (a deliberate re-price from the desk), a stay priced by hand
+	or as a whole (voucher, Amount / Absolute plan, holiday package), or a
+	stay with no locked rates keep the existing behaviour: an empty set."""
+	if (str(check_in_date) == str(doc.check_in_date)
+	        and str(check_out_date) == str(doc.check_out_date)):
+		return set()
+	if not cint(doc.get("auto_price")) or not doc.get("night_rates") or not doc.room_type:
+		return set()
+	if not _nights_priced_one_by_one(doc, (doc.check_in_date, check_in_date), check_out_date):
+		return set()
+
+	def nightly():
+		return {str(n["date"]): flt(n["rate"]) for n in doc.requote().get("nightly") or []}
+
+	old = nightly()
+	was = doc.check_in_date, doc.check_out_date
+	doc.check_in_date, doc.check_out_date = check_in_date, check_out_date
+	try:
+		new = nightly()
+	finally:
+		doc.check_in_date, doc.check_out_date = was
+	return {night for night, rate in old.items()
+	        if night in new and abs(new[night] - rate) < 0.005}
+
+
 def _nights_priced_one_by_one(doc, check_ins, check_out) -> bool:
 	"""Whether each night of the stay stands on its own price, so a date
 	change can keep the booked nights and price only the nights it adds.
@@ -9172,6 +9205,7 @@ def amend_stay_preview(reservation: str, check_in_date: str, check_out_date: str
 	assert_property_access(doc.property)
 	if cint(early_arrival):
 		return _early_arrival_preview(doc)
+	doc.flags.hold_nights = _nights_a_date_change_keeps(doc, check_in_date, check_out_date)
 	return _reprice_preview(doc, check_in_date=check_in_date,
 	                        check_out_date=check_out_date)
 
@@ -9208,12 +9242,7 @@ def _amend_dates(doc, check_in_date: str, check_out_date: str,
 		               doc.planned_check_out_time)
 	old = f"{doc.check_in_date}→{doc.check_out_date}"
 	old_amount = float(doc.amount_after_tax or 0)
-	# a date change sells the same nights again: the nights still in the stay
-	# keep the rate they were booked at, only the nights added are priced
-	# today (the organisation's rule; a whole-stay price re-quotes as before)
-	if cint(doc.get("auto_price")) and _nights_priced_one_by_one(
-			doc, (doc.check_in_date, check_in_date), check_out_date):
-		doc.flags.keep_booked_nights = True
+	doc.flags.hold_nights = _nights_a_date_change_keeps(doc, check_in_date, check_out_date)
 	_require_price_confirmation(
 		_reprice_preview(doc, check_in_date=check_in_date,
 		                 check_out_date=check_out_date), confirm_price, doc.property)

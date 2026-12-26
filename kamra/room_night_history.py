@@ -28,7 +28,7 @@ def record_night(property: str, business_date: str, audit: str | None = None) ->
 		if frappe.db.exists("Room Night Status", key):
 			continue
 		frappe.get_doc({
-			"doctype": "Room Night Status", "property": property,
+			"doctype": "Room Night Status", "night_key": key, "property": property,
 			"business_date": business_date, "room": r.name,
 			"status": _NOT_SELLABLE[r.housekeeping_status],
 			"recorded_by": audit,

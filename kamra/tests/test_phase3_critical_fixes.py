@@ -19,7 +19,8 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, nowdate
 
-from kamra import api, folio as folio_mod, ledger, receivables, reports
+from kamra import api, ledger, receivables, reports
+from kamra import folio as folio_mod
 from kamra.settings import clear_cache
 from kamra.tests.audit_fixtures import (
 	PROP_A,
@@ -181,7 +182,7 @@ class CriticalAuditTestCase(AuditTestCase):
 	def stays(self, *segments):
 		out = []
 		rooms = [self.room1, self.room2, make_room(PROP_A, self.rt, "103")]
-		for seg, room in zip(segments, rooms):
+		for seg, room in zip(segments, rooms, strict=False):
 			r = make_reservation(PROP_A, self.rt, d(-1), d(2), status="Checked In",
 			                     room=room, market_segment=seg)
 			folio_mod.post_room_night(frappe.get_doc("Reservation", r.name), TODAY)
