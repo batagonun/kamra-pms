@@ -3,6 +3,9 @@
 # with: MariaDB root and site passwords, the site encryption key and flow
 # secret, and the
 # Administrator password (read from stdin, one line).
+# WSL hands over the Windows locale, which this system does not have;
+# Redis refuses to start with an unknown locale.
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 set -euo pipefail
 B=/home/frappe/frappe-bench
 SITE=localhost
@@ -28,7 +31,7 @@ echo "== firstboot $(date -Is)"
 /opt/kamra/bin/kamra-start &
 STACK=$!
 for i in $(seq 1 180); do
-  mariadb-admin --protocol=tcp -h 127.0.0.1 ping >/dev/null 2>&1 && redis-cli -p 13000 ping >/dev/null 2>&1 && break
+  (exec 3<>/dev/tcp/127.0.0.1/3306) 2>/dev/null && redis-cli -p 13000 ping >/dev/null 2>&1 && redis-cli -p 11000 ping >/dev/null 2>&1 && break
   sleep 1
 done
 
