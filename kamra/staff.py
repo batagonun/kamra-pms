@@ -23,6 +23,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import validate_email_address
 
 from kamra.authz import IT_ADMIN, require_perm, restricted_properties
+from kamra.sso import password_login_off
 
 ROLES = (
 	("Hotel Admin", "Hotel Admin",
@@ -46,14 +47,17 @@ ROLES = (
 	 "Their own tasks, room status and lost & found - usually on the phone app."),
 	("POS Integrator", "POS integration",
 	 "A service account for a third-party POS: finds in-house rooms and posts room charges, nothing else."),
+	("PBX Integrator", "Phone system integration",
+	 "A service account for the hotel's phone system: reports calls, wake-up results, emergency calls and "
+	 "do not disturb, nothing else."),
 	("System Manager", "IT administrator",
 	 "Site administration: developer keys, new properties, every setting."),
 	("Owner", "Unit owner",
 	 "Their own units only: occupancy, bookings and revenue. Guest contact stays off unless an admin turns it on."),
 )
 ROLE_NAMES = tuple(r for r, _l, _d in ROLES)
-_NOT_CUSTOM = (*ROLE_NAMES, "Administrator", "Guest", "All", "Desk User", "Kamra Agent",
-               "MCP Read", "MCP Manage")
+_NOT_CUSTOM = (*ROLE_NAMES, "Administrator", "Guest", "All", "Desk User", "Script Manager",
+               "Kamra Agent", "Kamra Service Account", "MCP Read", "MCP Manage")
 
 
 def custom_roles() -> list[str]:
@@ -75,6 +79,21 @@ def role_names() -> tuple:
 	"""Built-in roles, then the hotel's own (see custom_roles)."""
 	return ROLE_NAMES + tuple(custom_roles())
 IT_ONLY = ("System Manager",)
+
+
+def new_role_name(raw: str | None) -> str:
+	"""A name for a hotel's own role, or a refusal. Plain letters, numbers,
+	spaces, & and -, and never a Frappe or Kamra role name in any case:
+	some are created only when first needed (Kamra Service Account) and
+	endpoints trust them by name."""
+	name = " ".join((raw or "").split())
+	if not 2 <= len(name) <= 60 or not all(c.isascii() and (c.isalnum() or c in " &-") for c in name):
+		frappe.throw(_("Use 2 to 60 letters, numbers and spaces for the role name."))
+	# ponytail: every Role name in memory, fine for a few hundred roles
+	taken = {r.lower() for r in (*_NOT_CUSTOM, *frappe.get_all("Role", pluck="name"))}
+	if name.lower() in taken:
+		frappe.throw(_("A role called {0} already exists.").format(name))
+	return name
 NEVER_LISTED = ("Administrator", "Guest")
 
 
@@ -97,10 +116,14 @@ def _user_properties(user: str) -> list | None:
 @require_perm("Property", "configure")
 def staff_roles() -> list:
 	"""The roles a person can hold, and whether the caller may hand each out."""
+	from kamra.authz import perm_roles
+	from kamra.guest_contact import PERM
 	it = _caller_is_it()
+	contact = perm_roles(*PERM)
 	return [{"role": r, "label": label, "description": desc,
-	         "assignable": it or r not in IT_ONLY} for r, label, desc in ROLES] + [
-		{"role": r, "label": r, "assignable": True, "custom": True,
+	         "assignable": it or r not in IT_ONLY, "sees_contact": r in contact}
+	        for r, label, desc in ROLES] + [
+		{"role": r, "label": r, "assignable": True, "custom": True, "sees_contact": r in contact,
 		 "description": _("Your own role. What it may do is set in Role Permission Manager.")}
 		for r in custom_roles()]
 
@@ -199,7 +222,8 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 	# --- what the caller may grant ------------------------------------------
 	mine = restricted_properties()
 	if mine is not None:
-		if want_props is None:
+		# None and an empty list both mean unrestricted: name at least one
+		if not want_props:
 			frappe.throw(_("You can only give access to your own properties."),
 			             frappe.PermissionError)
 		outside = [p for p in want_props if p not in mine]
@@ -290,7 +314,8 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 		frappe.get_doc({"doctype": "User Permission", "user": email, "allow": "Property",
 		                "for_value": p, "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
 
-	if not exists and str(send_welcome).lower() in ("1", "true"):
+	# the welcome mail is a set-your-password link: none where passwords are off
+	if not exists and str(send_welcome).lower() in ("1", "true") and not password_login_off():
 		user.send_welcome_mail_to_user()
 
 	after = {"roles": want_roles, "properties": want_props, "enabled": user.enabled}
@@ -312,3 +337,49 @@ def role_matrix() -> dict:
 	for r in ROLE_NAMES:
 		out[r] = [m.id for m in MODULES if r in ADMIN or r in m.editors]
 	return out
+
+
+# what a copied row must not carry over from the source role's row
+_ROW_META = {"name", "owner", "creation", "modified", "modified_by", "parent", "parenttype",
+             "parentfield", "idx", "docstatus", "doctype", "role"}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Property", "configure")
+@rate_limit(limit=30, seconds=3600)
+def clone_role(property: str, source: str, role_name: str, view_contact=1) -> dict:
+	"""A new role that may do on Kamra's doctypes what `source` may, with or
+	without seeing guest phone and email (Guest: View Contact). Written as
+	Role Permission Manager rules, so IT changes it there like any role."""
+	from frappe.permissions import get_all_perms, setup_custom_perms
+	from frappe.utils import cint
+
+	from kamra.guest_contact import PERM
+	if source not in role_names() or (source in IT_ONLY and not _caller_is_it()):
+		frappe.throw(_("{0} can't be copied.").format(source), frappe.PermissionError)
+	name = new_role_name(role_name)
+	see = cint(view_contact)
+	kamra_dts = set(frappe.get_all("DocType", filters={"module": "Kamra"}, pluck="name"))
+	rows = [p for p in get_all_perms(source) if p.parent in kamra_dts]
+	# two-step follows the source too: a copy must not be a way around it
+	desk, two_step = frappe.db.get_value("Role", source, ["desk_access", "two_factor_auth"])
+	frappe.get_doc({"doctype": "Role", "role_name": name, "desk_access": desk,
+	                "two_factor_auth": two_step}).insert(ignore_permissions=True)
+	if see and not any(p.parent == PERM[0] and not cint(p.permlevel) for p in rows):
+		rows.append(frappe._dict(parent=PERM[0], permlevel=0, select=1))
+	for p in rows:
+		# the doctype's own rules become custom ones first, as Role
+		# Permission Manager does on its first edit
+		setup_custom_perms(p.parent)
+		row = {k: v for k, v in p.items() if k not in _ROW_META}
+		if p.parent == PERM[0] and not cint(p.permlevel):
+			row[PERM[1]] = see
+		frappe.get_doc({"doctype": "Custom DocPerm", "parent": p.parent, "parenttype": "DocType",
+		                "parentfield": "permissions", "role": name, **row}
+		               ).insert(ignore_permissions=True)
+	frappe.clear_cache()
+	from kamra.savings import log_action
+	log_action("role_cloned", "Role", name, property=property,
+	           rationale=f"{name} copied from {source}"
+	                     + ("" if see else ", guest phone and email hidden"))
+	return {"ok": True, "role": name, "rules": len(rows)}

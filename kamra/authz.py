@@ -11,7 +11,7 @@ from functools import wraps
 
 import frappe
 from frappe import _
-from frappe.utils import add_to_date, cint, now_datetime
+from frappe.utils import cint, now_datetime
 
 ADMIN = ("System Manager", "Administrator", "Hotel Admin")
 
@@ -41,18 +41,64 @@ def act_as(user: str):
 	set_user(me) afterwards keeps the user but not the rest, and Frappe's
 	after-request Session.update() then caches that wiped record under the
 	real sid: the staff member's next call resolves to "User None" and the
-	SPA drops to the login screen. Snapshot and restore the session instead."""
+	SPA drops to the login screen. Snapshot and restore the session instead.
+
+	A switched-off (or deleted) user is refused: nothing runs as them."""
+	from kamra.session_guard import user_is_active
+	if not user_is_active(user):
+		frappe.throw(_("User {0} is disabled").format(user), frappe.AuthenticationError)
 	session = frappe.local.session
 	saved = dict(session)
 	form_dict = frappe.local.form_dict
+	# who the block runs for: a payment taken inside goes on that person's
+	# own till (cashier._till_owner). The outermost caller wins when nested.
+	on_behalf = frappe.flags.kamra_on_behalf_of
+	frappe.flags.kamra_on_behalf_of = on_behalf or saved.get("user")
 	frappe.set_user(user)  # nosemgrep: frappe-setuser -- callers authorize first and scope what runs as this user
 	try:
 		yield
 	finally:
+		frappe.flags.kamra_on_behalf_of = on_behalf
 		frappe.set_user(saved.get("user"))  # nosemgrep: frappe-setuser -- restoring the caller's own user
 		session.clear()
 		session.update(saved)
 		frappe.local.form_dict = form_dict
+
+
+# Frappe's background jobs that save records the way a Desk edit does
+GENERIC_EDIT_JOBS = frozenset({
+	"frappe.desk.doctype.bulk_update.bulk_update._bulk_action",
+	"frappe.core.doctype.data_import.data_import.start_import",
+})
+
+
+def generic_edit() -> bool:
+	"""True while the request being served is Frappe's own document API - a
+	Desk save, /api/resource, /api/v2/document, frappe.client.* - and not a
+	Kamra endpoint. A controller asks this to keep what only Kamra's code may
+	write (the money on a bill, the till's records) out of reach of a plain
+	edit, whatever DocPerm the role holds. Frappe's bulk edit (20+ records)
+	and Data Import run as background jobs and are one too; Kamra's own jobs,
+	the console and tests are not."""
+	# execute_job sets frappe.local.job for every RQ job, with the dotted name
+	# of the function it runs; frappe.destroy() clears it after the job.
+	job = getattr(frappe.local, "job", None)
+	if job:
+		return job.get("method") in GENERIC_EDIT_JOBS
+	request = getattr(frappe.local, "request", None)
+	if not request:
+		return False
+	path = str(getattr(request, "path", "") or "")
+	cmd = str(frappe.form_dict.get("cmd") or "")
+	if cmd == "run_doc_method":
+		# a Desk form button; the Bulk Update tool edits under 20 records this way
+		docs = frappe.form_dict.get("docs")
+		docs = frappe.parse_json(docs) if isinstance(docs, str) else docs
+		return (frappe.form_dict.get("dt") or (docs or {}).get("doctype")) == "Bulk Update"
+	# /api/v2/method/<name> does not set cmd, so the path is read as well
+	return (cmd.startswith("frappe.")
+	        or "/method/frappe." in path
+	        or path.startswith(("/api/resource/", "/api/v1/resource/", "/api/v2/document/")))
 
 
 def require_it_admin(fn):
@@ -74,8 +120,11 @@ def require_it_admin(fn):
 # Several candidates are tried in order (their naming series don't collide).
 SCOPED_ARGS = {
 	"reservation": ("Reservation", "POS Table Reservation"),
+	"to_reservation": ("Reservation",),
 	"folio": ("Folio",), "from_folio": ("Folio",), "to_folio": ("Folio",),
-	"folios": ("Folio",), "allowance_request": ("Allowance Request",),
+	"folios": ("Folio",), "to_folios": ("Folio",),
+	"allowance_request": ("Allowance Request",),
+	"vendor": ("Vendor",),
 	"group_booking": ("Group Booking",), "group": ("Group Booking",),
 	"order": ("POS Order", "Laundry Order"),
 	"outlet": ("POS Outlet",),
@@ -92,7 +141,11 @@ SCOPED_ARGS = {
 	"cash_office": ("Cashier Terminal",), "transfer": ("Cash Transfer",),
 	"ticket": ("Service Ticket",),
 	"account": ("City Ledger Account",),
+	"decision": ("Agent Decision",),
 	"connection": ("Channel Manager Connection", "Channel Provider Connection"),
+	# hotel phones (kamra.phones)
+	"wakeup": ("Wake-up Call",), "phone_call": ("Phone Call",), "phone_rate": ("Phone Rate",),
+	"phone_extension": ("Phone Extension",), "emergency_call": ("Phone Emergency Call",),
 	# chain-wide: checked by stay history (assert_guest_access), not a link
 	"guest": ("Guest",),
 }
@@ -117,10 +170,46 @@ def _strict_scope() -> bool:
 	return bool(cint(frappe.conf.get("kamra_strict_property_scope")))
 
 
+# Housekeeping reads bookings to prepare rooms where the property allows it
+# (setting hk_sees_bookings, on by default). The guest's ID scan, signature,
+# key cards and check-in link are permlevel 1 and never theirs.
+HOUSEKEEPING = frozenset({"Housekeeping", "Housekeeping Supervisor"})
+
+
+def _housekeeping_only(user: str | None = None) -> bool:
+	"""The user reads bookings through a housekeeping role and no other."""
+	roles = set(frappe.get_roles(user))
+	return bool(roles & HOUSEKEEPING) and not (roles & perm_roles("Reservation", "read")) - HOUSEKEEPING
+
+
+def housekeeping_sees_bookings(property: str | None) -> bool:
+	from kamra.settings import get_setting
+	return bool(cint(get_setting(property, "hk_sees_bookings")))
+
+
 def property_query_conditions(user: str | None = None, doctype: str | None = None) -> str:
 	"""permission_query_conditions hook for property-linked doctypes. Only
 	under strict scope: a user without Property permissions then lists none,
-	not every hotel. Otherwise Frappe's own User Permissions apply as before."""
+	not every hotel. Otherwise Frappe's own User Permissions apply as before.
+	A role that holds only `select` on Reservation (Frappe wants it on the row
+	of a Permission Type) lists no booking; housekeeping lists none at a
+	property that keeps bookings from it (hk_sees_bookings off)."""
+	scope = _property_scope(user, doctype)
+	if doctype != "Reservation":
+		return scope
+	if frappe.only_has_select_perm(doctype, user=user):
+		return "1=0"
+	if not _housekeeping_only(user):
+		return scope
+	# ponytail: one settings read per property; fine for a chain's handful of hotels
+	shut = [p for p in frappe.get_all("Property", pluck="name") if not housekeeping_sees_bookings(p)]
+	if not shut:
+		return scope
+	hidden = f"`tabReservation`.`property` NOT IN ({', '.join(frappe.db.escape(p) for p in shut)})"
+	return f"{hidden} AND {scope}" if scope else hidden
+
+
+def _property_scope(user: str | None, doctype: str | None) -> str:
 	if not _strict_scope() or not doctype:
 		return ""
 	allowed = restricted_properties(user)
@@ -147,7 +236,12 @@ def copilot_query_conditions(user: str | None = None, doctype: str | None = None
 def property_has_permission(doc, ptype: str | None = None, user: str | None = None,
                             debug: bool = False) -> bool:
 	"""has_permission hook matching property_query_conditions for single
-	records. Frappe treats a falsy return as a deny."""
+	records. Frappe treats a falsy return as a deny. Housekeeping opens no
+	booking of a property that keeps bookings from it (select, the link's
+	title, stays)."""
+	if (doc.doctype == "Reservation" and ptype != "select" and _housekeeping_only(user)
+	        and not housekeeping_sees_bookings(doc.get("property"))):
+		return False
 	if not _strict_scope():
 		return True
 	allowed = restricted_properties(user)
@@ -301,6 +395,38 @@ def guest_has_permission(doc, ptype: str | None = None, user: str | None = None,
 	return not props or bool(props & allowed)
 
 
+# The permission that opens a guest's ID scans and photos on screen, by the
+# record they hang from (api.id_document_image, guest_documents.guest_file).
+_GUEST_FILES = {"Reservation": "handle_stays", "Guest": "handle_guests"}
+
+
+class GuestFile:
+	"""Mixed into Frappe's File (hooks.extend_doctype_class). Frappe gives a
+	private file to whoever reads the record it hangs from; a guest's ID scan
+	is only for who may open it on screen."""
+
+	def is_downloadable(self):
+		needs = self.is_private and _GUEST_FILES.get(self.attached_to_doctype)
+		return bool(super().is_downloadable() and (not needs or frappe.has_permission(
+			self.attached_to_doctype, needs, ignore_share_permissions=True)))
+
+	def validate_private_file_access(self):
+		"""A File row of one's own, with the address of the scan, is no way in."""
+		super().validate_private_file_access()
+		rows = self.file_url and frappe.get_all("File", pluck="name", filters={
+			"file_url": self.file_url, "is_private": 1, "name": ["!=", self.name or ""]})
+		if rows and not any(frappe.get_doc("File", row).is_downloadable() for row in rows):
+			raise frappe.PermissionError
+
+
+@frappe.whitelist()
+def zip_files(files: str):
+	"""Frappe's zip of several files, with only those the user may download."""
+	from frappe.core.api.file import zip_files as frappe_zip
+	names = [f for f in frappe.parse_json(files) if isinstance(f, str)]
+	return frappe_zip(frappe.as_json([f for f in names if frappe.get_doc("File", f).is_downloadable()]))
+
+
 def itinerary_query_conditions(user: str | None = None, doctype: str | None = None) -> str:
 	"""permission_query_conditions hook for Itinerary. A trip has no property
 	of its own; a restricted user sees it only when every leg is at a
@@ -332,14 +458,22 @@ def itinerary_has_permission(doc, ptype: str | None = None, user: str | None = N
 
 
 def _values(value) -> list[str]:
-	if isinstance(value, str) and value.startswith("["):
+	"""The record names in a scoped argument, read the way the endpoints read
+	it (json.loads skips leading whitespace). Anything that is not a name or a
+	list of names is refused: an item this guard skipped, the endpoint could
+	still load (get_doc takes a filter dict too)."""
+	if isinstance(value, str) and value.lstrip()[:1] in ("[", "{"):
 		try:
 			value = json.loads(value)
 		except ValueError:
 			return [value]
-	if isinstance(value, (list, tuple)):
-		return [v for v in value if isinstance(v, str)]
-	return [value] if isinstance(value, str) else []
+	if value is None:
+		return []
+	items = value if isinstance(value, (list, tuple)) else [value]
+	# a number is a name too (a JSON body may send one); a dict, list or bool is not
+	if not all(isinstance(v, (str, int, float)) and not isinstance(v, bool) for v in items):
+		frappe.throw("Pass record names only.", frappe.PermissionError)
+	return [str(v) for v in items]
 
 
 def _enforce_property_scope(fn, args, kwargs, scope: dict):
@@ -371,6 +505,49 @@ def _enforce_property_scope(fn, args, kwargs, scope: dict):
 				prop = frappe.db.get_value(dt, name, "property")
 				if prop:
 					assert_property_access(prop)
+					break
+
+
+def assert_args_in_property(kwargs: dict, property: str) -> None:
+	"""An agent pinned to one property (an MCP grant) reaches only that
+	property's records: a different `property`, or a record id (see
+	SCOPED_ARGS) owned by another property, is refused even when the user
+	may see that property elsewhere. Its admin's AI switches were never
+	checked for it. Guests belong to the whole chain and are left alone."""
+	def refuse(other):
+		frappe.throw(f"This connection works for {property} only, not {other}.",
+		             frappe.PermissionError)
+
+	for arg, value in kwargs.items():
+		if arg == "property":
+			if value and value != property:
+				refuse(value)
+			continue
+		if arg == "legs":  # a new trip: every leg at this property
+			legs = frappe.parse_json(value) if isinstance(value, str) else value
+			for leg in legs or []:
+				if isinstance(leg, dict) and leg.get("property") not in (None, "", property):
+					refuse(leg["property"])
+			continue
+		if arg == "itinerary":
+			# a trip has no property of its own: in reach only when every leg
+			# is here (as crs._itinerary for a user limited to some properties)
+			for other in frappe.get_all("Reservation", filters={"itinerary": value},
+			                            pluck="property", distinct=True):
+				if other != property:
+					frappe.throw(f"{value} has stays at another property, not only {property}.",
+					             frappe.PermissionError)
+			continue
+		doctypes = SCOPED_ARGS.get(arg)
+		if not doctypes or doctypes == ("Guest",):
+			continue
+		for name in _values(value):
+			for dt in doctypes:
+				owner = frappe.db.get_value(dt, name, "property")
+				if owner:
+					if owner != property:
+						frappe.throw(f"{name} belongs to another property, not {property}.",
+						             frappe.PermissionError)
 					break
 
 
@@ -490,29 +667,35 @@ def _pin_locked(doc) -> bool:
 	return now_datetime() < doc.locked_until
 
 
-def require_cashier_pin(property: str, pin=None):
+def is_agent_identity() -> bool:
+	"""The caller IS an agent (the Kamra Agent role, e.g. agent@kamra.local
+	under act_as), Administrator, or a gated replay. Not a human working
+	through the copilot or MCP: those calls only carry
+	frappe.flags.kamra_agent_call, and still need the human's PIN and till."""
+	if getattr(frappe.flags, "kamra_gate_bypass", False):
+		return True
+	return frappe.session.user == "Administrator" or "Kamra Agent" in frappe.get_roles()
+
+
+def require_cashier_pin(property: str, pin=None, always: bool = False):
 	"""The walk-up-to-an-unlocked-terminal guard: money actions re-confirm
 	WHO is acting with a personal PIN, even inside a valid session.
 
-	Skipped for agents (Kamra Agent role, the copilot's in-process tool calls,
-	and gated replays) - their identity and accountability come from the
-	autonomy gate + action log, not a keypad. Off unless the property enables
-	require_cashier_pin.
+	Skipped for agent identities (is_agent_identity) - their identity and
+	accountability come from the autonomy gate + action log, not a keypad.
+	A human asking the copilot or an MCP client needs an open unlock window.
+	Off unless the property enables require_cashier_pin, or the caller
+	passes always=True for an action that needs the PIN everywhere.
 
 	Supports a short unlock window via frappe.cache (set by verify_cashier_pin).
 	"""
-	if not property or not frappe.db.get_value(
-			"Property", property, "require_cashier_pin"):
+	if not property or not (always or frappe.db.get_value(
+			"Property", property, "require_cashier_pin")):
 		return
-	if getattr(frappe.flags, "kamra_agent_call", False) or \
-	   getattr(frappe.flags, "kamra_gate_bypass", False):
-		return
-	if "Kamra Agent" in frappe.get_roles():
+	if is_agent_identity():
 		return
 	user = frappe.session.user
-	if user == "Administrator":
-		return
-	max_attempts, lock_minutes = _pin_policy(property)
+	lock_minutes = _pin_policy(property)[1]
 
 	# Sliding unlock window (set after a successful PinPad entry)
 	cache_key = f"kamra_cashier_unlock:{user}"
@@ -520,6 +703,10 @@ def require_cashier_pin(property: str, pin=None):
 		# refresh sliding window
 		frappe.cache.set_value(cache_key, 1, expires_in_sec=lock_minutes * 60)
 		return
+	if getattr(frappe.flags, "kamra_agent_call", False):
+		# a PIN is never typed to an AI; the human unlocks on screen
+		frappe.throw("PIN_REQUIRED: this money action needs your cashier PIN. "
+		             "Unlock with your PIN on the Kamra screen, then ask again.")
 	_check_user_pin(user, pin, property)
 	frappe.cache.set_value(cache_key, 1, expires_in_sec=lock_minutes * 60)
 
@@ -605,27 +792,24 @@ def verify_supervisor(property: str, supervisor: str | None, pin,
 		             "set one the first time a money action asks for it.")
 	if not pin:
 		frappe.throw("SUPERVISOR_PIN_REQUIRED: the supervisor enters their PIN.")
-	# The PIN record's own attempt counter is rolled back with a refused
-	# request, so guesses at someone else's PIN are also counted in the
-	# cache, which a rollback does not touch.
-	max_attempts, lock_minutes = _pin_policy(property)
-	fails_key = f"kamra_supervisor_pin_fails:{supervisor}"
-	if cint(frappe.cache.get_value(fails_key)) >= max_attempts:
-		frappe.throw("PIN_LOCKED: too many wrong supervisor PIN attempts - "
-		             f"try again in {lock_minutes} minutes.")
-	try:
-		_check_user_pin(supervisor, pin, property)
-	except frappe.ValidationError:
-		frappe.cache.set_value(fails_key, cint(frappe.cache.get_value(fails_key)) + 1,
-		                       expires_in_sec=lock_minutes * 60)
-		raise
-	frappe.cache.delete_value(fails_key)
+	_check_user_pin(supervisor, pin, property)
 	return supervisor
 
 
+def _pin_fails_key(user: str) -> str:
+	# ponytail: the old supervisor-only key name, kept so tests and the eval
+	# harness that clear it still reset the one counter every PIN check uses
+	return f"kamra_supervisor_pin_fails:{user}"
+
+
 def _check_user_pin(user: str, pin, property: str | None):
-	"""Check `user`'s cashier PIN; wrong tries count towards the lock."""
+	"""Check `user`'s cashier PIN; wrong tries count towards the lock.
+
+	The wrong-try counter lives in the cache, not on the Cashier PIN record:
+	a refused request rolls its own database writes back, so a counter saved
+	there never reached the lock."""
 	max_attempts, lock_minutes = _pin_policy(property)
+	fails_key = _pin_fails_key(user)
 	if not frappe.db.exists("Cashier PIN", user):
 		frappe.throw("PIN_NOT_SET: set your cashier PIN first (ask for it on "
 		             "this screen), then retry.")
@@ -633,7 +817,7 @@ def _check_user_pin(user: str, pin, property: str | None):
 	if doc.get("must_reset"):
 		frappe.throw("PIN_MUST_RESET: your PIN was reset by an admin - "
 		             "enroll a new PIN first.")
-	if _pin_locked(doc):
+	if _pin_locked(doc) or cint(frappe.cache.get_value(fails_key)) >= max_attempts:
 		frappe.throw("PIN_LOCKED: too many wrong attempts - try again later.")
 	if not pin:
 		frappe.throw("PIN_REQUIRED: this action needs your cashier PIN.")
@@ -641,29 +825,25 @@ def _check_user_pin(user: str, pin, property: str | None):
 	stored = get_decrypted_password("Cashier PIN", user, "pin",
 	                                raise_exception=False)
 	if not stored or str(pin).strip() != str(stored):
-		attempts = int(doc.pin_attempts or 0) + 1
-		doc.pin_attempts = attempts
+		attempts = cint(frappe.cache.get_value(fails_key)) + 1
+		frappe.cache.set_value(fails_key, attempts, expires_in_sec=lock_minutes * 60)
 		if attempts >= max_attempts:
-			doc.locked_until = add_to_date(now_datetime(),
-			                               minutes=lock_minutes)
-			doc.pin_attempts = 0
-			doc.save(ignore_permissions=True)
 			frappe.throw("PIN_LOCKED: too many wrong attempts - locked for "
 			             f"{lock_minutes} minutes.")
-		doc.save(ignore_permissions=True)
 		frappe.throw("Wrong cashier PIN.")
 	# success
+	frappe.cache.delete_value(fails_key)
 	if doc.pin_attempts or doc.locked_until:
 		doc.pin_attempts = 0
 		doc.locked_until = None
 		doc.save(ignore_permissions=True)
 
 
-def unlock_cashier_session(property: str, pin: str) -> dict:
+def unlock_cashier_session(property: str, pin: str, always: bool = False) -> dict:
 	"""Explicit PinPad verify: validates PIN and opens the unlock window."""
 	# Clear any existing unlock so we always re-validate
 	frappe.cache.delete_value(f"kamra_cashier_unlock:{frappe.session.user}")
-	require_cashier_pin(property, pin)
+	require_cashier_pin(property, pin, always=always)
 	return {"ok": True, "unlocked_minutes": _pin_policy(property)[1]}
 
 
@@ -677,7 +857,8 @@ def cashier_unlock_status(property: str) -> dict:
 	if has_pin:
 		doc = frappe.get_doc("Cashier PIN", user)
 		must_reset = bool(doc.get("must_reset"))
-		locked = _pin_locked(doc)
+		locked = _pin_locked(doc) or cint(frappe.cache.get_value(
+			_pin_fails_key(user))) >= _pin_policy(property)[0]
 	unlocked = bool(frappe.cache.get_value(f"kamra_cashier_unlock:{user}"))
 	return {
 		"required": required,

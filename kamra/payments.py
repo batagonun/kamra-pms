@@ -77,7 +77,9 @@ def settle_payment_link(folio_name: str, link_id: str, amount: float) -> bool:
 	arrives before the guest does is an Advance on the booking: it counts
 	toward the deposit and confirms a held booking."""
 	folio = frappe.get_doc("Folio", folio_name)
-	if amount <= 0 or any(p.reference == link_id for p in folio.payments):
+	if amount <= 0 or any(p.reference == link_id for p in folio.payments) \
+			or frappe.db.exists("Folio Payment", {  # or it has since moved to another bill
+				"reference": link_id, "mode": "Payment Link"}):
 		return False
 	res = frappe.get_doc("Reservation", folio.reservation) \
 		if folio.reservation else None
@@ -103,6 +105,7 @@ def settle_payment_link(folio_name: str, link_id: str, amount: float) -> bool:
 		                    float(res.advance_paid or 0) + amount)
 		if res.status in ("Pending Payment", "Held"):
 			from kamra.api import _confirm_status
+			res.reload()  # the set_value above changed its modified stamp: saving the old copy is refused
 			_confirm_status(res)
 	from kamra.savings import log_action
 	log_action("payment_received", "Folio", folio.name, folio.property,

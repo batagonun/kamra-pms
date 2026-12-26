@@ -35,8 +35,14 @@ permissions:
   packages: write
 
 jobs:
+  security:
+    # nothing is published while a known vulnerability is open
+    uses: ./.github/workflows/security-gate.yml
+    secrets: inherit
+
   github-release:
     name: Publish GitHub Release
+    needs: security
     # Only for hand-pushed tags; release-please already created the Release.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -60,6 +66,7 @@ jobs:
 
   docker:
     name: Publish Docker image
+    needs: security
     runs-on: ubuntu-latest
     steps:
       - name: Resolve tag
@@ -130,6 +137,7 @@ jobs:
 
   docs-snapshot:
     name: Freeze the docs for this release
+    needs: security
     # A Release made with GITHUB_TOKEN never fires docs.yml's `release`
     # trigger; workflow_dispatch is the one event that token may start.
     runs-on: ubuntu-latest
@@ -146,7 +154,9 @@ jobs:
     name: Deploy demo.kamrapms.com
     needs: docker
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 14-18 min normally; 45 leaves room for a cold build cache after the
+    # pre-deploy prune without cancelling a healthy deploy halfway
+    timeout-minutes: 45
     steps:
       - name: Resolve tag
         id: tag

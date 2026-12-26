@@ -15,10 +15,13 @@ import {
   BadgeIndianRupee,
   CalendarClock,
   CheckSquare,
+  Copy,
+  FileSignature,
   FileText,
   Gift,
   Handshake,
   Mail,
+  Package,
   Plus,
   Printer,
   Receipt,
@@ -59,7 +62,9 @@ import {
   SESSIONS,
   SETUP_STYLES,
   SOURCES,
+  PackagePrice,
   StatusPill,
+  today,
   UOMS,
 } from "./banquet/shared"
 import { Steps, stepsFor, type StepId } from "./banquet/Steps"
@@ -85,9 +90,10 @@ export default function BanquetFunction() {
       .catch((e) => setError(serverError(e)))
   }, [name])
   useEffect(load, [load])
-  useEffect(() => {
+  const loadCat = useCallback(() => {
     banquet.catalogue().then(setCat).catch(() => {})
   }, [])
+  useEffect(loadCat, [loadCat])
 
   const act = useCallback(
     async (
@@ -224,7 +230,9 @@ export default function BanquetFunction() {
       <Steps steps={steps} current={step} onPick={setStep} />
 
       {step === "enquiry" && <DetailTab fn={fn} busy={busy} act={act} />}
-      {step === "quote" && <ItemsTab fn={fn} cat={cat} busy={busy} act={act} />}
+      {step === "quote" && (
+        <ItemsTab fn={fn} cat={cat} busy={busy} act={act} onCatalogue={loadCat} />
+      )}
       {step === "margin" && <Economics fn={fn} busy={busy} act={act} />}
       {step === "money" && <MoneyTab fn={fn} busy={busy} act={act} />}
       {step === "documents" && <PaperTab fn={fn} busy={busy} act={act} />}
@@ -608,12 +616,14 @@ function DetailTab({
   useEffect(() => {
     listResource("Room", {
       fields: ["name", "room_number", "room_type"],
+      // only the rooms of the hotel the function is in
+      filters: [["property", "=", fn.property]],
       orderBy: "room_number asc",
-      limit: 300,
+      limit: 1000,
     })
       .then(setRooms)
       .catch(() => {})
-  }, [])
+  }, [fn.property])
 
   return (
     <div className="space-y-4">
@@ -854,15 +864,6 @@ function DetailTab({
                 onChange={(e) => set("place_of_supply", e.target.value)}
               />
             </Field>
-            <Field label={translate("Contract signed on")}>
-              <DateInput
-                className={inputCls}
-                value={get("contract_signed_on", "")}
-                onChange={(e) =>
-                  set("contract_signed_on", e.target.value || null)
-                }
-              />
-            </Field>
             <Field label={translate("Billing address")} className="sm:col-span-2">
               <textarea
                 rows={2}
@@ -878,6 +879,7 @@ function DetailTab({
         </Card>
 
         <GreenRoomCard fn={fn} rooms={rooms} busy={busy} act={act} />
+        <ContractCard fn={fn} busy={busy} act={act} />
 
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -930,6 +932,92 @@ function DetailTab({
         </div>
       )}
     </div>
+  )
+}
+
+/** The signed copy came back - by hand, post or a photo on WhatsApp. The
+ *  desk marks it signed (when, who signed) and keeps the scan. No
+ *  e-signature service. */
+function ContractCard({ fn, busy, act }: { fn: FunctionSheet; busy: boolean; act: Act }) {
+  useUILanguage()
+  const [on, setOn] = useState(fn.contract_signed_on ?? today())
+  const [by, setBy] = useState(fn.contract_signed_by ?? "")
+  const [file, setFile] = useState<File | null>(null)
+  useEffect(() => {
+    setOn(fn.contract_signed_on ?? today())
+    setBy(fn.contract_signed_by ?? "")
+    setFile(null)
+  }, [fn])
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <span className="inline-flex items-center gap-1.5">
+            <FileSignature className="size-4" />{translate("Signed contract")}</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {fn.contract_signed_on ? (
+          <p className="text-sm text-emerald-700">
+            {translate("Signed on {date}", { date: fn.contract_signed_on })}
+            {fn.contract_signed_by ? translate(" by {name}", { name: fn.contract_signed_by }) : ""}
+            {fn.contract_recorded_by && (
+              <span className="text-xs text-zinc-400">
+                {" "}{translate("(recorded by {user})", { user: fn.contract_recorded_by })}
+              </span>
+            )}
+          </p>
+        ) : (
+          <p className="text-xs text-zinc-400">{translate("Print the contract from Documents. When the signed copy comes back, mark it here and attach the scan.")}</p>
+        )}
+        {fn.contract_file && (
+          <a
+            href={fn.contract_file}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline"
+          >
+            <FileText className="size-4" />{translate("Open the signed copy")}</a>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={translate("Signed on")}>
+            <DateInput
+              className={inputCls}
+              max={today()}
+              value={on}
+              onChange={(e) => setOn(e.target.value)}
+            />
+          </Field>
+          <Field label={translate("Signed by")} hint={translate("Who signed for the customer")}>
+            <input className={inputCls} value={by} onChange={(e) => setBy(e.target.value)} />
+          </Field>
+          <Field label={translate("Scan or photo")} className="sm:col-span-2">
+            <input
+              type="file"
+              accept=".pdf,image/*"
+              className="text-sm"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+          </Field>
+        </div>
+        <div className="flex justify-end gap-2">
+          {fn.contract_signed_on && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => act(() => banquet.recordContract(fn.name, { signed: 0 }))}
+            >{translate("Not signed")}</Button>
+          )}
+          <Button
+            disabled={busy}
+            onClick={() =>
+              act(() => banquet.recordContract(fn.name, { signed_on: on, signed_by: by }, file))
+            }
+          >{fn.contract_signed_on ? translate("Update") : translate("Mark signed")}</Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -1034,15 +1122,19 @@ function ItemsTab({
   cat,
   busy,
   act,
+  onCatalogue,
 }: {
   fn: FunctionSheet
   cat: BanquetCatalogue | null
   busy: boolean
   act: Act
+  onCatalogue: () => void
 }) {
   useUILanguage()
   const [lines, setLines] = useState<FunctionItem[]>(fn.items)
   const [picker, setPicker] = useState<"menu" | "service" | null>(null)
+  const [packages, setPackages] = useState(false)
+  const [reuse, setReuse] = useState(false)
   const [composing, setComposing] = useState<string | null>(null)
   const [discount, setDiscount] = useState(String(fn.discount_amount || ""))
   const [serviceCharge, setServiceCharge] = useState(
@@ -1073,7 +1165,11 @@ function ItemsTab({
       <Card>
         <CardHeader>
           <CardTitle>{translate("What they're buying")}</CardTitle>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            {(cat?.packages?.length ?? 0) > 0 && (
+              <Button variant="outline" onClick={() => setPackages(true)}>
+                <Package className="size-4" />{translate("Package")}</Button>
+            )}
             <Button variant="outline" onClick={() => setPicker("menu")}>
               <Plus className="size-4" />{translate("Menu")}</Button>
             <Button variant="outline" onClick={() => setPicker("service")}>
@@ -1097,6 +1193,7 @@ function ItemsTab({
                     chargeable: 1,
                     is_alcohol: 0,
                     on_pack_list: 0,
+                    rates_include_tax: 0,
                     tax_exempt: 0,
                     amount: 0,
                     net_amount: 0,
@@ -1109,6 +1206,8 @@ function ItemsTab({
               }
             >
               <Plus className="size-4" />{translate("Blank line")}</Button>
+            <Button variant="outline" onClick={() => setReuse(true)}>
+              <Copy className="size-4" />{translate("Save for reuse")}</Button>
           </div>
         </CardHeader>
         <CardContent>
@@ -1231,6 +1330,7 @@ function ItemsTab({
                       {chargesTax() && (
                       <td className="py-1.5 pr-2">
                         {l.chargeable ? (
+                          <div>
                           <input
                             type="number"
                             className={inputCls + " !py-1 text-right"}
@@ -1251,6 +1351,21 @@ function ItemsTab({
                               })
                             }}
                           />
+                          <label
+                            className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-zinc-500"
+                            title={translate("Agreed rate already includes tax")}
+                          >
+                            <input
+                              type="checkbox"
+                              className="size-3 accent-brand-600"
+                              checked={Boolean(l.rates_include_tax)}
+                              onChange={(e) =>
+                                edit(i, { rates_include_tax: e.target.checked ? 1 : 0 })
+                              }
+                            />
+                            {translate("incl.")}
+                          </label>
+                          </div>
                         ) : (
                           <span className="block text-right text-zinc-400">-</span>
                         )}
@@ -1392,6 +1507,28 @@ function ItemsTab({
         />
       )}
 
+      {packages && cat && (
+        <PackagePicker
+          cat={cat}
+          onClose={() => setPackages(false)}
+          onPick={async (id) => {
+            await act(() => banquet.applyPackage(fn.name, id))
+            setPackages(false)
+          }}
+        />
+      )}
+
+      {reuse && (
+        <ReuseSheet
+          fn={fn}
+          onClose={() => setReuse(false)}
+          onSaved={() => {
+            setReuse(false)
+            onCatalogue()
+          }}
+        />
+      )}
+
       {picker && cat && (
         <CataloguePicker
           kind={picker}
@@ -1426,6 +1563,114 @@ function Row({
       <span className="text-zinc-500">{translate(label)}</span>
       <span className="tabular-nums">{value}</span>
     </div>
+  )
+}
+
+function PackagePicker({
+  cat,
+  onClose,
+  onPick,
+}: {
+  cat: BanquetCatalogue
+  onClose: () => void
+  onPick: (id: string) => void
+}) {
+  useUILanguage()
+  return (
+    <Sheet
+      title={translate("Apply a package")}
+      description={translate("Its lines go on the sheet as ordinary lines - edit or remove them after.")}
+      onClose={onClose}
+      wide
+    >
+      <ul className="space-y-2">
+        {cat.packages.map((p) => (
+          <li key={p.name} className="rounded-lg border border-zinc-200 px-3 py-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-medium">{p.package_name}</p>
+                <p className="text-xs text-zinc-500">
+                  {p.lines.map((l) => l.item_name).join(" · ")}
+                </p>
+                {p.description && (
+                  <p className="mt-0.5 text-xs text-zinc-400">{p.description}</p>
+                )}
+              </div>
+              <div className="shrink-0 text-right">
+                <PackagePrice p={p} />
+                <Button className="mt-1 !px-2 !py-1 !text-xs" onClick={() => onPick(p.name)}>
+                  {translate("Apply")}
+                </Button>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  )
+}
+
+/** Keep what this sheet sells (a package) or how it is set up (a template)
+ *  for the next one. Saving under an existing name replaces it. */
+function ReuseSheet({
+  fn,
+  onClose,
+  onSaved,
+}: {
+  fn: FunctionSheet
+  onClose: () => void
+  onSaved: () => void
+}) {
+  useUILanguage()
+  const [name, setName] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState<string | null>(null)
+
+  async function save(kind: "package" | "template") {
+    if (!name.trim()) return setError(translate("Give it a name."))
+    setBusy(true)
+    setError(null)
+    try {
+      if (kind === "package") await banquet.savePackage(fn.name, name.trim())
+      else await banquet.saveTemplate(fn.name, name.trim())
+      setDone(kind === "package"
+        ? translate("Saved as a package. Find it under Package on any function.")
+        : translate("Saved as a template. Pick it when you open a new enquiry."))
+      onSaved()
+    } catch (e) {
+      setError(serverError(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet
+      title={translate("Save for reuse")}
+      description={translate("The hall rental is left out - the next function takes its own hall.")}
+      onClose={onClose}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={busy} onClick={() => save("package")}>
+            {translate("Save as package")}
+          </Button>
+          <Button disabled={busy} onClick={() => save("template")}>
+            {translate("Save as template")}
+          </Button>
+        </div>
+      }
+    >
+      <ErrorNote error={error} />
+      {done && <p className="mb-3 text-sm text-emerald-700">{done}</p>}
+      <Field label={translate("Name")} hint={translate("For example: Wedding 300 pax")}>
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <ul className="mt-3 space-y-1 text-xs text-zinc-500">
+        <li>{translate("Package: the menus, services and extras with their rates. Sales applies it to a sheet in one step.")}</li>
+        <li>{translate("Template: those lines plus the timings, setup, notes and checklist tasks. A new enquiry can start from it.")}</li>
+      </ul>
+    </Sheet>
   )
 }
 
@@ -1947,6 +2192,7 @@ function MoneyTab({
                   ? translate("Posts to {v0}'s master folio - one bill for the rooms and the function.", { v0: String(fn.group_detail.group_name) })
                   : translate("Tie this function to a group booking to bill it onto the group's master folio.")}
               </p>
+              <p className="text-sm text-zinc-500">{translate("The service charge and the money already received go on the bill too. Security deposits stay off it.")}</p>
               <GroupLinkField fn={fn} busy={busy} act={act} />
               <Button
                 disabled={busy || !fn.group_booking || fn.status === "Enquiry"}

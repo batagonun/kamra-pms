@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, ROUND_UP, Decimal
 from typing import Any
 
 import frappe
-from frappe.utils import getdate, now_datetime, nowdate
+from frappe.utils import cint, getdate, now_datetime, nowdate
 
 from kamra.authz import require_perm, require_roles
 from kamra.business_date import get_business_date
@@ -25,6 +25,8 @@ CHARGE_TYPE_TO_CODE = {
 	"Laundry": ("3000", "Laundry", "Other", "Laundry"),
 	"Spa": ("3100", "Spa", "Other", "Spa"),
 	"Taxi": ("3200", "Taxi", "Other", "Taxi"),
+	# outside calls from a guest's room, priced by the phone module (kamra.pbx_api)
+	"Telephone": ("3300", "Telephone", "Other", "Telephone"),
 	"Early Check-in": ("1200", "Early Check-in", "Rooms", "Early Check-in"),
 	"Late Checkout": ("1210", "Late Checkout", "Rooms", "Late Checkout"),
 	# the charge for booked nights a guest leaving early did not use: earned
@@ -45,12 +47,19 @@ CHARGE_TYPE_TO_CODE = {
 	# a guest made to pay for room items taken or broken: recovered income,
 	# not a service sold, so it sits with other income
 	"Stolen / Damaged Items": ("8100", "Stolen / Damaged Items", "Other", "Stolen / Damaged Items"),
+	# what a guest pays on top for a card issued overseas (kamra.card_surcharge):
+	# the bank's extra fee passed on, so other income, not a service sold
+	"Card Surcharge": ("8200", "Card Surcharge", "Other", "Card Surcharge"),
 	"Allowance": ("9100", "Allowance", "Adjustment", "Allowance"),
 	# a balance carried over from the previous PMS at go-live (kamra.golive):
 	# not revenue of the day - the old system already counted it
 	"Opening Balance": ("8900", "Opening Balance (go-live)", "Opening Balance",
 	                    "Opening Balance"),
 }
+
+# the bill's rounding to a payable total: its own code (so a hotel can map it
+# to its own GL account), never a charge line and never inside the tax base
+ROUNDING_CODE = ("9200", "Rounding", "Adjustment")
 
 PAYMENT_CODES = {
 	"Payment": ("9001", "Payment", "Payment"),
@@ -76,6 +85,13 @@ def ensure_default_transaction_codes(property: str | None = None) -> None:
 			"subgroup": charge_type,
 			"charge_type": charge_type,
 			"is_alcohol": 0,
+		}).insert(ignore_permissions=True)
+	code, desc, group = ROUNDING_CODE
+	if not frappe.db.exists("Transaction Code", code):
+		frappe.get_doc({
+			"doctype": "Transaction Code", "code": code, "description": desc,
+			"txn_type": "Adjustment", "revenue_group": group,
+			"subgroup": desc, "is_alcohol": 0,
 		}).insert(ignore_permissions=True)
 	for kind, (code, desc, group) in PAYMENT_CODES.items():
 		if frappe.db.exists("Transaction Code", code):
@@ -570,10 +586,11 @@ def _sync_account_balance(account: str) -> float:
 	"""Set the account's stored balance from its entries, under the lock.
 	Adding to the stored figure loses an update when two posts overlap; the
 	entries are the record."""
+	d = account_digits(account)
 	rows = frappe.db.sql(
 		"""SELECT debit, credit FROM `tabCity Ledger Entry`
 		   WHERE account = %s FOR UPDATE""", account, as_dict=True)
-	balance = round(sum(float(r.debit or 0) - float(r.credit or 0) for r in rows), 2)
+	balance = round(sum(float(r.debit or 0) - float(r.credit or 0) for r in rows), d)
 	frappe.db.set_value("City Ledger Account", account, "balance", balance)
 	return balance
 
@@ -673,11 +690,16 @@ def transfer_to_city_ledger(folio: str, company: str | None = None,
 	locked = float(frappe.db.get_value("Folio", folio, "balance", for_update=True) or 0)
 	doc = frappe.get_doc("Folio", folio)
 	balance = float(doc.balance or 0)
+	d = calc_digits(doc.property)
 	if locked <= 0:
 		frappe.throw("No balance to transfer to city ledger.")
-	if abs(locked - balance) > 0.005:
+	if abs(locked - balance) > cent_tol(0.005, d):
 		frappe.throw(frappe._("This bill changed while it was being moved to the "
 		                      "company's account. Try again."))
+	if d > 2:
+		# billed in fils the company can pay, also for a bill kept from before
+		# totals were whole fils; the half fil left is nothing owed
+		balance = round_to(balance, d)
 	company = _transfer_company(doc, company)
 	if not company:
 		frappe.throw("A company is required for city ledger transfer.")
@@ -749,7 +771,7 @@ def transfer_to_city_ledger(folio: str, company: str | None = None,
 		"folio_type": doc.get("folio_type"), "reservation": doc.get("reservation"),
 		"invoice_date": str(inv_date),
 		"due_date": str(due_date_for(account, inv_date, doc.property)),
-		"amount": round(balance, 2), "account_balance": round(float(account_balance), 2)})
+		"amount": round(balance, d), "account_balance": round(float(account_balance), d)})
 	# money the company already paid ahead (an unapplied credit) settles
 	# this new bill straight away
 	applied = apply_unapplied_credit(account, only_folio=doc.name)
@@ -769,8 +791,9 @@ def reverse_city_ledger_transfer(folio: str, reason: str) -> float:
 	doc = frappe.get_doc("Folio", folio)
 	out = [p for p in doc.payments if p.mode == "Company Credit"
 	       and (p.reference or "").startswith(("city-ledger:", "city-ledger-back:"))]
-	net = round(sum(float(p.amount or 0) for p in out), 2)
-	if net <= 0.009:
+	d = calc_digits(doc.property)
+	net = round(sum(float(p.amount or 0) for p in out), d)
+	if net <= cent_tol(0.009, d):
 		return 0
 	account = out[0].reference.split(":", 1)[1]
 	_lock_account(account)
@@ -785,11 +808,11 @@ def reverse_city_ledger_transfer(folio: str, reason: str) -> float:
 		"""SELECT debit, credit FROM `tabCity Ledger Entry`
 		   WHERE folio = %s AND account = %s AND kind != 'Payment' FOR UPDATE""",
 		(doc.name, account), as_dict=True))
-	if float(paid or 0) > 0.009:
+	if float(paid or 0) > cent_tol(0.009, d):
 		frappe.throw(frappe._("The company has already paid part of this bill (or money it "
 		              "paid ahead was applied), so the checkout can't be undone. Finance "
 		              "can correct it on the account."))
-	if billed < net - 0.009:
+	if billed < net - cent_tol(0.009, d):
 		frappe.throw(frappe._("A credit note or adjustment already changed this bill on the "
 		              "company's account, so the checkout can't be undone. Finance can "
 		              "correct it on the account."))
@@ -858,6 +881,7 @@ def city_ledger_open_folios(account: str) -> list[dict]:
 	"""Every folio billed to this account, oldest bill first: what was
 	billed (transfers less credit notes), what company payments have
 	cleared, and what is still owed."""
+	d = account_digits(account)
 	billed = frappe.db.sql(
 		"""
 		SELECT folio,
@@ -902,9 +926,9 @@ def city_ledger_open_folios(account: str) -> list[dict]:
 			"invoice_number": r.invoice_number,
 			"invoice_date": inv,
 			"due_date": str(due),
-			"billed": round(float(r.billed), 2),
-			"paid": round(p, 2),
-			"outstanding": round(float(r.billed) - p, 2),
+			"billed": round(float(r.billed), d),
+			"paid": round(p, d),
+			"outstanding": round(float(r.billed) - p, d),
 			"disputed": int(r.disputed or 0),
 			"dispute_note": r.dispute_note,
 		})
@@ -919,6 +943,7 @@ def locked_account_figures(account: str) -> dict:
 	wait can still be the snapshot from the start of the request, so two
 	transfers would each move the full amount. These reads are FOR UPDATE.
 	"""
+	d = account_digits(account)
 	entries = frappe.db.sql(
 		"""SELECT folio, kind, debit, credit, posting_date, invoice_date,
 		          due_date, invoice_number, disputed, dispute_note
@@ -933,7 +958,7 @@ def locked_account_figures(account: str) -> dict:
 		   WHERE e.source_doctype = 'City Ledger Entry' AND c.account = %s
 		   FOR UPDATE""",
 		account, as_dict=True)
-	ar = round(sum(float(e.debit or 0) - float(e.credit or 0) for e in entries), 2)
+	ar = round(sum(float(e.debit or 0) - float(e.credit or 0) for e in entries), d)
 	paid: dict[str, float] = {}
 	for row in applied:
 		if not row.folio:
@@ -972,8 +997,8 @@ def locked_account_figures(account: str) -> dict:
 				days = effective_credit_days(account)
 			from frappe.utils import add_days
 			due = str(add_days(inv, days))
-		billed = round(g["billed"], 2)
-		settled = round(paid.get(folio) or 0, 2)
+		billed = round(g["billed"], d)
+		settled = round(paid.get(folio) or 0, d)
 		out.append({
 			"folio": folio,
 			"invoice_number": g["number"],
@@ -981,19 +1006,21 @@ def locked_account_figures(account: str) -> dict:
 			"due_date": str(due),
 			"billed": billed,
 			"paid": settled,
-			"outstanding": round(billed - settled, 2),
+			"outstanding": round(billed - settled, d),
 			"disputed": g["disputed"],
 			"dispute_note": g["note"],
 		})
 	out.sort(key=lambda r: (r["invoice_date"], r["folio"]))
-	outstanding = round(sum(max(r["outstanding"], 0) for r in out), 2)
-	unapplied = round(max(outstanding - ar, 0.0), 2)
+	outstanding = round(sum(max(r["outstanding"], 0) for r in out), d)
+	unapplied = round(max(outstanding - ar, 0.0), d)
 	return {"open_items": out, "unapplied_credit": unapplied, "ar_balance": ar}
 
 
 def _unapplied_payments(account: str) -> list[dict]:
 	"""Company payments on this account with money not yet applied to a
 	folio, oldest first. Locking reads: callers hold the account."""
+	d = account_digits(account)
+	tol = cent_tol(0.005, d)
 	rows = frappe.db.sql(
 		"""
 		SELECT name, posting_date, reference, credit - debit AS amount
@@ -1018,8 +1045,8 @@ def _unapplied_payments(account: str) -> list[dict]:
 		                          + float(e.credit or 0) - float(e.debit or 0))
 	out = []
 	for r in rows:
-		remaining = round(float(r.amount or 0) - applied.get(r.name, 0.0), 2)
-		if remaining > 0.005:
+		remaining = round(float(r.amount or 0) - applied.get(r.name, 0.0), d)
+		if remaining > tol:
 			out.append({"name": r.name, "posting_date": str(r.posting_date),
 			            "reference": r.reference, "remaining": remaining})
 	return out
@@ -1032,7 +1059,7 @@ def _post_ar_credit(acc, payment: str, folio: str, amount: float,
 		property=acc.property,
 		folio=folio,
 		ledger="AR",
-		credit=round(float(amount), 2),
+		credit=round(float(amount), calc_digits(acc.property)),
 		description=f"City ledger payment {acc.company}"
 		            + (f" · {reference}" if reference else ""),
 		transaction_code=_payment_code(),
@@ -1050,26 +1077,28 @@ def _allocation_plan(account: str, amount: float, allocations=None,
 	({folio: tax the payer kept}, #521) comes off what each bill still owes
 	first. The caller holds the account (_lock_account); the bills come
 	from a locking read."""
+	d = account_digits(account)
+	tol = cent_tol(0.005, d)
 	open_items = {}
 	for r in locked_account_figures(account)["open_items"]:
-		owed = round(r["outstanding"] - float((withheld or {}).get(r["folio"]) or 0), 2)
-		if owed > 0.005:
+		owed = round(r["outstanding"] - float((withheld or {}).get(r["folio"]) or 0), d)
+		if owed > tol:
 			open_items[r["folio"]] = {**r, "outstanding": owed}
 	if allocations in (None, "", []):
-		plan, left = [], round(float(amount), 2)
+		plan, left = [], round(float(amount), d)
 		for r in open_items.values():
-			if left <= 0.005:
+			if left <= tol:
 				break
-			take = round(min(left, r["outstanding"]), 2)
+			take = round(min(left, r["outstanding"]), d)
 			plan.append({"folio": r["folio"], "amount": take})
-			left = round(left - take, 2)
+			left = round(left - take, d)
 		return plan
 	if isinstance(allocations, str):
 		allocations = json.loads(allocations)
 	plan, seen, total = [], set(), 0.0
 	for a in allocations or []:
 		folio = (a or {}).get("folio")
-		amt = round(float((a or {}).get("amount") or 0), 2)
+		amt = round(float((a or {}).get("amount") or 0), d)
 		if not amt:
 			continue
 		if folio in seen:
@@ -1080,14 +1109,14 @@ def _allocation_plan(account: str, amount: float, allocations=None,
 			frappe.throw(f"{folio} has nothing open on this city ledger account.")
 		if amt < 0:
 			frappe.throw("Allocation amounts must be positive.")
-		if amt > item["outstanding"] + 0.005:
-			frappe.throw(f"{folio} owes {item['outstanding']:,.2f} - "
-			             f"can't apply {amt:,.2f} to it.")
+		if amt > item["outstanding"] + tol:
+			frappe.throw(f"{folio} owes {item['outstanding']:,.{d}f} - "
+			             f"can't apply {amt:,.{d}f} to it.")
 		total += amt
 		plan.append({"folio": folio, "amount": amt})
-	if total > float(amount) + 0.005:
-		frappe.throw(f"Allocations ({total:,.2f}) are more than the payment "
-		             f"({float(amount):,.2f}).")
+	if total > float(amount) + tol:
+		frappe.throw(f"Allocations ({total:,.{d}f}) are more than the payment "
+		             f"({float(amount):,.{d}f}).")
 	return plan
 
 
@@ -1097,25 +1126,27 @@ def apply_unapplied_credit(account: str, only_folio: str | None = None,
 	oldest payment to oldest open bill. `only_folio` limits it to one bill
 	(a fresh transfer); `backdate` dates each AR credit to the later of the
 	payment and the bill (used by the backfill patch)."""
+	d = account_digits(account)
+	tol = cent_tol(0.005, d)
 	_lock_account(account)
 	acc = frappe.get_doc("City Ledger Account", account)
 	items = [r for r in locked_account_figures(account)["open_items"]
-	         if r["outstanding"] > 0.005
+	         if r["outstanding"] > tol
 	         and (not only_folio or r["folio"] == only_folio)]
 	applied = []
 	for p in _unapplied_payments(account):
 		left = p["remaining"]
 		for r in items:
-			if left <= 0.005:
+			if left <= tol:
 				break
-			if r["outstanding"] <= 0.005:
+			if r["outstanding"] <= tol:
 				continue
-			take = round(min(left, r["outstanding"]), 2)
+			take = round(min(left, r["outstanding"]), d)
 			bd = max(p["posting_date"], r["invoice_date"]) if backdate else None
 			_post_ar_credit(acc, p["name"], r["folio"], take,
 			                reference=p["reference"], business_date=bd)
-			r["outstanding"] = round(r["outstanding"] - take, 2)
-			left = round(left - take, 2)
+			r["outstanding"] = round(r["outstanding"] - take, d)
+			left = round(left - take, d)
 			applied.append({"payment": p["name"], "folio": r["folio"],
 			                "amount": take})
 	return applied
@@ -1151,7 +1182,8 @@ def city_ledger_settle(account: str, amount: float, mode: str = "Bank Transfer",
 	one account at once run one after the other, so they never both clear
 	the same bill."""
 	from kamra.credit import _is_agent
-	amount = round(float(amount or 0), 2)
+	d = account_digits(account)
+	amount = round(float(amount or 0), d)
 	if amount <= 0:
 		frappe.throw("Amount must be positive.")
 	key = (idempotency_key or "").strip()[:140] or None
@@ -1169,7 +1201,7 @@ def city_ledger_settle(account: str, amount: float, mode: str = "Bank Transfer",
 	received = _received_on(acc.property, received_on)
 	from kamra.receivables import withholding_plan
 	held = withholding_plan(acc, withholdings)
-	plan = _allocation_plan(account, amount, allocations, _held_by_folio(held))
+	plan = _allocation_plan(account, amount, allocations, _held_by_folio(held, d))
 	if _is_agent():
 		return _request_company_payment(acc, amount, mode, reference, plan, key,
 		                                received, held)
@@ -1181,10 +1213,10 @@ def city_ledger_settle(account: str, amount: float, mode: str = "Bank Transfer",
 	                             withheld=held)
 
 
-def _held_by_folio(held: list[dict]) -> dict[str, float]:
+def _held_by_folio(held: list[dict], digits: int = 2) -> dict[str, float]:
 	out: dict[str, float] = {}
 	for h in held:
-		out[h["folio"]] = round(out.get(h["folio"], 0.0) + h["amount"], 2)
+		out[h["folio"]] = round(out.get(h["folio"], 0.0) + h["amount"], digits)
 	return out
 
 
@@ -1206,6 +1238,7 @@ def _post_company_payment(acc, amount: float, mode: str, reference: str | None,
                           withheld: list[dict] | None = None) -> dict:
 	"""Post a company payment the caller has planned under the account
 	lock: one City Ledger Entry and an AR credit per folio it clears."""
+	d = calc_digits(acc.property)
 	bd = get_business_date(acc.property)
 	ref = (reference or "").strip() or mode
 	payment = frappe.get_doc({
@@ -1227,31 +1260,32 @@ def _post_company_payment(acc, amount: float, mode: str, reference: str | None,
 		from kamra.receivables import post_withholdings
 		withheld = post_withholdings(acc, payment.name, withheld, received)
 	balance = _sync_account_balance(acc.name)
-	applied_total = round(sum(a["amount"] for a in plan), 2)
+	applied_total = round(sum(a["amount"] for a in plan), d)
 	from kamra.webhooks import emit_ar
 	emit_ar("ar.payment_recorded", acc.property, {
 		"account": acc.name, "company": acc.company, "payment": payment.name,
 		"posting_date": str(bd), "mode": mode, "reference": reference or None,
 		"amount": amount,
-		"applied": [{"folio": a["folio"], "amount": round(float(a["amount"]), 2)}
+		"applied": [{"folio": a["folio"], "amount": round(float(a["amount"]), d)}
 		            for a in plan],
-		"unapplied": round(amount - applied_total, 2),
+		"unapplied": round(amount - applied_total, d),
 		"withheld": [{"folio": h["folio"], "tax": h["tax"], "amount": h["amount"]}
 		             for h in withheld or []],
-		"account_balance": round(float(acc.balance), 2)})
+		"account_balance": round(float(acc.balance), d)})
+	from kamra.localization import amount_text
 	from kamra.savings import log_action
 	log_action("city_ledger_settle", "City Ledger Account", acc.name,
 	           acc.property,
-	           rationale=f"{acc.company} paid {amount:,.2f} by {mode}"
+	           rationale=f"{acc.company} paid {amount_text(acc.property, amount)} by {mode}"
 	                     + (f" on {received}" if received != bd else "")
-	                     + f"; applied {applied_total:,.2f} to {len(plan)} folio(s)"
+	                     + f"; applied {amount_text(acc.property, applied_total)} to {len(plan)} folio(s)"
 	                     + (f"; {note}" if note else ""))
 	return {
 		"account": acc.name,
 		"payment": payment.name,
 		"balance": balance,
 		"applied": plan,
-		"unapplied": round(amount - applied_total, 2),
+		"unapplied": round(amount - applied_total, d),
 		"withheld": withheld or [],
 	}
 
@@ -1274,14 +1308,16 @@ def _request_company_payment(acc, amount: float, mode: str, reference: str | Non
 		"requested_by": frappe.session.user, "requested_on": now_datetime(),
 		"channel": agent_channel() or "API",
 	}).insert(ignore_permissions=True)
+	from kamra.localization import amount_text
 	log_action("city_ledger_payment_requested", "City Ledger Account", acc.name,
 	           acc.property, approval_status="Pending",
-	           rationale=f"{acc.company} paid {amount:,.2f} by {mode} (as reported, "
+	           rationale=f"{acc.company} paid {amount_text(acc.property, amount)} by {mode} (as reported, "
 	                     f"{req.name}); waits for Finance to confirm")
 	return _request_result(req)
 
 
 def _request_result(req) -> dict:
+	d = calc_digits(req.property)
 	plan = json.loads(req.allocations or "[]")
 	return {
 		"pending": req.status == "Pending",
@@ -1290,7 +1326,7 @@ def _request_result(req) -> dict:
 		"account": req.account,
 		"amount": float(req.amount),
 		"applied": plan,
-		"unapplied": round(float(req.amount) - sum(a["amount"] for a in plan), 2),
+		"unapplied": round(float(req.amount) - sum(a["amount"] for a in plan), d),
 		"payment": req.payment,
 		"message": frappe._("Recorded for Finance to confirm. It does not change the "
 		                    "account until a Finance user confirms it with their PIN.")
@@ -1346,7 +1382,7 @@ def decide_city_ledger_payment(request: str, approve: int = 1, note: str = "",
 		from kamra.receivables import withholding_plan
 		held = withholding_plan(acc, req.get("withholdings"))
 		plan = _allocation_plan(req.account, float(req.amount), proposed,
-		                        _held_by_folio(held)) if proposed else []
+		                        _held_by_folio(held, calc_digits(req.property))) if proposed else []
 		out = _post_company_payment(
 			acc, float(req.amount), req.mode or "Bank Transfer", req.reference, plan,
 			req.idempotency_key, str(req.received_on or get_business_date(req.property)),
@@ -1357,9 +1393,10 @@ def decide_city_ledger_payment(request: str, approve: int = 1, note: str = "",
 			frappe.throw(frappe._("Say why the payment is rejected - it goes on the record."))
 		req.status = "Rejected"
 		out = {"account": req.account}
+		from kamra.localization import amount_text
 		log_action("city_ledger_payment_rejected", "City Ledger Account", req.account,
 		           req.property, approver=me, approval_status="Rejected",
-		           rationale=f"Rejected {req.name} ({float(req.amount):,.2f}): {note}")
+		           rationale=f"Rejected {req.name} ({amount_text(req.property, req.amount)}): {note}")
 	req.update({"decided_by": me, "decided_on": now_datetime(), "decision_note": note or None})
 	req.flags.kamra_decision = True
 	req.save(ignore_permissions=True)
@@ -1398,13 +1435,15 @@ def reverse_city_ledger_payment(payment: str, reason: str | None = None,
 	                    WHERE reverses = %s FOR UPDATE""", payment):
 		frappe.throw(frappe._("This payment was already reversed."))
 	acc = frappe.get_doc("City Ledger Account", row.account)
+	d = calc_digits(acc.property)
+	tol = cent_tol(0.005, d)
 	per_folio: dict[str, float] = {}
 	for e in frappe.db.sql(
 			"""SELECT folio, credit, debit FROM `tabFolio Ledger Entry`
 			   WHERE source_doctype = 'City Ledger Entry' AND source_name = %s
 			   ORDER BY creation ASC FOR UPDATE""", payment, as_dict=True):
 		per_folio[e.folio] = per_folio.get(e.folio, 0.0) + float(e.credit or 0) - float(e.debit or 0)
-	amount = round(float(row.credit or 0) - float(row.debit or 0), 2)
+	amount = round(float(row.credit or 0) - float(row.debit or 0), d)
 	rev = frappe.get_doc({
 		"doctype": "City Ledger Entry",
 		"account": acc.name, "property": acc.property,
@@ -1415,8 +1454,8 @@ def reverse_city_ledger_payment(payment: str, reason: str | None = None,
 	}).insert(ignore_permissions=True)
 	reopened = []
 	for folio, amt in per_folio.items():
-		amt = round(amt, 2)
-		if amt <= 0.005:
+		amt = round(amt, d)
+		if amt <= tol:
 			continue
 		write_ledger_entry(
 			property=acc.property, folio=folio, ledger="AR", debit=amt,
@@ -1433,14 +1472,15 @@ def reverse_city_ledger_payment(payment: str, reason: str | None = None,
 		"reversal": rev.name, "posting_date": str(rev.posting_date),
 		"reference": row.reference or None, "reason": why, "amount": amount,
 		"reopened": reopened,
-		"unapplied_removed": round(amount - sum(r["amount"] for r in reopened), 2),
-		"account_balance": round(float(balance), 2)})
+		"unapplied_removed": round(amount - sum(r["amount"] for r in reopened), d),
+		"account_balance": round(float(balance), d)})
+	from kamra.localization import amount_text
 	log_action("city_ledger_payment_reversed", "City Ledger Account", acc.name,
 	           acc.property,
-	           rationale=f"Reversed {acc.company}'s payment {payment} of {amount:,.2f}: {why}")
+	           rationale=f"Reversed {acc.company}'s payment {payment} of {amount_text(acc.property, amount)}: {why}")
 	return {"account": acc.name, "payment": payment, "reversal": rev.name,
 	        "amount": amount, "reopened": reopened, "balance": balance,
-	        "unapplied_removed": round(amount - sum(r["amount"] for r in reopened), 2)}
+	        "unapplied_removed": round(amount - sum(r["amount"] for r in reopened), d)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1489,6 +1529,7 @@ def _settled_with_key(key: str) -> dict | None:
 	if not row:
 		return None
 	row = row[0]
+	d = account_digits(row.account)
 	per_folio: dict[str, float] = {}
 	for e in frappe.db.sql(
 			"""SELECT folio, credit, debit FROM `tabFolio Ledger Entry`
@@ -1503,7 +1544,7 @@ def _settled_with_key(key: str) -> dict | None:
 		"balance": float(frappe.db.get_value("City Ledger Account", row.account, "balance",
 		                                        for_update=True) or 0),
 		"applied": applied,
-		"unapplied": round(float(row.amount or 0) - sum(a["amount"] for a in applied), 2),
+		"unapplied": round(float(row.amount or 0) - sum(a["amount"] for a in applied), d),
 		"duplicate": True,
 		"idempotent_replay": True,
 	}
@@ -1517,7 +1558,8 @@ DUE_BUCKETS = ("not_due", "d1_30", "d31_60", "d61_90", "d90p")
 INVOICE_AGE_BUCKETS = ("current", "b30", "b60", "b90", "b90p")
 
 
-def _netted(open_items: list[dict], unapplied: float) -> list[tuple[dict, float]]:
+def _netted(open_items: list[dict], unapplied: float,
+            digits: int = 2) -> list[tuple[dict, float]]:
 	"""(bill, what it still counts for) oldest first, with money the company
 	paid ahead (unapplied credit) netted off the oldest bills - so the
 	buckets add up to the account balance."""
@@ -1531,7 +1573,7 @@ def _netted(open_items: list[dict], unapplied: float) -> list[tuple[dict, float]
 			take = min(credit, amt)
 			amt -= take
 			credit -= take
-		if amt <= 0.005:
+		if amt <= cent_tol(0.005, digits):
 			continue
 		out.append((r, amt))
 	return out
@@ -1554,7 +1596,8 @@ def _due_bucket(overdue: int) -> str:
 	        "d31_60" if overdue <= 60 else "d61_90" if overdue <= 90 else "d90p")
 
 
-def _age_buckets(open_items: list[dict], unapplied: float, today=None) -> dict:
+def _age_buckets(open_items: list[dict], unapplied: float, today=None,
+                 digits: int = 2) -> dict:
 	"""Aging as of `today`: pass the property's business date, so it
 	agrees with night audit around midnight. Disputed bills stay in their
 	bucket and are also summed under `disputed`."""
@@ -1563,7 +1606,7 @@ def _age_buckets(open_items: list[dict], unapplied: float, today=None) -> dict:
 	today = getdate(today or nowdate())
 	oldest_due = None
 	disputed = 0.0
-	for r, amt in _netted(open_items, unapplied):
+	for r, amt in _netted(open_items, unapplied, digits):
 		if r.get("disputed"):
 			disputed += amt
 		late = days_overdue(r, today)
@@ -1574,33 +1617,35 @@ def _age_buckets(open_items: list[dict], unapplied: float, today=None) -> dict:
 		key = ("current" if age <= 30 else "b30" if age <= 60 else
 		       "b60" if age <= 90 else "b90" if age <= 120 else "b90p")
 		buckets[key] += amt
-	out = {k: round(v, 2) for k, v in buckets.items()}
-	out["overdue"] = round(sum(out[k] for k in DUE_BUCKETS[1:]), 2)
+	out = {k: round(v, digits) for k, v in buckets.items()}
+	out["overdue"] = round(sum(out[k] for k in DUE_BUCKETS[1:]), digits)
 	out["oldest_overdue_due_date"] = oldest_due
-	out["disputed"] = round(disputed, 2)
+	out["disputed"] = round(disputed, digits)
 	return out
 
 
 def overdue_past_grace(open_items: list[dict], unapplied: float,
-                       grace_days: int = 0, today=None) -> tuple[float, str | None]:
+                       grace_days: int = 0, today=None,
+                       digits: int = 2) -> tuple[float, str | None]:
 	"""What the company owes on bills more than `grace_days` past their due
 	date (as of `today`, the business date), and the oldest such due date.
 	A disputed bill doesn't count."""
 	total, oldest = 0.0, None
 	today = today or nowdate()
-	for r, amt in _netted(open_items, unapplied):
+	for r, amt in _netted(open_items, unapplied, digits):
 		if r.get("disputed"):
 			continue
 		if days_overdue(r, today) > int(grace_days or 0):
 			total += amt
 			if oldest is None or r["due_date"] < oldest:
 				oldest = r["due_date"]
-	return round(total, 2), oldest
+	return round(total, digits), oldest
 
 
 def _account_position(account: str) -> dict:
 	open_items = city_ledger_open_folios(account)
 	property = frappe.db.get_value("City Ledger Account", account, "property")
+	d = calc_digits(property)
 	row = frappe.db.sql(
 		"""SELECT COALESCE(SUM(debit), 0) AS total_debit,
 		          COALESCE(SUM(credit), 0) AS total_credit,
@@ -1608,16 +1653,16 @@ def _account_position(account: str) -> dict:
 		   FROM `tabCity Ledger Entry` WHERE account = %s""",
 		account, as_dict=True)[0]
 	balance = float(row.balance or 0)
-	outstanding = round(sum(max(r["outstanding"], 0) for r in open_items), 2)
-	unapplied = round(max(outstanding - balance, 0.0), 2)
+	outstanding = round(sum(max(r["outstanding"], 0) for r in open_items), d)
+	unapplied = round(max(outstanding - balance, 0.0), d)
 	return {
 		"open_items": open_items,
 		"open_balance": outstanding,
 		"unapplied_credit": unapplied,
-		"total_debit": round(float(row.total_debit or 0), 2),
-		"total_credit": round(float(row.total_credit or 0), 2),
+		"total_debit": round(float(row.total_debit or 0), d),
+		"total_credit": round(float(row.total_credit or 0), d),
 		"credit_days": effective_credit_days(account),
-		**_age_buckets(open_items, unapplied, aging_date(property)),
+		**_age_buckets(open_items, unapplied, aging_date(property), d),
 	}
 
 
@@ -1627,6 +1672,7 @@ def city_ledger_aging(property: str):
 	"""Every company's AR at the property, aged by due date (not_due,
 	d1_30, d31_60, d61_90, d90p and their sum `overdue`). The invoice-age
 	keys (current, b30, b60, b90, b90p) are kept for older callers."""
+	d = calc_digits(property)
 	accounts = frappe.get_all(
 		"City Ledger Account",
 		filters={"property": property, "disabled": 0},
@@ -1637,7 +1683,7 @@ def city_ledger_aging(property: str):
 		pos = _account_position(a.name)
 		pos.pop("open_items")
 		out.append({**a, **pos})
-	totals = {k: round(sum(a[k] for a in out), 2)
+	totals = {k: round(sum(a[k] for a in out), d)
 	          for k in (*DUE_BUCKETS, "overdue", "disputed")}
 	return {"accounts": out, "totals": totals}
 
@@ -1646,6 +1692,7 @@ def payment_bills(account: str, payments: list[str]) -> dict[str, list]:
 	"""{payment: [{folio, invoice_number, guest_name, amount}]}: the bills each
 	company payment cleared (the AR credits it posted per folio), so a bill
 	paid in full and gone from the open list is still traceable."""
+	d = account_digits(account)
 	out: dict[str, list] = {}
 	if not payments:
 		return out
@@ -1660,12 +1707,12 @@ def payment_bills(account: str, payments: list[str]) -> dict[str, list]:
 			   WHERE e.source_doctype = 'City Ledger Entry'
 			     AND e.source_name IN %(p)s
 			   GROUP BY e.source_name, e.folio, f.guest_name
-			   HAVING ABS(SUM(e.credit - e.debit)) > 0.005
+			   HAVING ABS(SUM(e.credit - e.debit)) > %(tol)s
 			   ORDER BY MIN(e.creation)""",
-			{"a": account, "p": tuple(payments)}, as_dict=True):
+			{"a": account, "p": tuple(payments), "tol": cent_tol(0.005, d)}, as_dict=True):
 		out.setdefault(r.payment, []).append({
 			"folio": r.folio, "invoice_number": r.invoice_number,
-			"guest_name": r.guest_name, "amount": round(float(r.amount), 2)})
+			"guest_name": r.guest_name, "amount": round(float(r.amount), d)})
 	return out
 
 
@@ -1685,9 +1732,10 @@ def city_ledger_history(account: str):
 		   WHERE c.account = %s ORDER BY c.posting_date, c.creation""",
 		account, as_dict=True)
 	bills = payment_bills(account, [r.name for r in rows if r.kind == "Payment"])
+	d = account_digits(account)
 	balance, out = 0.0, []
 	for r in rows:
-		balance = round(balance + float(r.debit or 0) - float(r.credit or 0), 2)
+		balance = round(balance + float(r.debit or 0) - float(r.credit or 0), d)
 		out.append({**r, "posting_date": str(r.posting_date),
 		            "debit": float(r.debit or 0), "credit": float(r.credit or 0),
 		            "balance": balance, "applied": bills.get(r.name, [])})
@@ -1701,6 +1749,8 @@ def city_ledger_account(account: str):
 	first) and recent payments - what the payment screen needs."""
 	from kamra.settings import get_setting
 	acc = frappe.get_doc("City Ledger Account", account)
+	d = calc_digits(acc.property)
+	tol = cent_tol(0.005, d)
 	pos = _account_position(account)
 	# every bill on the account, paid ones too, so the account page is the
 	# one list of a company's invoices; the open ones drive the statement
@@ -1726,7 +1776,7 @@ def city_ledger_account(account: str):
 		filters={"account": account, "reverses": ("is", "set")}))
 	for p in payments:
 		p["applied"] = paid_bills.get(p.name, [])
-		p["unapplied"] = round(float(p.credit) - sum(a["amount"] for a in p["applied"]), 2)
+		p["unapplied"] = round(float(p.credit) - sum(a["amount"] for a in p["applied"]), d)
 		p["reversed"] = p.name in reversed_
 	pending = frappe.get_all(
 		"Company Payment Request",
@@ -1736,8 +1786,8 @@ def city_ledger_account(account: str):
 		order_by="requested_on asc")
 	today = aging_date(acc.property)
 	for r in bills:
-		r["days_overdue"] = max(days_overdue(r, today), 0) if r["outstanding"] > 0.005 else 0
-	open_items = [r for r in bills if r["outstanding"] > 0.005]
+		r["days_overdue"] = max(days_overdue(r, today), 0) if r["outstanding"] > tol else 0
+	open_items = [r for r in bills if r["outstanding"] > tol]
 	# rolling credit: what is owed and what in-house stays will owe use the
 	# limit up, payments free it again (kamra.credit counts the same way)
 	from kamra.credit import in_house_exposure
@@ -1746,11 +1796,13 @@ def city_ledger_account(account: str):
 	limit = float(acc.credit_limit or 0)
 	return {
 		"in_house": in_house,
-		"available_credit": round(limit - float(acc.balance or 0) - in_house, 2)
+		"available_credit": round(limit - float(acc.balance or 0) - in_house, d)
 		                    if limit > 0 else None,
 		"account": acc.name,
 		"company": acc.company,
 		"account_number": acc.account_number,
+		"travel_agent": int(frappe.db.get_value("Corporate Account", acc.company,
+		                                        "travel_agent") or 0),
 		"credit_limit": acc.credit_limit,
 		"account_credit_days": int(acc.get("credit_days") or 0),
 		"use_default_credit_days": bool(acc.get("use_default_credit_days")),
@@ -1910,13 +1962,14 @@ def issue_credit_note(folio: str, amount: float, reason: str,
 	else:
 		# AR credit on the account the bill was last invoiced to (an Account
 		# folio has no stay; a transferred bill lives on the new account),
-		# else the stay's company
+		# else the company the invoice is made out to: a guest's own invoice
+		# takes nothing off what a company owes
 		account = frappe.db.get_value(
 			"City Ledger Entry", {"folio": folio, "kind": "Invoice"}, "account",
 			order_by="creation desc")
-		if not account and doc.get("reservation"):
-			company = frappe.db.get_value(
-				"Reservation", doc.reservation, "company")
+		if not account:
+			from kamra.folio import invoice_company
+			company = invoice_company(doc)
 			account = _ar_account(doc.property, company) if company else None
 		if account:
 			frappe.get_doc({
@@ -2010,16 +2063,22 @@ def folio_history(property: str, query: str | None = None,
 @frappe.whitelist(methods=["POST"])
 @require_perm("Folio", "bill")
 def batch_post_charge(folios: str | list, charge_type: str, amount: float,
-                      description: str | None = None, pin: str | None = None):
+                      description: str | None = None, pin: str | None = None,
+                      levy: int | None = None):
 	"""Post the same charge to many folios (group / event)."""
 	import json as _json
 	if isinstance(folios, str):
 		folios = _json.loads(folios)
 	if not folios:
 		frappe.throw("Pick at least one folio.")
+	if not isinstance(folios, list) or not all(isinstance(f, str) for f in folios):
+		frappe.throw("Pass folio names only.")
 	from kamra.api import _refuse_opening_balance
 	_refuse_opening_balance(charge_type)
 	from kamra.authz import require_cashier_pin
+	# the PIN and the business date are one property's: so are the folios
+	if len(set(frappe.get_all("Folio", filters={"name": ["in", folios]}, pluck="property"))) > 1:
+		frappe.throw("Post to one property's folios at a time.")
 	prop = frappe.db.get_value("Folio", folios[0], "property")
 	require_cashier_pin(prop, pin)
 	bd = get_business_date(prop)
@@ -2039,18 +2098,16 @@ def batch_post_charge(folios: str | list, charge_type: str, amount: float,
 			"amount": float(amount),
 			"gst_rate": 0,
 		}
-		doc.append("charges", row)
-		from kamra.folio import _recalculate
+		from kamra.folio import _recalculate, add_extra_lines
+		new_lines = add_extra_lines(doc, row, None if levy is None else cint(levy))
 		_recalculate(doc)
 		doc.save(ignore_permissions=True)
-		# last charge row
-		charge = doc.charges[-1]
-		try:
-			from kamra.cashier import require_open_session
-			sess = require_open_session(prop)
-		except Exception:
-			sess = None
-		record_charge_ledger(doc, charge.as_dict(), session=sess)
+		# the caller's own open till, if any: a charge is posted with or
+		# without one, so ask without require_open_session's no-till refusal
+		from kamra.cashier import _open_session_names, _pick_session, _till_owner
+		sess = _pick_session(_open_session_names(prop, _till_owner()))
+		for charge in doc.charges[-new_lines:]:
+			record_charge_ledger(doc, charge.as_dict(), session=sess)
 		posted.append(fn)
 	return {"posted": posted, "count": len(posted)}
 
@@ -2365,14 +2422,15 @@ def currency_calculator(property: str, currency: str, fx_amount: float,
 	rate = float(rate_row.buy_rate if direction == "Buy" else rate_row.sell_rate)
 	local = float(fx_amount) * rate
 	tax = local * float(rate_row.service_tax_pct or 0) / 100.0
+	d = calc_digits(property)
 	return {
 		"currency": currency,
 		"direction": direction,
 		"fx_amount": float(fx_amount),
 		"exchange_rate": rate,
-		"local_amount": round(local, 2),
-		"service_tax": round(tax, 2),
-		"total": round(local + (tax if direction == "Buy" else 0), 2),
+		"local_amount": round(local, d),
+		"service_tax": round(tax, d),
+		"total": round(local + (tax if direction == "Buy" else 0), d),
 		"max_exchange": rate_row.max_exchange,
 	}
 
@@ -2454,18 +2512,142 @@ def currency_digits(currency: str | None) -> int:
 	return _DIGITS_AS_SHOWN.get(code, get_currency_precision(code))
 
 
-def fx_to_home(fx_amount, rate) -> float:
-	"""Foreign money received -> home amount posted. Half up to the cent."""
+def home_digits(property: str) -> int:
+	return currency_digits(home_currency(property))
+
+
+def calc_digits(property: str | None) -> int:
+	"""Decimals a calculation keeps for this property's money: the currency's
+	own where it has more than two (a dinar's fils), else two. Never fewer than
+	two, as for advances: a bill can carry cents even where the screens show
+	whole money, and cutting it to units here would leave it unsettled."""
+	return max(2, home_digits(property)) if property else 2
+
+
+def account_digits(account: str | None) -> int:
+	"""calc_digits of the property a city ledger account belongs to."""
+	if not account:
+		return 2
+	return calc_digits(frappe.get_cached_value("City Ledger Account", account, "property"))
+
+
+def cent_tol(base: float, digits: int) -> float:
+	"""A threshold written for cents (0.005 is half a cent, 0.009 nearly a cent)
+	for money kept to `digits` decimals: as written up to two, a tenth of it at
+	three, so a fil is never lost in "close enough"."""
+	return base if digits <= 2 else base / 10 ** (digits - 2)
+
+
+def rounding_on(property: str | None) -> bool:
+	"""The property's "Round the bill total" switch."""
+	from kamra.settings import get_setting
+
+	return bool(property and int(get_setting(property, "round_bill_total")))
+
+
+def totals_in_units(property: str | None) -> bool:
+	"""Whether a bill's total is rounded to the currency's smallest unit: the
+	property's switch, and always for a currency finer than cents. Tax can leave
+	a dinar total on half a fil (11.5115), which nobody can pay and which the
+	screens would print as one figure while check-out asked for another."""
+	return bool(property) and (rounding_on(property) or home_digits(property) > 2)
+
+
+def rounding_for(property: str | None, raw) -> Decimal:
+	"""What to add to a bill's raw total (charges plus tax) so it is a whole
+	number of the currency's smallest unit: nearest, half up. Zero when the
+	property switched "Round bills" off (totals_in_units). The line sits outside the tax base,
+	so it never changes tax; it is posted to its own code (ROUNDING_CODE)."""
+	raw = _money(raw)
+	if not totals_in_units(property):
+		return Decimal(0)
+	unit = Decimal(1).scaleb(-home_digits(property))
+	# to 4 decimals first: rates stored to 6 decimals leave a half at x.4999999
+	near = raw.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+	return near.quantize(unit, rounding=ROUND_HALF_UP) - raw
+
+
+def booked_total(property: str, raw) -> float:
+	"""A booking's total as the bill will total it: the one rounding the
+	quote, the booking and the folio share. Unchanged when the switch is off."""
+	return float(_money(raw) + rounding_for(property, raw))
+
+
+def rounding_slack(property: str) -> float:
+	"""How far a rounded booking total may sit from the sum of its nights,
+	beyond a cent: half the unit of a currency without cents, else nothing."""
+	if not rounding_on(property) or home_digits(property) >= 2:
+		return 0.0
+	return 0.5 * 10 ** -home_digits(property)
+
+
+def settle_tolerance(property: str | None) -> float:
+	"""How little counts as settled: a cent (as before) for currencies with
+	cents, under a fil for a dinar, half the unit of a whole-money currency. One figure for close,
+	check-out and the group bill instead of 0.009 / 0.01 in each."""
+	# a dinar's fils is money whether or not bill totals are rounded: a whole one
+	# is still owed. Unrounded tax can leave half a fil (10.010 at 15% is
+	# 11.5115), which no payment can match, so anything under a fil is settled
+	own = home_digits(property)
+	if own > 2:
+		return cent_tol(0.009, own)
+	digits = own if rounding_on(property) else 2
+	return 0.01 if digits >= 2 else 0.5 * 10 ** -digits
+
+
+def payable_balance(property: str | None, balance) -> float:
+	"""A folio balance as money can settle it. On a dinar bill anything under a
+	fil is nothing: it can be neither paid nor given back, and rounding it up
+	to a fil first asked for one more, then offered it back."""
+	balance = float(balance or 0)
+	if calc_digits(property) > 2 and abs(balance) <= settle_tolerance(property):
+		return 0.0
+	return balance
+
+
+def sync_rounding_ledger(folio_doc) -> None:
+	"""Post the change in a folio's rounding line to the Guest ledger, so the
+	ledger balance equals the bill balance. Idempotent: it posts only the
+	difference from what is already booked, so voids, moves and re-saves
+	stay right."""
+	old = folio_doc.get_doc_before_save()
+	adj = _money(folio_doc.get("rounding_adjustment"))
+	if old and _money(old.get("rounding_adjustment")) == adj:
+		return
+	booked = _money(frappe.db.sql(
+		"""SELECT COALESCE(SUM(debit - credit), 0) FROM `tabFolio Ledger Entry`
+		   WHERE source_doctype = 'Folio Rounding' AND source_name = %s
+		     AND folio = %s""", (folio_doc.name, folio_doc.name))[0][0])
+	delta = adj - booked
+	if abs(delta) < Decimal("0.0000005"):
+		return
+	if not frappe.db.exists("Transaction Code", ROUNDING_CODE[0]):
+		ensure_default_transaction_codes()
+	try:
+		write_ledger_entry(
+			property=folio_doc.property, folio=folio_doc.name, ledger="Guest",
+			debit=float(delta) if delta > 0 else 0,
+			credit=float(-delta) if delta < 0 else 0,
+			description=ROUNDING_CODE[1], transaction_code=ROUNDING_CODE[0],
+			source_doctype="Folio Rounding", source_name=folio_doc.name)
+	except Exception:
+		frappe.log_error(title="ledger rounding write failed")
+
+
+def fx_to_home(fx_amount, rate, digits: int = 2) -> float:
+	"""Foreign money received -> home amount posted. Half up to the cent, or to
+	the hotel's decimals (`digits`, calc_digits) where the currency has more."""
 	return float((_money(fx_amount) * _money(rate)).quantize(
-		Decimal("0.01"), rounding=ROUND_HALF_UP))
+		Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP))
 
 
-def home_to_fx(amount, rate) -> float:
+def home_to_fx(amount, rate, digits: int = 2) -> float:
 	"""Home amount -> foreign amount shown to the guest. Rounded UP to the
-	cent so paying the shown figure always settles the bill; any extra is
-	change, given back in home currency."""
+	cent (or to the foreign currency's decimals, `digits`, where it has more)
+	so paying the shown figure always settles the bill; any extra is change,
+	given back in home currency."""
 	return float((_money(amount) / _money(rate)).quantize(
-		Decimal("0.01"), rounding=ROUND_UP))
+		Decimal(1).scaleb(-digits), rounding=ROUND_UP))
 
 
 def payment_rate(property: str, currency: str) -> dict:
@@ -2495,11 +2677,12 @@ def folio_in_currency(folio: str, currency: str):
 	rate. Display only: the bill and tax invoice stay in home currency."""
 	doc = frappe.get_doc("Folio", folio)
 	r = payment_rate(doc.property, currency)
+	digits = max(2, currency_digits(r["currency"]))
 	return {
 		**r,
 		"home_currency": home_currency(doc.property),
-		"grand_total": home_to_fx(doc.grand_total, r["rate"]),
-		"balance": home_to_fx(max(float(doc.balance or 0), 0), r["rate"]),
+		"grand_total": home_to_fx(doc.grand_total, r["rate"], digits),
+		"balance": home_to_fx(max(float(doc.balance or 0), 0), r["rate"], digits),
 	}
 
 

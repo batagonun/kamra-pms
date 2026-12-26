@@ -8,6 +8,8 @@ AGENT_ROLE = "Kamra Agent"
 STAFF_ROLES = ("Housekeeping Supervisor", "Executive Housekeeper", "Night Auditor", "F&B Manager",
                # service account of a third-party POS (kamra.pos_interface)
                "POS Integrator",
+               # service account of the hotel's phone system (kamra.pbx_api)
+               "PBX Integrator",
                # a unit owner's login (kamra.owners); desk_access stays off
                "Owner")
 
@@ -151,6 +153,10 @@ set_site_favicon = set_site_home_and_favicon
 
 
 SYNCED_PTYPES = "kamra_synced_permission_types"
+# rights that only narrow what a role already sees: on first sync every role
+# that can read the doctype gets them, so nothing changes until the hotel
+# takes one away
+GRANT_TO_READERS = {("Guest", "view_contact")}
 
 
 def sync_permission_types():
@@ -185,6 +191,12 @@ def sync_permission_types():
 						# lets the role pick the record in a link field
 						"role": role, "permlevel": 0, "select": 1, pt.perm_type: 1,
 					}).insert(ignore_permissions=True)
+			if (pt.doc_type, pt.perm_type) in GRANT_TO_READERS:
+				# roles the hotel made itself read guests through Custom
+				# DocPerms only: they keep what they saw before this right
+				for row in frappe.get_all("Custom DocPerm", pluck="name", filters={
+						"parent": pt.doc_type, "permlevel": 0, "read": 1, pt.perm_type: 0}):
+					frappe.db.set_value("Custom DocPerm", row, pt.perm_type, 1)
 			changed = True
 		done.add(pt.name)
 	frappe.db.set_default(SYNCED_PTYPES, json.dumps(sorted(done)))

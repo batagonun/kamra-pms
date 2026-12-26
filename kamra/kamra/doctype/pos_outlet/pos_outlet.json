@@ -13,16 +13,20 @@
   "outlet_type",
   "column_break_a",
   "gst_rate",
+  "prices_include_tax",
   "levy_label",
   "levy_percent",
   "levy_taxable",
+  "prices_include_levy",
   "disabled",
   "kot_mode",
   "logo",
   "receipt_design",
   "print_barcode",
   "tables",
-  "waiters"
+  "waiters",
+  "guest_order_code",
+  "qr_room_needs_stay_link"
  ],
  "fields": [
   {
@@ -59,6 +63,13 @@
    "label": "GST %"
   },
   {
+   "default": "0",
+   "fieldname": "prices_include_tax",
+   "fieldtype": "Check",
+   "label": "Menu prices include tax",
+   "description": "On: your menu prices already contain the tax and Kamra backs it out. Bills already started keep their prices."
+  },
+  {
    "description": "The name printed on the bill, e.g. Service charge. Empty means Service charge.",
    "fieldname": "levy_label",
    "fieldtype": "Data",
@@ -77,6 +88,13 @@
    "fieldname": "levy_taxable",
    "fieldtype": "Check",
    "label": "Tax applies to the levy"
+  },
+  {
+   "default": "0",
+   "fieldname": "prices_include_levy",
+   "fieldtype": "Check",
+   "label": "Menu prices include the levy",
+   "description": "On: your menu prices already contain the levy and Kamra backs it out. Bills already started keep their prices."
   },
   {
    "default": "0",
@@ -125,12 +143,28 @@
    "label": "Waiters",
    "options": "POS Outlet Waiter",
    "description": "Staff the till offers in its Waiter box. No login needed. Untick Active when someone leaves; past bills keep the name."
+  },
+  {
+   "description": "Set when guest QR ordering is on: the secret part of this outlet's QR links. Turning it off clears it, and old QR codes stop working.",
+   "fieldname": "guest_order_code",
+   "fieldtype": "Data",
+   "label": "Guest QR ordering code",
+   "no_copy": 1,
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "On: QR room orders are taken only from the guest's stay link. Off: a room number and last name also work, and staff confirm those with the room.",
+   "fieldname": "qr_room_needs_stay_link",
+   "fieldtype": "Check",
+   "label": "Room charge needs the guest's stay link"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-14 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "POS Outlet",

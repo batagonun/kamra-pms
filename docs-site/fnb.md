@@ -86,6 +86,12 @@ or *"KOT 4 printed and on the kitchen display"* when the till prints it.
 to cycle through open bills), add the dishes and press **Send round**.
 Only the new lines go to the kitchen.
 
+Dishes you add to an open bill but don't send **stay with that bill** when
+you open another one, leave the till or reload it, and the bill is marked
+**1 not sent**. They are kept on that device only. **Settle** asks about
+them. If the bill is closed on another till first, they are removed and the
+till says so. A new order you haven't saved is not kept.
+
 **Hold a bill** without sending it (**F5**) when the guests are still
 deciding. It stays in **Open bills → Open, not sent to kitchen**, with how
 long it has waited. After 15 minutes (change it in **Settings → F&B**) the
@@ -133,6 +139,41 @@ cannot change its choices; void it and add it again.
 Bulk upload does not set choices. A group with no choices is not asked for,
 so it never blocks a dish.
 
+## Guest QR ordering
+
+![Guest QR ordering switched on for an outlet: the outlet's QR code, its link, the number of table codes and Print QR codes](/img/fnb/outlet-qr-ordering.png)
+
+Guests can order from their phone. They scan a QR code, see the outlet's
+menu and send an order. They do not pay on the page.
+
+To turn it on, open **F&B → Outlets**, open the outlet and switch on
+**Guest QR ordering**. Press **Print QR codes** to print one code for the
+outlet and one for each table in the outlet's table list. Put each table
+code on its table. Switching it off makes every printed code stop working;
+switching it on again makes new codes.
+
+A guest at a table sends the order to that table. A guest who wants food
+in their room gives their room number and last name, and Kamra checks that
+they are checked in. A checked-in guest also sees **Order food and drinks**
+on their online check-in page, which orders to their room without typing.
+
+Anyone who knows a room number and the guest's last name could type them,
+so an order sent that way is marked **Room charge not verified** in the
+POS. Call the room to confirm it before you charge it to the room. An order
+sent from the guest's stay page is verified and has no mark. To take room
+orders only from the stay page, switch on **Room charge needs the guest's
+stay link** under **Guest QR ordering** for the outlet. It is off by
+default; table orders are not affected.
+
+![The guest's order page on a phone for table T4: the menu by section and Your order with two dishes and Send order](/img/fnb/guest-order-page.png)
+
+The order shows in the POS under **Open, not sent to kitchen**, marked
+**QR**. Open it, check the dishes and press **Accept and send**: it goes to
+the kitchen like any KOT. Press **Decline** to cancel it with a reason. A
+guest can send at most 10 orders an hour from one phone.
+
+![A QR order in the POS: the note that a guest sent it, the Accept and send and Decline buttons, and the dishes not sent yet](/img/fnb/pos-qr-accept.png)
+
 ## The table map
 
 Each table tile shows its state: **Vacant**, **Running** (bill open, not
@@ -153,9 +194,13 @@ Hall, Patio…) or search a table.
 
 ## Settle a bill
 
-1. Open the bill and press **Settle** (or **F4**).
+1. Open the bill and press **Settle** (or **F4**). If anything on the bill
+   hasn't gone to the kitchen, the till asks first: **Send to kitchen**,
+   **Don't send** (settle without sending) or **Back**. Items you added but
+   hadn't sent go on the bill with either of the first two, so they are
+   charged. A new order you settle straight away is sent without asking.
 2. Pick how the guest pays: **Cash**, **Card**, **Bank Transfer** or your
-   country's instant mode (**UPI** in India, **QRIS** in Indonesia). Or post it to an
+   country's instant mode (**UPI** in India, **QRIS** in Indonesia, **Alipay** or **WeChat Pay** in China). Or post it to an
    in-house guest's room with **Charge to room**.
 3. **Print bill** prints the bill on the till's printer, with the tax split
    your country uses. The bill shows **Served by** (the waiter, or the
@@ -176,6 +221,24 @@ Hall, Patio…) or search a table.
   on the right guest's, with liquor kept off a company bill. This works the
   same business day the bill was posted; after the night audit, Finance
   corrects both bills instead.
+- **Bill to a company.** A company that pays later (its staff eat, the
+  company is invoiced) can take the bill on its account. In the **Settle**
+  window, under **Bill to a company**, pick the company and press **Bill to
+  company**. A supervisor approves: a Hotel Admin, Finance or F&B Manager
+  signed in on the till, or one who picks their name and types their PIN.
+  The bill goes on the company's account in **Receivables**, with its own
+  invoice number, and shows on the company's statement and aging like any
+  other bill. The printed bill names the company, its tax ID and the
+  invoice, with a line to sign.
+  - Only companies with an open account on credit, not restricted, are
+    listed. Finance opens the account in **Receivables**.
+  - Credit control runs as at check-out: over the credit limit or with
+    overdue bills, the till warns or refuses. Finance or a Hotel Admin can
+    override a refusal with a reason.
+  - A bill on a room can't go to a company. Post it to the room instead.
+
+  ![The Settle window for table T7: cash, card, UPI and bank transfer, Charge to the guest's room, and Bill to a company with Northwind Analytics picked](/img/fnb/settle-bill-to-company.png)
+
 - **Split** moves chosen items onto a new bill, with their kitchen status
   kept. The totals always add up to the original.
 - **Discounts**: **Add discount** takes an amount off the bill.
@@ -184,6 +247,30 @@ Hall, Patio…) or search a table.
   closes at zero without touching a folio.
 - A dine-in or takeaway bill can't be closed unpaid, and serving it
   doesn't settle it. To close a bill nobody will pay, cancel it (below).
+
+## Menu prices that include tax or the levy
+
+Some outlets print prices the guest pays as they stand. Each outlet has two
+switches (**F&B → Outlets**), both off to start with. They read like the room
+ones under Settings → Finance.
+
+| Switch | On |
+| --- | --- |
+| **Menu prices include tax** | Your menu prices already contain the tax and Kamra backs it out. |
+| **Menu prices include the levy** | Your menu prices already contain the levy and Kamra backs it out. |
+
+For a dish at 100,000 with 10% tax, a 10% levy and the levy taxed: both on, the
+guest pays 100,000; one on, 110,000; both off, 121,000.
+
+- The till buttons and a new bill's lines show the menu price. A saved bill and
+  its print read like a room bill: lines before tax and levy, then the levy,
+  the tax and the total.
+- With both on, the total is exactly the menu price.
+- A discount is money off what the menu says.
+- A bill keeps the switches it was started with, even if the outlet is switched
+  while it is open. The percentages follow the outlet until it is closed.
+- Recipe margins are worked on the price before tax and levy.
+- Not available where every bill is e-invoiced (Saudi Arabia).
 
 ## Cancel a bill, remove or void an item
 
@@ -195,7 +282,14 @@ the bill says **not sent**, **In kitchen** or **Prepared**.
 | Nothing sent to the kitchen | **Cancel** with a reason. The table is free at once. | The captain |
 | A line not sent yet | The bin icon on the line takes it off. No reason needed: nothing was cooked. | The captain |
 | Lines the kitchen has | **Void** the line, or **Cancel** the bill, with a void reason and a supervisor's approval. | A supervisor |
+| Billed to a company | Open the bill in **Orders** and press **Cancel bill**, with a reason and a supervisor's approval. A credit note takes it off the company's account. Once the company has paid any of it, Finance corrects it in **Receivables**. | A supervisor |
 | Paid, posted to a room or NC | Closed. A bill paid at the outlet can be [refunded](#refunds); a room bill is corrected on the room's bill. A bill on the wrong room moves with **Move to room** the same day. | Supervisor / Finance |
+
+**When an app approves voids.** If your hotel has a
+[connected app that approves voids](/connected-apps#take-over-approvals),
+a void of food the kitchen has goes to that app. The till says **Sent for
+approval**, and the line shows **Void waiting for approval** until the app
+answers. A cancelled bill stays open until then.
 
 **Nothing sent yet.** Open the bill, press **Cancel**, type why ("guests
 left before ordering") and press **Cancel bill**. The bill closes as
@@ -277,7 +371,8 @@ you never leave the POS.
 
 - **Today by default**, newest first, with each bill's table or room, who
   it was for, amount, time, KOT number and state: **Not sent**, **In
-  kitchen**, **Paid**, **Posted to room**, **Complimentary**, **Closed** or
+  kitchen**, **Paid**, **Posted to room**, **Billed to company**,
+  **Complimentary**, **Closed** or
   **Cancelled** (with its reason).
 - **Bills still open from earlier days** show at the top of today's list,
   marked with the day they were opened.
@@ -334,13 +429,27 @@ on**).
 2. Press **Start** when the kitchen starts cooking. The ticket shows
    **WAITING** until then, and the cook's clock runs from the moment the
    order was sent. Another round on the same ticket waits for its own
-   **Start**.
+   **Start**. If nobody presses **Start** within 10 minutes, the card
+   flashes and the screen sounds a two-tone alarm for about six seconds,
+   once per ticket (and once more for a later round). Tickets already late
+   when you open the screen don't ring. It follows the same **Sound on**
+   switch: turning sound off stops an alarm that is playing.
 3. Press **Mark ready** on each dish, or **All ready** for the ticket. The
    POS tile turns **Ready** so the captain knows to pick it up.
 4. On the till, the dish shows **Ready at the pass**. The waiter taps
    **Picked up** on the line when they take it.
-5. Bumped a dish too soon? Open the ticket and **recall** it; it goes back
-   on the display and its ready and pickup times are cleared.
+5. Bumped a dish too soon? Press its **Ready** button again, or open the
+   ticket and press **Recall** for all of them. It goes back to cooking and
+   its ready and pickup times are cleared.
+
+A ticket with every dish ready says **READY** and stays for 15 minutes,
+after the tickets still cooking, so a wrong tap can be undone.
+
+Paying a bill, charging it to a room or making it complimentary doesn't
+take its ticket off: it stays until its dishes are ready. On such a closed
+bill, dishes never sent don't show, unfinished dishes drop off 12 hours
+after they were sent, and undo works only while the ticket is on the
+screen. A bill refunded in full leaves the screen.
 
 ![Starting a ticket and marking it ready on the kitchen display](/img/fnb/kitchen-flow.gif)
 
@@ -378,6 +487,37 @@ Each outlet can override this under **F&B → Outlets → KOT on send**:
 So the bar and room service can auto-accept while the main restaurant's
 pass still starts each ticket by hand. A second round on the same bill
 prints its own KOT but doesn't reset the first one's start time.
+
+## Ring a device for new orders
+
+The kitchen display chimes only while it is open on a screen. To ring a
+phone or tablet that is asleep or showing something else, turn on
+**Settings → F&B → Kitchen orders (KOT) → Alert kitchen devices for new
+orders**. It needs an `https` address, and the server's
+`scheduler_tick_interval` set to 60: Frappe's default tick is 4 minutes, so
+the rings would come that far apart.
+
+Each device turns it on once: open **F&B → Kitchen Display**, press **Turn
+on alerts** in the amber bar and allow notifications. The bar then reads
+**This device rings for new orders.** On an iPhone, add the app to the Home
+Screen and open it from there first, or the browser can't ring.
+
+- The device rings when an order is sent to the kitchen, then once a minute
+  while a dish still waits for **Start**, 10 times at most. A later round on
+  the same bill starts its own ten.
+- With **Auto-accept and print KOT** on there is no **Start** to press, so
+  each order rings once.
+- The alert names the table, room or order type, the KOT number and the
+  outlet, never a guest's name, because it can show on a locked screen.
+  Tapping it opens the Kitchen Display.
+- Only people who are allowed to take orders at that property ring. An order
+  that is cancelled or refunded in full stops ringing.
+- Pressing **Start** stops the rings. If nobody has by the 10th, F&B gets a
+  notification (**Nobody has started the kitchen order**).
+
+This works beside the screen's own alarm above: the phone rings in the first
+ten minutes wherever it is, and the open screen sounds its alarm and
+flashes the card at 10 minutes.
 
 ## Kitchen printers
 

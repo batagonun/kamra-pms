@@ -16,6 +16,7 @@
   "sb_who",
   "room",
   "reservation",
+  "room_unverified",
   "sb_items",
   "items",
   "sb_totals",
@@ -24,6 +25,12 @@
   "levy_percent",
   "levy_taxable",
   "levy_amount",
+  "prices_include_tax",
+  "prices_include_levy",
+  "menu_discount",
+  "menu_total",
+  "menu_tax_percent",
+  "menu_tax",
   "column_break_b",
   "posted_to_folio",
   "notes",
@@ -59,7 +66,10 @@
   "cancelled_by",
   "cancelled_at",
   "cancel_approved_by",
-  "business_date"
+  "business_date",
+  "alerts_open",
+  "alerts_sent",
+  "last_alert_at"
  ],
  "fields": [
   {
@@ -119,6 +129,14 @@
    "options": "Reservation"
   },
   {
+   "default": "0",
+   "description": "A guest's QR room order proved only by room number and last name, not by their stay link. Confirm with the room before charging it.",
+   "fieldname": "room_unverified",
+   "fieldtype": "Check",
+   "label": "Room charge not verified",
+   "read_only": 1
+  },
+  {
    "fieldname": "sb_items",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -165,6 +183,47 @@
    "fieldtype": "Currency",
    "label": "Levy",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "prices_include_tax",
+   "fieldtype": "Check",
+   "label": "Menu Prices Include Tax",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "prices_include_levy",
+   "fieldtype": "Check",
+   "label": "Menu Prices Include The Levy",
+   "read_only": 1
+  },
+  {
+   "fieldname": "menu_discount",
+   "fieldtype": "Currency",
+   "label": "Discount On Menu Prices",
+   "read_only": 1,
+   "description": "The discount as typed at the till, off the menu prices. Set only where menu prices include tax or the levy."
+  },
+  {
+   "fieldname": "menu_total",
+   "fieldtype": "Currency",
+   "label": "Total At Menu Prices",
+   "read_only": 1,
+   "description": "What the bill comes to at menu prices, after the discount. Set only where menu prices include tax or the levy."
+  },
+  {
+   "fieldname": "menu_tax_percent",
+   "fieldtype": "Percent",
+   "label": "Tax % In Menu Prices",
+   "read_only": 1
+  },
+  {
+   "fieldname": "menu_tax",
+   "fieldtype": "Currency",
+   "label": "Tax In Menu Prices",
+   "read_only": 1,
+   "description": "The tax the bill was priced with. Set only where menu prices include tax."
   },
   {
    "fieldname": "column_break_b",
@@ -269,7 +328,7 @@
    "fieldname": "payment_mode",
    "fieldtype": "Select",
    "label": "Payment Mode",
-   "options": "\nCash\nCard\nUPI\nQRIS\nBank Transfer",
+   "options": "\nCash\nCard\nUPI\nQRIS\nAlipay\nWeChat Pay\nBank Transfer",
    "read_only": 1
   },
   {
@@ -397,12 +456,36 @@
    "label": "Business Date",
    "read_only": 1,
    "description": "The business date the bill closed on: the night audit report counts it on this day"
+  },
+  {
+   "default": "0",
+   "fieldname": "alerts_open",
+   "fieldtype": "Check",
+   "label": "Kitchen Alerts Running",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "alerts_sent",
+   "fieldtype": "Int",
+   "label": "Kitchen Alerts Sent",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_alert_at",
+   "fieldtype": "Datetime",
+   "label": "Last Kitchen Alert",
+   "no_copy": 1,
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 22:00:00.000000",
+ "modified": "2026-12-15 00:35:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "POS Order",

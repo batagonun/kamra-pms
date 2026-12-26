@@ -41,6 +41,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, cint, flt, getdate, nowdate
 
+from kamra import pos_prices
 from kamra.authz import require_perm
 from kamra.localization import money_text
 
@@ -77,6 +78,28 @@ def check_outlet(property: str, outlet: str) -> None:
 	with the other's outlet and leave a stock row labelled A under B."""
 	if frappe.db.get_value("POS Outlet", outlet, "property") != property:
 		frappe.throw(_("That outlet is not at this property."))
+
+
+def check_ingredients(property: str, names) -> None:
+	"""Refuse an ingredient of another property, for every name in a list
+	(recipe or stock rows). require_perm checks the arguments, not the
+	ingredient ids inside them."""
+	for name in dict.fromkeys(names):
+		if frappe.db.get_value("Ingredient", name, "property") != property:
+			frappe.throw(_("{0} belongs to another property.").format(name))
+
+
+def check_recipe(doc) -> None:
+	"""check_ingredients for a dish or recipe being saved, on the rows that
+	are new or whose ingredient changed (all of them if the property did). A
+	row saved before this check keeps saving, so a re-cost or an edit
+	elsewhere on the dish doesn't fail on it; the patch
+	v48.remap_foreign_recipe_ingredients repairs those rows."""
+	before = doc.get_doc_before_save()
+	old = ({r.name: r.ingredient for r in before.get("recipe") or []}
+	       if before and before.property == doc.property else {})
+	check_ingredients(doc.property, [r.ingredient for r in doc.get("recipe") or []
+	                                 if r.ingredient and old.get(r.name) != r.ingredient])
 
 
 def _stock_row(property: str, outlet: str, ingredient: str,
@@ -599,7 +622,9 @@ def menu_recipe(menu_item: str):
 				"Ingredient Stock", f"{mi.outlet}::{mi.stock_ingredient}", "qty_on_hand") or 0),
 		})
 	if costs:
-		out["price"] = mi.price
+		# the margin is on what the dish brings in, before any tax or levy
+		out["price"] = pos_prices.before_charges(frappe.db.get_value(
+			"POS Outlet", mi.outlet, pos_prices.OUTLET_FIELDS, as_dict=True), mi.price)
 	return out
 
 
@@ -633,9 +658,9 @@ def recipe_overview(property: str):
 			fields=["name", "ingredient_name", "cost_per_unit"])
 	}
 	outlets = {
-		o.name: o.outlet_name for o in frappe.get_all(
+		o.name: o for o in frappe.get_all(
 			"POS Outlet", filters={"name": ["in", list({d.outlet for d in dishes})]},
-			fields=["name", "outlet_name"])
+			fields=["name", "outlet_name", *pos_prices.OUTLET_FIELDS])
 	}
 	bare = [n for n, i in ings.items() if float(i.cost_per_unit or 0) <= 0]
 	gaps = _cost_gaps(bare)
@@ -649,9 +674,11 @@ def recipe_overview(property: str):
 		rows = lines.get(d.name, [])
 		d["lines"] = len(rows)
 		d["tracked"] = bool(d.pop("stock_ingredient"))
-		d["outlet_name"] = outlets.get(d.outlet)
+		outlet = outlets.get(d.outlet)
+		d["outlet_name"] = outlet.outlet_name if outlet else None
 		d["cost"] = portion_cost(
 			[(r.qty, ings[r.ingredient].cost_per_unit) for r in rows])
+		d["price"] = pos_prices.before_charges(outlet, d.price)
 		d["margin"], d["margin_pct"] = margin_of(d.price, d["cost"])
 		d["uncosted"] = list(dict.fromkeys(
 			label for r in rows if r.ingredient in bare for label in needs_cost(r.ingredient)))
@@ -674,9 +701,7 @@ def save_recipe(menu_item: str, rows):
 			continue
 		if qty <= 0:
 			frappe.throw(_("Every recipe line needs a quantity above zero."))
-		ing_property = frappe.db.get_value("Ingredient", ing, "property")
-		if ing_property != doc.property:
-			frappe.throw(_("{0} belongs to another property.").format(ing))
+		check_ingredients(doc.property, [ing])
 		clean.append({"ingredient": ing, "qty": qty, "note": r.get("note") or None})
 	doc.set("recipe", clean)
 	doc.save()

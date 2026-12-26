@@ -19,6 +19,7 @@ from frappe import _
 from frappe.utils import add_days, date_diff, getdate, now_datetime, nowdate
 
 from kamra.authz import require_perm
+from kamra.csv_cells import safe_cell
 from kamra.pos import _full_name, _served_by
 from kamra.crs import assert_property_access
 
@@ -496,6 +497,30 @@ DATASETS: dict[str, Dataset] = {
 			_col("reason", "Reason"),
 		],
 	},
+	"turnaways": {
+		"id": "turnaways",
+		"label": "Turnaways",
+		"description": "Guests the hotel could not take, by arrival date, with the reason and source.",
+		"module": "front-desk",
+		"setting": "turnaways_enabled",
+		"roles": ("Front Desk", "Finance", "Hotel Admin", "Revenue Manager",
+		          "Kamra Agent", "Night Auditor"),
+		"date_field": "arrival_date",
+		"needs_range": True,
+		"columns": [
+			_col("arrival_date", "Arrival", "date"),
+			_col("nights", "Nights", "number"),
+			_col("rooms", "Rooms", "number"),
+			_col("room_nights", "Room nights", "number"),
+			_col("room_type", "Room type"),
+			_col("guests", "Guests", "number"),
+			_col("reason", "Reason"),
+			_col("source", "Source"),
+			_col("notes", "Notes"),
+			_col("logged_by", "Logged by"),
+			_col("logged_on", "Logged on"),
+		],
+	},
 	"overdue_by_company": {
 		"id": "overdue_by_company",
 		"label": "Overdue by company",
@@ -666,7 +691,7 @@ def _pack_sections(property: str, pack_id: str) -> list[dict]:
 	        if money and s.get("columns") else s
 	        for s in pack["sections"]
 	        if _dataset_allowed(DATASETS[s["dataset"]])
-	        and _module_enabled(property, DATASETS[s["dataset"]].get("module"))]
+	        and _ds_enabled(property, DATASETS[s["dataset"]])]
 
 
 def _pack_id(dataset: str | None) -> str | None:
@@ -692,6 +717,16 @@ def _dataset_allowed(ds: Dataset) -> bool:
 		return False
 	# module gate when the property has enabled_modules set
 	return True
+
+
+def _ds_enabled(property: str, ds: Dataset) -> bool:
+	"""The dataset's module is on, and its feature setting where it has one
+	(turnaways)."""
+	if ds.get("setting"):
+		from kamra.settings import get_setting
+		if not get_setting(property, ds["setting"]):
+			return False
+	return _module_enabled(property, ds.get("module"))
 
 
 def _module_enabled(property: str, module: str | None) -> bool:
@@ -1199,6 +1234,30 @@ def _fetch_early_departures(property: str, from_date: str, to_date: str,
 	return out
 
 
+def _fetch_turnaways(property: str, from_date: str, to_date: str, **_) -> list[dict]:
+	rows = frappe.get_all(
+		"Turnaway",
+		filters={"property": property, "arrival_date": ["between", [from_date, to_date]]},
+		fields=["arrival_date", "nights", "rooms", "room_type", "adults", "children",
+		        "reason", "source", "notes", "owner", "creation"],
+		order_by="arrival_date asc, creation asc", limit=MAX_ROWS)
+	types = dict(frappe.get_all("Room Type", filters={"property": property},
+	                            fields=["name", "room_type_name"], as_list=True))
+	return [{
+		"arrival_date": str(r.arrival_date),
+		"nights": int(r.nights or 0),
+		"rooms": int(r.rooms or 1),
+		"room_nights": int(r.nights or 0) * int(r.rooms or 1),
+		"room_type": types.get(r.room_type) or r.room_type or "",
+		"guests": int(r.adults or 0) + int(r.children or 0),
+		"reason": r.reason or "",
+		"source": r.source or "",
+		"notes": r.notes or "",
+		"logged_by": _full_name(r.owner),
+		"logged_on": str(r.creation)[:16],
+	} for r in rows]
+
+
 def _fetch_overdue_by_company(property: str, **_) -> list[dict]:
 	from kamra.ledger import city_ledger_aging
 	return [a for a in city_ledger_aging(property)["accounts"] if a["overdue"] > 0]
@@ -1256,6 +1315,7 @@ FETCHERS: dict[str, Callable[..., list[dict]]] = {
 	"laundry_orders": _fetch_laundry_orders,
 	"shift_handover": _fetch_shift_handover,
 	"early_departures": _fetch_early_departures,
+	"turnaways": _fetch_turnaways,
 	"overdue_by_company": _fetch_overdue_by_company,
 	"dso": _fetch_dso,
 }
@@ -1454,7 +1514,7 @@ def _run_dataset(
 		frappe.throw(_("Unknown dataset: {0}").format(dataset_id))
 	if not _dataset_allowed(ds):
 		frappe.throw(_("Your role cannot run this dataset."), frappe.PermissionError)
-	if not _module_enabled(property, ds.get("module")):
+	if not _ds_enabled(property, ds):
 		frappe.throw(_("This dataset's module is disabled for the property."))
 
 	from_date, to_date = _guard_range(from_date, to_date, ds["needs_range"])
@@ -1509,13 +1569,15 @@ def _run_dataset(
 # Export helpers
 # ---------------------------------------------------------------------------
 
+
+
 def _to_csv(payload: dict) -> str:
 	cols = [c["id"] for c in payload["columns"]]
 	buf = io.StringIO()
 	w = csv.writer(buf)
-	w.writerow([_tr(c["label"], payload.get("lang")) for c in payload["columns"]])
+	w.writerow([safe_cell(_tr(c["label"], payload.get("lang"))) for c in payload["columns"]])
 	for row in payload["rows"]:
-		w.writerow([row.get(c) for c in cols])
+		w.writerow([safe_cell(row.get(c)) for c in cols])
 	return buf.getvalue()
 
 
@@ -1670,7 +1732,7 @@ def list_report_datasets(property: str):
 	for ds in DATASETS.values():
 		if not _dataset_allowed(ds):
 			continue
-		if not _module_enabled(property, ds.get("module")):
+		if not _ds_enabled(property, ds):
 			continue
 		out.append({
 			"id": ds["id"],
@@ -2001,6 +2063,16 @@ def email_custom_report(
 	emails = [e.strip() for e in (recipients or "").split(",") if e.strip()]
 	if not emails:
 		frappe.throw(_("Add at least one recipient email."))
+	if frappe.flags.get("kamra_agent_call"):
+		# the copilot / MCP reads guest-written text: it may only mail staff
+		staff = {e.lower() for e in frappe.get_all(
+			"User", filters={"email": ["in", emails], "enabled": 1,
+			                 "user_type": "System User"}, pluck="email")}
+		staff.add((frappe.db.get_value("User", frappe.session.user, "email") or "").lower())
+		outside = [e for e in emails if e.lower() not in staff]
+		if outside:
+			frappe.throw(_("Kamra Agent can only email reports to staff of this site, "
+			               "not {0}.").format(", ".join(outside)), frappe.PermissionError)
 
 	# default date window for scheduled-style sends without dates: yesterday
 	if not from_date and not to_date:
