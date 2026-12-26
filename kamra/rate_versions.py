@@ -45,7 +45,7 @@ def submit_for_review(version: str) -> dict:
 	if doc.status != "Draft":
 		frappe.throw(_("Only a draft is sent for review."))
 	doc.prepared_by, doc.prepared_on = frappe.session.user, now_datetime()
-	doc.save()
+	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status, "prepared_by": doc.prepared_by}
 
 
@@ -58,7 +58,7 @@ def review(version: str) -> dict:
 	if frappe.session.user == doc.prepared_by:
 		frappe.throw(_("The person who prepared a version cannot review it."), frappe.PermissionError)
 	doc.reviewed_by, doc.reviewed_on, doc.status = frappe.session.user, now_datetime(), "Reviewed"
-	doc.save()
+	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status}
 
 
@@ -73,7 +73,7 @@ def send_back(version: str, reason: str) -> dict:
 	doc.status, doc.reviewed_by, doc.reviewed_on, doc.prepared_by = "Draft", None, None, None
 	doc.notes = ((doc.notes or "") + f"\nSent back: {reason.strip()}").strip()
 	doc.flags.sent_back = True
-	doc.save()
+	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status}
 
 
@@ -94,7 +94,7 @@ def approve(version: str) -> dict:
 		frappe.throw(_("Approved version {0} already covers these dates for this plan.").format(clash))
 	doc.status, doc.approved_by, doc.approved_on = "Approved", user, now_datetime()
 	doc.content_hash = content_hash(doc)
-	doc.save()
+	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status, "content_hash": doc.content_hash}
 
 
@@ -117,7 +117,7 @@ def retire(version: str, valid_to: str | None = None, reason: str = "") -> dict:
 			d.status = "Retired"
 		d.retired_by = frappe.session.user
 		d.notes = ((d.notes or "") + f"\n{'Shortened' if valid_to else 'Retired'}: {reason.strip()}").strip()
-		d.save()
+		d.save(ignore_permissions=True)  # the endpoint's permission is the gate
 		done.append(d.name)
 	return {"versions": done}
 

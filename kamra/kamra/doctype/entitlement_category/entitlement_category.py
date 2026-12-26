@@ -10,6 +10,9 @@ class EntitlementCategory(Document):
 	"""A code of the shared dictionary (contract 2.1). Add, edit and disable
 	from the list; a code in use is disabled, never deleted."""
 
+	def before_naming(self):
+		self.code = (self.code or "").strip().upper()
+
 	def validate(self):
 		self.code = (self.code or "").strip().upper()
 		if not self.is_new() and self.has_value_changed("code"):
