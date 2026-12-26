@@ -1,0 +1,221 @@
+name: Phase 3 suite (strict)
+
+# Phase 3 checks on the development branch only, with synthetic test data.
+# Nothing here is allowed to fail quietly: the last step fails the run when
+# any module, pure test, pytest module or proof test is not green.
+#
+# Which modules run:
+#   - a commit message with [full], or a manual run with full=true: every
+#     kamra/tests/test_*.py module plus the eval harness and front-desk journey
+#   - otherwise: the modules listed in .github/phase3/targets.txt
+# Always: the pure unittest modules (they stub frappe), the pytest-style
+# modules, and the critical-fix tests.
+
+on:
+  push:
+    branches: [feat/entitlement-pricing]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run every module
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: Phase 3 strict suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: apps/kamra
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Choose the modules
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          FULL_INPUT: ${{ inputs.full }}
+        run: |
+          T="${GITHUB_WORKSPACE}/apps/kamra/kamra/tests"
+          if [[ "$MSG" == *"[full]"* || "$FULL_INPUT" == "true" ]]; then
+            echo "MODE=full" >> "$GITHUB_ENV"
+            ls "$T"/test_*.py | xargs -n1 basename | sed 's/\.py$//' > modules.txt
+          else
+            echo "MODE=targets" >> "$GITHUB_ENV"
+            grep -vE '^\s*(#|$)' "${GITHUB_WORKSPACE}/apps/kamra/.github/phase3/targets.txt" > modules.txt || true
+          fi
+          # these two groups never go through bench run-tests
+          grep -l 'ModuleType("frappe")' "$T"/test_*.py | xargs -n1 basename | sed 's/\.py$//' > pure.txt
+          grep -vxF -f pure.txt modules.txt | grep -vE '^test_phase[23]_' > bench.txt || true
+          echo "mode: $(grep MODE $GITHUB_ENV)"; wc -l modules.txt pure.txt bench.txt
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo service redis-server start
+          npm install -g yarn
+
+      - name: Configure MariaDB
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot -e "
+            SET GLOBAL character_set_server = 'utf8mb4';
+            SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+
+      - name: Init bench
+        run: |
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --skip-assets \
+            --frappe-branch v16.50.0 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+
+      - name: Install app & site
+        run: |
+          cd frappe-bench
+          bench get-app payments --branch v16.0.2
+          bench get-app kamra "${GITHUB_WORKSPACE}/apps/kamra"
+          bench new-site test.localhost \
+            --mariadb-user-host-login-scope='%' \
+            --db-root-password root --admin-password admin
+          bench --site test.localhost install-app kamra
+          bench --site test.localhost set-config developer_mode 1
+          bench --site test.localhost set-config allow_tests true
+          ./env/bin/pip install -q pytest
+
+      - name: Pure unit tests (frappe stubbed, plain unittest)
+        run: |
+          set +e
+          mkdir -p results
+          cd frappe-bench/apps/kamra
+          while read -r m; do
+            python3 -m unittest "kamra.tests.$m" > "../../../results/pure__$m.out" 2>&1
+            code=$?
+            ran=$(grep -oE "^Ran [0-9]+" "../../../results/pure__$m.out" | awk '{s+=$2} END {print s+0}')
+            res=$(grep -E "^(OK|FAILED)" "../../../results/pure__$m.out" | tr '\n' ' ')
+            echo -e "pure\t$m\t$code\t$ran\t$res" | tee -a ../../../results/summary.tsv
+          done < ../../../pure.txt
+
+      - name: Bench modules
+        run: |
+          set +e
+          cd frappe-bench
+          while read -r m; do
+            start=$(date +%s)
+            timeout 1200 bench --site test.localhost run-tests --module "kamra.tests.$m" \
+              > "../results/bench__$m.out" 2>&1
+            code=$?
+            secs=$(( $(date +%s) - start ))
+            ran=$(grep -oE "^Ran [0-9]+ tests?" "../results/bench__$m.out" | awk '{s+=$2} END {print s+0}')
+            res=$(grep -E "^(OK|FAILED)" "../results/bench__$m.out" | tr '\n' ' ')
+            if [ "$ran" = "0" ]; then
+              # pytest-style module: unittest finds nothing, so run it with pytest
+              (cd apps/kamra && ../../env/bin/python -m pytest -q -p no:cacheprovider \
+                "kamra/tests/$m.py" > "../../../results/pytest__$m.out" 2>&1)
+              code=$?
+              ran=$(grep -oE "[0-9]+ passed" "../results/pytest__$m.out" | awk '{print $1+0}')
+              res=$(tail -1 "../results/pytest__$m.out")
+              [ "$code" = "0" ] && res="OK pytest: $res" || res="FAILED pytest: $res"
+              echo -e "pytest\t$m\t$code\t${ran:-0}\t$res" | tee -a ../results/summary.tsv
+            else
+              echo -e "bench\t$m\t$code\t$ran\t$res" | tee -a ../results/summary.tsv
+            fi
+          done < ../bench.txt
+
+      - name: Critical-fix tests
+        run: |
+          set +e
+          cd frappe-bench
+          for f in ../apps/kamra/kamra/tests/test_phase2_known_issues.py ../apps/kamra/kamra/tests/test_phase3_*.py; do
+            [ -f "$f" ] || continue
+            m=$(basename "$f" .py)
+            bench --site test.localhost run-tests --module "kamra.tests.$m" \
+              > "../results/critical__$m.out" 2>&1
+            code=$?
+            ran=$(grep -oE "^Ran [0-9]+" "../results/critical__$m.out" | awk '{s+=$2} END {print s+0}')
+            res=$(grep -E "^(OK|FAILED)" "../results/critical__$m.out" | tr '\n' ' ')
+            echo -e "critical\t$m\t$code\t$ran\t$res" | tee -a ../results/summary.tsv
+          done
+
+      - name: Eval harness and front-desk journey (full runs only)
+        if: env.MODE == 'full'
+        run: |
+          set +e
+          cd frappe-bench
+          printf 'from kamra.scripts.eval_harness import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > ../results/eval.out 2>&1
+          printf 'from kamra.scripts.frontdesk_eval import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > ../results/journey.out 2>&1
+          e=$(grep -oE "eval harness: [0-9]+/[0-9]+ passed" ../results/eval.out | tail -1)
+          j=$(grep -oE "Front-desk journey: [0-9]+/[0-9]+[^\n]*" ../results/journey.out | tail -1)
+          echo -e "script\teval_harness\t0\t0\t$e" | tee -a ../results/summary.tsv
+          echo -e "script\tfrontdesk_journey\t0\t0\t$j" | tee -a ../results/summary.tsv
+
+      - name: Details of everything not green
+        if: always()
+        run: |
+          cd results
+          awk -F'\t' '{ if ($5 !~ /^OK/ || $5 ~ /FAILED/) print $1"__"$2 }' summary.tsv | while read -r k; do
+            for f in "$k.out"; do
+              [ -f "$f" ] || continue
+              echo "::group::$f"
+              grep -vE '^\s*$' "$f" | tail -400
+              echo "::endgroup::"
+            done
+          done
+
+      - name: Strict gate
+        if: always()
+        run: |
+          cd results
+          python3 - <<'PY'
+          import re, sys
+          rows = [l.rstrip("\n").split("\t") for l in open("summary.tsv", encoding="utf-8") if l.strip()]
+          def green(r):
+              res = r[4].strip()
+              if r[0] == "script":
+                  m = re.search(r"(\d+)/(\d+)", res)
+                  return bool(m) and m.group(1) == m.group(2)
+              return res.startswith("OK") and "FAILED" not in res and int(r[3] or 0) > 0
+          bad = [r for r in rows if not green(r)]
+          tests = sum(int(r[3] or 0) for r in rows)
+          lines = [f"rows: {len(rows)}, green: {len(rows)-len(bad)}, not green: {len(bad)}, tests ran: {tests}", ""]
+          lines += ["NOT GREEN\t" + "\t".join(r) for r in bad]
+          open("SUMMARY.md", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          sys.exit(1 if bad else 0)
+          PY
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase3-results
+          path: results/
+          retention-days: 90

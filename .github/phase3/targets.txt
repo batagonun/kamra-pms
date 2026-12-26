@@ -1,0 +1,15 @@
+# Phase 3 targeted run: the 7 modules that failed in the phase 2 baseline and the 7 that bench found no tests in.
+test_agent_reports
+test_booking_refs
+test_guest_inbox
+test_notifications
+test_property_scope
+test_rbac
+test_reservation_capacity
+test_deposit_logic
+test_hosting_enquiry_retention
+test_llm_compat
+test_mcp_registry
+test_property_presets
+test_reservation_state
+test_sellable_unit_competition

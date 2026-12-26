@@ -6,9 +6,8 @@ name: Phase 2 baseline (full test suite)
 # own: on the baseline each of them is expected to fail.
 # Only on this development branch, or by hand. Synthetic test data only.
 
+# Kept as the phase 2 record; phase 3 runs use phase3-suite.yml.
 on:
-  push:
-    branches: [feat/entitlement-pricing]
   workflow_dispatch:
 
 permissions:
