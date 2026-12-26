@@ -23,7 +23,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
-from kamra.authz import assert_property_access, require_roles
+from kamra.authz import assert_property_access, require_perm
 from kamra.ledger import calc_digits, cent_tol
 
 LEDGERS = ("Guest", "Deposit", "AR", "Package")
@@ -171,7 +171,7 @@ def _closed_date(prop: str, business_date: str) -> str:
 
 
 @frappe.whitelist()
-@require_roles("Finance", "Hotel Admin")
+@require_perm("ERPNext Sync Log", "post_journals")
 def preview_daily_journal(property: str, business_date: str):
 	"""The journal entry a closed business date would post, and the account
 	map keys it still needs. Works without ERPNext."""
@@ -185,7 +185,7 @@ def preview_daily_journal(property: str, business_date: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Finance", "Hotel Admin")
+@require_perm("ERPNext Sync Log", "post_journals")
 def post_daily_journal(property: str, business_date: str):
 	"""Post a closed business date to ERPNext (night audit does it on its
 	own when the setting is on). Refuses while any key is unmapped, so a
@@ -216,7 +216,7 @@ def _post_day(property: str, business_date: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Finance", "Hotel Admin")
+@require_perm("ERPNext Sync Log", "post_journals")
 def reverse_daily_journal(property: str, business_date: str, reason: str):
 	"""Cancel a business date's journal entry in ERPNext (it writes the
 	reversing GL), so the date can post again after a correction."""
@@ -318,7 +318,7 @@ def after_vendor_bill_change(bill: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Finance", "Hotel Admin")
+@require_perm("ERPNext Sync Log", "post_journals")
 def sync_vendor_bills(property: str):
 	"""Post every approved supplier bill and payment not in ERPNext yet."""
 	assert_property_access(property)
@@ -334,7 +334,7 @@ def sync_vendor_bills(property: str):
 # ── Frappe HR ────────────────────────────────────────────────────────────────
 
 @frappe.whitelist()
-@require_roles("Hotel Admin")
+@require_perm("ERPNext Sync Log", "link_employees")
 def staff_employees(property: str):
 	"""Kamra staff at this property with the HR Employee each is linked to
 	(Employee.user_id), and the Employees not linked to anyone yet."""
@@ -358,7 +358,7 @@ def staff_employees(property: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin")
+@require_perm("ERPNext Sync Log", "link_employees")
 def link_employee(user: str, employee: str | None = None):
 	"""Link a staff login to its HR Employee (or unlink with no employee).
 	The link is the Employee's own user_id, so HR and Kamra agree."""

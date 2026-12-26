@@ -88,7 +88,7 @@
   }
  ],
  "links": [],
- "modified": "2026-11-23 12:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Recreation Facility",
@@ -100,7 +100,8 @@
    "delete": 1,
    "read": 1,
    "write": 1,
-   "report": 1
+   "report": 1,
+   "recreation_setup": 1
   },
   {
    "role": "Hotel Admin",
@@ -108,7 +109,8 @@
    "delete": 1,
    "read": 1,
    "write": 1,
-   "report": 1
+   "report": 1,
+   "recreation_setup": 1
   },
   {
    "role": "Front Desk",

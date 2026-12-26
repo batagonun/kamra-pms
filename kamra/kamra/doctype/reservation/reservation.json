@@ -1051,7 +1051,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation",
@@ -1077,7 +1077,11 @@
    "plan_stays": 1,
    "set_room_charges": 1,
    "view_stays": 1,
-   "reinstate_checkout": 1
+   "reinstate_checkout": 1,
+   "bulk_stays": 1,
+   "reverse_check_in": 1,
+   "view_booking_links": 1,
+   "view_on_the_books": 1
   },
   {
    "create": 1,
@@ -1097,7 +1101,11 @@
    "plan_stays": 1,
    "set_room_charges": 1,
    "view_stays": 1,
-   "reinstate_checkout": 1
+   "reinstate_checkout": 1,
+   "bulk_stays": 1,
+   "reverse_check_in": 1,
+   "view_booking_links": 1,
+   "view_on_the_books": 1
   },
   {
    "create": 1,
@@ -1114,7 +1122,10 @@
    "plan_stays": 1,
    "set_room_charges": 1,
    "view_stays": 1,
-   "reinstate_checkout": 1
+   "reinstate_checkout": 1,
+   "bulk_stays": 1,
+   "reverse_check_in": 1,
+   "view_booking_links": 1
   },
   {
    "email": 1,
@@ -1133,7 +1144,9 @@
    "report": 1,
    "role": "Revenue Manager",
    "plan_stays": 1,
-   "view_stays": 1
+   "view_stays": 1,
+   "view_booking_links": 1,
+   "view_on_the_books": 1
   },
   {
    "read": 1,
@@ -1153,7 +1166,9 @@
    "follow_instructions": 1,
    "handle_stays": 1,
    "plan_stays": 1,
-   "view_stays": 1
+   "view_stays": 1,
+   "bulk_stays": 1,
+   "view_booking_links": 1
   },
   {
    "read": 1,
@@ -1168,7 +1183,8 @@
    "role": "Night Auditor",
    "check_in_out": 1,
    "guided_check_in": 1,
-   "set_room_charges": 1
+   "set_room_charges": 1,
+   "bulk_stays": 1
   },
   {
    "permlevel": 1,

@@ -147,7 +147,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-23 10:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "City Ledger Entry",
@@ -165,7 +165,8 @@
    "share": 1,
    "email": 1,
    "view_financials": 1,
-   "view_ledgers": 1
+   "view_ledgers": 1,
+   "manage_ar_payments": 1
   },
   {
    "role": "Hotel Admin",
@@ -176,7 +177,8 @@
    "share": 1,
    "email": 1,
    "view_financials": 1,
-   "view_ledgers": 1
+   "view_ledgers": 1,
+   "manage_ar_payments": 1
   },
   {
    "role": "Finance",
@@ -186,7 +188,8 @@
    "report": 1,
    "email": 1,
    "view_financials": 1,
-   "view_ledgers": 1
+   "view_ledgers": 1,
+   "manage_ar_payments": 1
   },
   {
    "role": "Front Desk",

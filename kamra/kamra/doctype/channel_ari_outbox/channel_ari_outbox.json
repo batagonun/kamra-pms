@@ -143,19 +143,30 @@
    "create": 1,
    "delete": 1,
    "report": 1,
-   "export": 1
+   "export": 1,
+   "full_sync": 1,
+   "view_outbox": 1
   },
   {
    "role": "Hotel Admin",
    "read": 1,
    "report": 1,
-   "export": 1
+   "export": 1,
+   "full_sync": 1,
+   "view_outbox": 1
   },
   {
    "role": "Revenue Manager",
    "read": 1,
    "report": 1,
-   "export": 1
+   "export": 1,
+   "full_sync": 1,
+   "view_outbox": 1
+  },
+  {
+   "role": "Front Desk",
+   "select": 1,
+   "view_outbox": 1
   }
  ],
  "sort_field": "creation",
@@ -164,5 +175,6 @@
  "links": [],
  "actions": [],
  "states": [],
- "allow_rename": 0
+ "allow_rename": 0,
+ "modified": "2026-12-26 22:30:00.000000"
 }

@@ -36,7 +36,7 @@ from frappe.rate_limiter import rate_limit
 from frappe.utils import add_to_date, get_url, now_datetime
 
 from kamra import service_accounts as sa
-from kamra.authz import ADMIN, require_it_admin, require_roles, restricted_properties
+from kamra.authz import ADMIN, require_it_admin, require_perm, restricted_properties
 from kamra.mcp_oauth import hash_token
 
 MANIFEST = "kamra-app.json"
@@ -332,7 +332,7 @@ def _assert_within_reach(properties) -> None:
 
 
 @frappe.whitelist()
-@require_roles(*ADMIN)
+@require_perm("Kamra App", "manage_apps")
 def preview(app_url: str) -> dict:
 	"""The consent step: what the app is and what it asks for."""
 	m = read_manifest(app_url)
@@ -348,7 +348,7 @@ def preview(app_url: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*ADMIN)
+@require_perm("Kamra App", "manage_apps")
 def connect(app_url: str, scopes: str | list, properties: str | list) -> dict:
 	"""Approve an app: a service account with exactly these scopes and
 	properties, a registry entry, its redirect address, and a one-time
@@ -392,7 +392,7 @@ def connect(app_url: str, scopes: str | list, properties: str | list) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*ADMIN)
+@require_perm("Kamra App", "manage_apps")
 def new_pairing_code(app_id: str) -> dict:
 	"""A fresh code for an app that has not paired yet; the old one stops."""
 	doc = frappe.get_doc("Kamra App", app_id)
@@ -407,7 +407,7 @@ def new_pairing_code(app_id: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*ADMIN)
+@require_perm("Kamra App", "manage_apps")
 def disconnect(app_id: str) -> dict:
 	"""Off at once: the service account is revoked, the redirect address and
 	the staff tokens issued through it go, and the tile disappears."""
@@ -423,7 +423,7 @@ def disconnect(app_id: str) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*ADMIN)
+@require_perm("Kamra App", "manage_apps")
 def list_apps() -> dict:
 	rows = frappe.get_all(
 		"Kamra App",
@@ -538,7 +538,7 @@ def my_apps() -> list[dict]:
 
 
 @frappe.whitelist()
-@require_roles(*READ_ROLES)
+@require_perm("Property", "read_profile")
 def property_profile(property: str) -> dict:
 	"""Read-only branding and locale for one property: name, logo, address,
 	tax ID, currency, language, time zone, check-in and check-out times."""

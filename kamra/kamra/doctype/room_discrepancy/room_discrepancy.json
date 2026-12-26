@@ -154,7 +154,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-01 20:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Room Discrepancy",
@@ -165,19 +165,38 @@
    "role": "System Manager",
    "read": 1,
    "write": 1,
-   "create": 1
+   "create": 1,
+   "handle_discrepancies": 1,
+   "view_discrepancies": 1
   },
   {
    "role": "Hotel Admin",
-   "read": 1
+   "read": 1,
+   "handle_discrepancies": 1,
+   "view_discrepancies": 1
   },
   {
    "role": "Housekeeping Supervisor",
-   "read": 1
+   "read": 1,
+   "handle_discrepancies": 1,
+   "view_discrepancies": 1
   },
   {
    "role": "Front Desk",
-   "read": 1
+   "read": 1,
+   "handle_discrepancies": 1,
+   "view_discrepancies": 1
+  },
+  {
+   "role": "Housekeeping",
+   "select": 1,
+   "handle_discrepancies": 1,
+   "view_discrepancies": 1
+  },
+  {
+   "role": "Kamra Agent",
+   "select": 1,
+   "view_discrepancies": 1
   }
  ],
  "sort_field": "creation",

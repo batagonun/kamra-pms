@@ -30,7 +30,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, add_months, cint, flt, get_datetime, getdate, now_datetime, nowdate, nowtime
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 
 CATEGORIES = ("Gym", "Pool", "Spa", "Sauna", "Steam", "Yoga", "Court", "Other")
 ACCESS = ("Complimentary", "Paid", "Both")
@@ -191,7 +191,7 @@ def _covering(customer: str, facility, today: str):
 
 
 @frappe.whitelist()
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def desk(property: str) -> dict:
 	"""Facilities, who is inside, plans and customers for the desk."""
 	facilities = frappe.get_all(
@@ -227,7 +227,7 @@ def desk(property: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin", scope={"name": "Recreation Facility"})
+@require_perm("Recreation Facility", "recreation_setup", scope={'name': 'Recreation Facility'})
 def save_facility(property: str, facility_name: str, category: str = "Gym",
                   capacity: int = 1, access: str = "Both", price: float = 0,
                   status: str = "Open", opens: str | None = None,
@@ -259,7 +259,7 @@ def save_facility(property: str, facility_name: str, category: str = "Gym",
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin", scope={"name": "Recreation Plan", "facility": "Recreation Facility"})
+@require_perm("Recreation Facility", "recreation_setup", scope={'name': 'Recreation Plan', 'facility': 'Recreation Facility'})
 def save_plan(property: str, plan_name: str, period: str = "Month",
               price: float = 0, visit_limit: int = 0,
               facility: str | None = None, name: str | None = None,
@@ -297,7 +297,7 @@ def save_plan(property: str, plan_name: str, period: str = "Month",
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def register_customer(property: str, full_name: str, phone: str | None = None,
                       email: str | None = None) -> dict:
 	"""An external customer. This is not a hotel guest and not a stay."""
@@ -327,7 +327,7 @@ def _take(property: str, amount: float, mode: str, reference: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"customer": "Recreation Customer", "plan": "Recreation Plan"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'customer': 'Recreation Customer', 'plan': 'Recreation Plan'})
 def sell_membership(customer: str, plan: str, starts_on: str | None = None,
                     paid: int = 1, mode: str = "Cash", voucher_code: str | None = None,
                     company: str | None = None, members=None) -> dict:
@@ -342,7 +342,7 @@ def sell_membership(customer: str, plan: str, starts_on: str | None = None,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"membership": "Recreation Membership"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'membership': 'Recreation Membership'})
 def renew_membership(membership: str, paid: int = 1, mode: str = "Cash") -> dict:
 	"""The same plan again, from the day after this one ends (or today,
 	when it has already lapsed)."""
@@ -404,7 +404,7 @@ def _note(doc, action: str, days: int = 0, note: str | None = None) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"membership": "Recreation Membership"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'membership': 'Recreation Membership'})
 def freeze_membership(membership: str, note: str | None = None) -> dict:
 	"""Pause (suspend) a membership: it covers no visits while frozen, and
 	unfreezing adds the frozen days to its end."""
@@ -418,7 +418,7 @@ def freeze_membership(membership: str, note: str | None = None) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"membership": "Recreation Membership"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'membership': 'Recreation Membership'})
 def unfreeze_membership(membership: str, note: str | None = None) -> dict:
 	doc = frappe.get_doc("Recreation Membership", membership, for_update=True)
 	if doc.status != "Frozen":
@@ -432,7 +432,7 @@ def unfreeze_membership(membership: str, note: str | None = None) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin", scope={"membership": "Recreation Membership"})
+@require_perm("Recreation Facility", "recreation_setup", scope={'membership': 'Recreation Membership'})
 def extend_membership(membership: str, days: int, note: str | None = None) -> dict:
 	"""Add days to a membership without charging, e.g. to make up for a
 	closed pool. An expired one that now reaches today is active again."""
@@ -500,7 +500,7 @@ def expire_memberships() -> int:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"facility": "Recreation Facility", "customer": "Recreation Customer"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'facility': 'Recreation Facility', 'customer': 'Recreation Customer'})
 def check_in(facility: str, reservation: str | None = None,
              customer: str | None = None, complimentary: int = 0,
              mode: str = "Cash") -> dict:
@@ -620,7 +620,7 @@ def _enter(facility, reservation=None, customer=None, complimentary=0,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"visit": "Recreation Visit"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'visit': 'Recreation Visit'})
 def check_out(visit: str) -> dict:
 	doc = frappe.get_doc("Recreation Visit", visit)
 	if doc.status != "In":
@@ -634,8 +634,7 @@ def check_out(visit: str) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, scope={"facility": "Recreation Facility",
-                             "customer": "Recreation Customer", "reservation": "Reservation"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'facility': 'Recreation Facility', 'customer': 'Recreation Customer', 'reservation': 'Reservation'})
 def verify(facility: str, customer: str | None = None, reservation: str | None = None,
            code: str | None = None, complimentary: int = 0) -> dict:
 	"""What check_in would do, without doing it: who this is (a scanned
@@ -655,7 +654,7 @@ def verify(facility: str, customer: str | None = None, reservation: str | None =
 
 
 @frappe.whitelist()
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def find(property: str, q: str) -> list[dict]:
 	"""Desk search: in-house guests (name, room or booking number) and
 	recreation customers (name, phone or number)."""
@@ -680,7 +679,7 @@ def find(property: str, q: str) -> list[dict]:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, "Finance")
+@require_perm("Recreation Visit", "recreation_reports")
 def overview(property: str) -> dict:
 	"""Today at a glance: visitors, who is inside, guests against outside
 	customers, memberships, today's treatments and sessions, revenue."""
@@ -708,7 +707,7 @@ def overview(property: str) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, "Finance")
+@require_perm("Recreation Visit", "recreation_reports")
 def revenue(property: str, date: str | None = None) -> dict:
 	"""What the desk took on one day: folio, cash and membership fees.
 	Cash and membership fees are operational totals. Folio amounts are
@@ -797,14 +796,13 @@ def slots(facility: str, day: str | None = None) -> list[dict]:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, scope={"facility": "Recreation Facility"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'facility': 'Recreation Facility'})
 def facility_slots(facility: str, day: str | None = None) -> list[dict]:
 	return slots(facility, day)
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"facility": "Recreation Facility",
-                             "customer": "Recreation Customer"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'facility': 'Recreation Facility', 'customer': 'Recreation Customer'})
 def book(facility: str, starts_at: str, reservation: str | None = None,
          customer: str | None = None, treatment: str | None = None,
          therapist: str | None = None, ends_at: str | None = None,
@@ -882,7 +880,7 @@ def book(facility: str, starts_at: str, reservation: str | None = None,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"booking": "Recreation Booking"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'booking': 'Recreation Booking'})
 def arrive(booking: str, complimentary: int = 0, mode: str = "Cash") -> dict:
 	"""The booked guest or customer is here: it becomes a visit, paid like
 	one (the treatment's price, else the facility's)."""
@@ -894,7 +892,7 @@ def arrive(booking: str, complimentary: int = 0, mode: str = "Cash") -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"booking": "Recreation Booking"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'booking': 'Recreation Booking'})
 def confirm_booking(booking: str) -> dict:
 	doc = frappe.get_doc("Recreation Booking", booking)
 	if doc.status != "Pending":
@@ -905,7 +903,7 @@ def confirm_booking(booking: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"booking": "Recreation Booking"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'booking': 'Recreation Booking'})
 def cancel_booking(booking: str, no_show: int = 0) -> dict:
 	doc = frappe.get_doc("Recreation Booking", booking)
 	if doc.status not in ("Pending", "Confirmed"):
@@ -916,7 +914,7 @@ def cancel_booking(booking: str, no_show: int = 0) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def bookings(property: str, day: str | None = None, days: int = 1,
              facility: str | None = None, therapist: str | None = None,
              status: str | None = None) -> list[dict]:
@@ -946,7 +944,7 @@ def bookings(property: str, day: str | None = None, days: int = 1,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin")
+@require_perm("Recreation Facility", "recreation_setup")
 def save_treatment(property: str, treatment_name: str, duration: int = 60,
                    price: float = 0, facility: str | None = None,
                    name: str | None = None, disabled: int = 0,
@@ -968,7 +966,7 @@ def save_treatment(property: str, treatment_name: str, duration: int = 60,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin")
+@require_perm("Recreation Facility", "recreation_setup")
 def save_therapist(property: str, therapist_name: str, name: str | None = None,
                    disabled: int = 0, skills=None, hours=None) -> dict:
 	"""`skills`: the treatments they give (none: every treatment). `hours`:
@@ -1001,7 +999,7 @@ def _save(doctype: str, name, property: str, payload: dict) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def spa_setup(property: str) -> dict:
 	return {
 		"treatments": _with_children("Recreation Treatment", frappe.get_all(
@@ -1045,7 +1043,7 @@ def read_pass(code: str) -> tuple[str, str]:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, scope={"customer": "Recreation Customer", "reservation": "Reservation"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'customer': 'Recreation Customer', 'reservation': 'Reservation'})
 def entry_pass(customer: str | None = None, reservation: str | None = None) -> dict:
 	"""A member's or an in-house guest's pass: the code and its QR (data URI)."""
 	if bool(customer) == bool(reservation):
@@ -1056,7 +1054,7 @@ def entry_pass(customer: str | None = None, reservation: str | None = None) -> d
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"facility": "Recreation Facility"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'facility': 'Recreation Facility'})
 def check_in_by_pass(facility: str, code: str, complimentary: int = 0) -> dict:
 	kind, name = read_pass(code)
 	if kind == "R":
@@ -1067,7 +1065,7 @@ def check_in_by_pass(facility: str, code: str, complimentary: int = 0) -> dict:
 # ── Receipts, reports and the membership ledger ──────────────────────────────
 
 @frappe.whitelist()
-@require_roles(*DESK, "Finance")
+@require_perm("Recreation Visit", "recreation_reports")
 def receipt(name: str) -> dict:
 	"""A walk-in's or a membership's receipt: the record's number is the
 	receipt number. An operational receipt, not a tax invoice. `amount` is
@@ -1111,7 +1109,7 @@ def receipt(name: str) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, "Finance")
+@require_perm("Recreation Visit", "recreation_reports")
 def report(property: str, from_date: str | None = None, to_date: str | None = None) -> dict:
 	"""Attendance, memberships, revenue by facility and by customer type,
 	and hotel-guest against outside use, for a date range (default: this
@@ -1173,7 +1171,7 @@ def report(property: str, from_date: str | None = None, to_date: str | None = No
 
 
 @frappe.whitelist()
-@require_roles(*DESK, "Finance", scope={"customer": "Recreation Customer"})
+@require_perm("Recreation Visit", "recreation_reports", scope={'customer': 'Recreation Customer'})
 def membership_ledger(customer: str) -> dict:
 	"""Everything one customer bought and used, oldest first: each
 	membership (and renewal) with its fee, each visit against it with the
@@ -1374,7 +1372,7 @@ def therapist_problem(therapist: str, starts, ends, treatment: str | None = None
 
 
 @frappe.whitelist()
-@require_roles(*DESK)
+@require_perm("Recreation Visit", "recreation_desk")
 def therapist_day(property: str, day: str | None = None) -> list[dict]:
 	"""Each therapist's day: off or not, working hours, breaks, and their
 	appointments in time order."""
@@ -1410,7 +1408,7 @@ def therapist_day(property: str, day: str | None = None) -> list[dict]:
 
 
 @frappe.whitelist()
-@require_roles(*DESK, scope={"treatment": "Recreation Treatment", "therapist": "Recreation Therapist"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'treatment': 'Recreation Treatment', 'therapist': 'Recreation Therapist'})
 def treatment_availability(treatment: str, day: str | None = None,
                            therapist: str | None = None) -> list[dict]:
 	"""When a treatment can start on a day: its room is free, and (where
@@ -1563,7 +1561,7 @@ def _bill_company(doc) -> str | None:
 
 
 @frappe.whitelist()
-@require_roles("Hotel Admin")
+@require_perm("Recreation Facility", "recreation_setup")
 def corporate_accounts(property: str) -> list[dict]:
 	"""Companies a membership can be billed to: on credit and not disabled."""
 	return frappe.get_all("Corporate Account", filters={"disabled": 0, "credit_allowed": 1},
@@ -1589,7 +1587,7 @@ def _member_change(membership: str, customer: str, add: bool, note: str | None) 
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"membership": "Recreation Membership", "customer": "Recreation Customer"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'membership': 'Recreation Membership', 'customer': 'Recreation Customer'})
 def add_family_member(membership: str, customer: str, note: str | None = None) -> dict:
 	"""Name one more person on a family membership, up to the plan's
 	people covered. They share its visits."""
@@ -1597,14 +1595,13 @@ def add_family_member(membership: str, customer: str, note: str | None = None) -
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(*DESK, scope={"membership": "Recreation Membership", "customer": "Recreation Customer"})
+@require_perm("Recreation Visit", "recreation_desk", scope={'membership': 'Recreation Membership', 'customer': 'Recreation Customer'})
 def remove_family_member(membership: str, customer: str, note: str | None = None) -> dict:
 	return _member_change(membership, customer, False, note)
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Hotel Admin", scope={"membership": "Recreation Membership",
-                                     "customer": "Recreation Customer"})
+@require_perm("Recreation Facility", "recreation_setup", scope={'membership': 'Recreation Membership', 'customer': 'Recreation Customer'})
 def transfer_membership(membership: str, customer: str, note: str | None = None) -> dict:
 	"""Give the membership to another customer at the property, as it is:
 	same dates, visits used and family members. Manager only; the history

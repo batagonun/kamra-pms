@@ -23,7 +23,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 from kamra.service_accounts import ROLE
 
 HOLD_ACTION = "guest_ai_hold"
@@ -71,7 +71,7 @@ def _status(res) -> dict:
 
 
 @frappe.whitelist()
-@require_roles(ROLE)
+@require_perm("Kamra Service Account", "guest_booking")
 def search(property: str, check_in_date: str, check_out_date: str,
            adults: int = 2, children: int = 0, child_ages=None,
            voucher_code: str | None = None):
@@ -85,7 +85,7 @@ def search(property: str, check_in_date: str, check_out_date: str,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(ROLE)
+@require_perm("Kamra Service Account", "guest_booking")
 def hold(property: str, room_type: str, check_in_date: str, check_out_date: str,
          guest_name: str, phone: str, email: str = "", adults: int = 2,
          children: int = 0, child_ages=None, meal_plan: str = "",
@@ -114,7 +114,7 @@ def hold(property: str, room_type: str, check_in_date: str, check_out_date: str,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(ROLE)
+@require_perm("Kamra Service Account", "guest_booking")
 def payment_link(reservation: str):
 	"""A payment link for the advance still due on this booking."""
 	_throttle("pay")
@@ -133,7 +133,7 @@ def payment_link(reservation: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(ROLE)
+@require_perm("Kamra Service Account", "guest_booking")
 def confirm(reservation: str):
 	"""Confirm the booking - only once the property's policy is met: the
 	advance is paid, or nothing was due now. Never on the model's say-so."""
@@ -151,7 +151,7 @@ def confirm(reservation: str):
 
 
 @frappe.whitelist()
-@require_roles(ROLE)
+@require_perm("Kamra Service Account", "guest_booking")
 def status(reservation: str):
 	"""Where a booking this connection made stands."""
 	_throttle("read")

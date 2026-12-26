@@ -251,7 +251,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Folio",
@@ -278,7 +278,9 @@
    "approve": 1,
    "handle_allowances": 1,
    "correct_charges": 1,
-   "exempt_tax": 1
+   "exempt_tax": 1,
+   "fix_charge_lines": 1,
+   "settle_no_show_credit": 1
   },
   {
    "create": 1,
@@ -298,7 +300,9 @@
    "approve": 1,
    "handle_allowances": 1,
    "correct_charges": 1,
-   "exempt_tax": 1
+   "exempt_tax": 1,
+   "fix_charge_lines": 1,
+   "settle_no_show_credit": 1
   },
   {
    "create": 1,
@@ -311,7 +315,9 @@
    "bill": 1,
    "find_invoices": 1,
    "view_folio": 1,
-   "handle_allowances": 1
+   "handle_allowances": 1,
+   "fix_charge_lines": 1,
+   "settle_no_show_credit": 1
   },
   {
    "create": 1,
@@ -329,7 +335,9 @@
    "approve": 1,
    "handle_allowances": 1,
    "correct_charges": 1,
-   "exempt_tax": 1
+   "exempt_tax": 1,
+   "fix_charge_lines": 1,
+   "settle_no_show_credit": 1
   },
   {
    "create": 1,
@@ -343,7 +351,9 @@
    "find_invoices": 1,
    "issue_credit_note": 1,
    "post_from_pos": 1,
-   "view_folio": 1
+   "view_folio": 1,
+   "fix_charge_lines": 1,
+   "settle_no_show_credit": 1
   },
   {
    "read": 1,

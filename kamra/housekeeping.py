@@ -12,7 +12,7 @@ today pings the front desk that the room is ready.
 import frappe
 from frappe.utils import get_datetime, now_datetime, time_diff_in_seconds
 
-from kamra.authz import assert_property_access, require_perm, require_roles
+from kamra.authz import assert_property_access, require_perm
 from kamra.kamra.doctype.housekeeping_task.housekeeping_task import sla_minutes
 
 HK_SUPERVISOR = "Housekeeping Supervisor"
@@ -127,7 +127,7 @@ def _wants(r: dict) -> tuple[str, str]:
 
 
 @frappe.whitelist()
-@require_roles("Front Desk", "Housekeeping", HK_SUPERVISOR, "Hotel Admin", "Kamra Agent")
+@require_perm("Room Discrepancy", "view_discrepancies")
 def room_discrepancies(property: str):
 	"""Rooms where the front office and housekeeping disagree now (the night
 	audit's room status check) that have no open case yet, and the open
@@ -151,7 +151,7 @@ def room_discrepancies(property: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Front Desk", "Housekeeping", HK_SUPERVISOR, "Hotel Admin")
+@require_perm("Room Discrepancy", "handle_discrepancies")
 def open_room_discrepancy(property: str, room: str, owner: str | None = None,
                           note: str = ""):
 	"""Open a case for a room the front office and housekeeping disagree on,
@@ -185,7 +185,7 @@ def open_room_discrepancy(property: str, room: str, owner: str | None = None,
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles("Front Desk", "Housekeeping", HK_SUPERVISOR, "Hotel Admin")
+@require_perm("Room Discrepancy", "handle_discrepancies")
 def close_room_discrepancy(case: str, reason: str):
 	"""Close a room status case with what was found (the reason is required)."""
 	from frappe import _
@@ -208,7 +208,7 @@ def close_room_discrepancy(case: str, reason: str):
 
 
 @frappe.whitelist(methods=["POST"])
-@require_roles(HK_SUPERVISOR, "Hotel Admin")
+@require_perm("Housekeeping Task", "fail_inspection")
 def hk_fail_inspection(task: str, reason: str):
 	"""A supervisor fails an inspection: the room goes back to Dirty and a
 	re-clean is handed to the attendant whose clean failed. The reason is
@@ -246,7 +246,7 @@ def _minutes(a, b) -> float:
 
 
 @frappe.whitelist()
-@require_roles(HK_SUPERVISOR, "Hotel Admin", "Kamra Agent")
+@require_perm("Housekeeping Task", "view_quality")
 def hk_quality(property: str, from_date: str | None = None, to_date: str | None = None):
 	"""Inspection pass rate and checkout-clean turn time (task made to task
 	done, in minutes) by attendant and by room type, over inspections and

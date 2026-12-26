@@ -806,7 +806,7 @@
 "Housekeeping",
 "Housekeeping Supervisor",
 "Kamra Agent",
-    "Kamra Service Account",
+"Kamra Service Account",
 "Night Auditor",
 "Revenue Manager",
 "System Manager"
@@ -2603,9 +2603,9 @@
 "System Manager"
 ],
 "inventory.cancel_stock_entry": [
- "Administrator",
- "Hotel Admin",
- "System Manager"
+"Administrator",
+"Hotel Admin",
+"System Manager"
 ],
 "inventory.delete_ingredient": [
 "Administrator",
@@ -2702,20 +2702,20 @@
 "System Manager"
 ],
 "inventory.stock_summary": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Front Desk",
- "Hotel Admin",
- "Kamra Agent",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
 ],
 "inventory.track_item_stock": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Hotel Admin",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Hotel Admin",
+"System Manager"
 ],
 "inventory.set_par_level": [
 "Administrator",
@@ -2734,11 +2734,11 @@
 "System Manager"
 ],
 "inventory.untrack_item_stock": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Hotel Admin",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Hotel Admin",
+"System Manager"
 ],
 "inventory.wastage_report": [
 "Administrator",
@@ -3320,31 +3320,31 @@
 "System Manager"
 ],
 "pos_refunds.refund_bill": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Front Desk",
- "Hotel Admin",
- "Kamra Agent",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
 ],
 "pos_refunds.refund_options": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Front Desk",
- "Hotel Admin",
- "Kamra Agent",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
 ],
 "pos_refunds.refund_quote": [
- "Administrator",
- "F&B Manager",
- "Finance",
- "Front Desk",
- "Hotel Admin",
- "Kamra Agent",
- "System Manager"
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
 ],
 "pos.accept_ticket": [
 "Administrator",
@@ -4309,6 +4309,725 @@
 "Front Desk",
 "Hotel Admin",
 "Kamra Agent",
+"System Manager"
+],
+"api.correct_folio_charge": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"api.post_discount": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"api.reverse_check_in": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"api.occupancy_on_books": [
+"Administrator",
+"Hotel Admin",
+"Revenue Manager",
+"System Manager"
+],
+"api.bulk_stays": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Night Auditor",
+"System Manager"
+],
+"apps.preview": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"apps.connect": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"apps.new_pairing_code": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"apps.disconnect": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"apps.list_apps": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"apps.property_profile": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"Kamra Service Account",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"banquet_ops.schedule_tasting": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Revenue Manager",
+"System Manager"
+],
+"banquet_ops.record_tasting": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Revenue Manager",
+"System Manager"
+],
+"banquet_ops.send_payment_link": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Revenue Manager",
+"System Manager"
+],
+"banquet_ops.equipment_calendar": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"Revenue Manager",
+"System Manager"
+],
+"channel_ari.request_full_sync": [
+"Administrator",
+"Hotel Admin",
+"Revenue Manager",
+"System Manager"
+],
+"channel_ari.outbox_status": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Revenue Manager",
+"System Manager"
+],
+"erpnext_bridge.preview_daily_journal": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"erpnext_bridge.post_daily_journal": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"erpnext_bridge.reverse_daily_journal": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"erpnext_bridge.sync_vendor_bills": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"erpnext_bridge.staff_employees": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"erpnext_bridge.link_employee": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"floors.add_rooms": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"golive.preview_rooms": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"golive.run_rooms": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"guest_booking.search": [
+"Administrator",
+"Hotel Admin",
+"Kamra Service Account",
+"System Manager"
+],
+"guest_booking.hold": [
+"Administrator",
+"Hotel Admin",
+"Kamra Service Account",
+"System Manager"
+],
+"guest_booking.payment_link": [
+"Administrator",
+"Hotel Admin",
+"Kamra Service Account",
+"System Manager"
+],
+"guest_booking.confirm": [
+"Administrator",
+"Hotel Admin",
+"Kamra Service Account",
+"System Manager"
+],
+"guest_booking.status": [
+"Administrator",
+"Hotel Admin",
+"Kamra Service Account",
+"System Manager"
+],
+"health.take_site_backup": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"housekeeping.room_discrepancies": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"System Manager"
+],
+"housekeeping.open_room_discrepancy": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"System Manager"
+],
+"housekeeping.close_room_discrepancy": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"System Manager"
+],
+"housekeeping.hk_fail_inspection": [
+"Administrator",
+"Hotel Admin",
+"Housekeeping Supervisor",
+"System Manager"
+],
+"housekeeping.hk_quality": [
+"Administrator",
+"Hotel Admin",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"System Manager"
+],
+"languages.set_disabled_ui_languages": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"ledger.ledger_detail": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Night Auditor",
+"System Manager"
+],
+"ledger.decide_city_ledger_payment": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"ledger.reverse_city_ledger_payment": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"ledger.set_city_ledger_dispute": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"ledger.city_ledger_history": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"night_audit.no_show_preview": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Night Auditor",
+"System Manager"
+],
+"night_audit.settle_no_show_credit": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"notifications.bell": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"notifications.open_one": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"notifications.mark_read": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"owners.desk": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"owners.save_owner": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"owners.owner_portal": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"owners.my_portal": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.my_overview": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.my_statement": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.add_owner_cost": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"owners.block_unit": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.release_block": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.book_unit": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"owners.set_unit_rate": [
+"Administrator",
+"Hotel Admin",
+"Owner",
+"System Manager"
+],
+"receivables.guests_owing": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Night Auditor",
+"System Manager"
+],
+"receivables.write_off_ar_bill": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"receivables.record_withholding_certificate": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"receivables.withheld_tax": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"Kamra Agent",
+"System Manager"
+],
+"recreation.desk": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.save_facility": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.save_plan": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.register_customer": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.sell_membership": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.renew_membership": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.freeze_membership": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.unfreeze_membership": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.extend_membership": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.check_in": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.check_out": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.verify": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.find": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.overview": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.revenue": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.facility_slots": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.book": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.arrive": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.confirm_booking": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.cancel_booking": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.bookings": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.save_treatment": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.save_therapist": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.spa_setup": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.entry_pass": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.check_in_by_pass": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.receipt": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.report": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.membership_ledger": [
+"Administrator",
+"F&B Manager",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.therapist_day": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.treatment_availability": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.corporate_accounts": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.add_family_member": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.remove_family_member": [
+"Administrator",
+"F&B Manager",
+"Front Desk",
+"Hotel Admin",
+"System Manager"
+],
+"recreation.transfer_membership": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"reports.business_date": [
+"Administrator",
+"Finance",
+"Front Desk",
+"Hotel Admin",
+"Housekeeping",
+"Housekeeping Supervisor",
+"Kamra Agent",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"reports.kpi_snapshots": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"Kamra Agent",
+"Night Auditor",
+"Revenue Manager",
+"System Manager"
+],
+"reports.booking_link_sources": [
+"Administrator",
+"Front Desk",
+"Hotel Admin",
+"Kamra Agent",
+"Revenue Manager",
+"System Manager"
+],
+"statements.email_statements_bulk": [
+"Administrator",
+"Finance",
+"Hotel Admin",
+"System Manager"
+],
+"telemetry.telemetry_status": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"telemetry.set_telemetry": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"telemetry.save_registration": [
+"Administrator",
+"Hotel Admin",
+"System Manager"
+],
+"telemetry.remove_registration": [
+"Administrator",
+"Hotel Admin",
 "System Manager"
 ]
 }

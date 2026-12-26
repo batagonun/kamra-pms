@@ -33,7 +33,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_days, date_diff, getdate, nowdate
 
-from kamra.authz import require_roles
+from kamra.authz import require_perm
 from kamra.pricing import price_cache
 
 ARI_HORIZON_DAYS = 500  # the full sync and the nightly sweep
@@ -830,7 +830,7 @@ def queue_full_sync(conn) -> None:
 
 
 @frappe.whitelist()
-@require_roles("Revenue Manager", "Hotel Admin")
+@require_perm("Channel ARI Outbox", "full_sync")
 def request_full_sync(connection: str, confirm: int = 0) -> dict:
 	"""The full sync button: {"queued": True}, or {"needs_confirm": True,
 	"last_full_sync"} when the last one is less than 24 h old and confirm is
@@ -846,7 +846,7 @@ def request_full_sync(connection: str, confirm: int = 0) -> dict:
 
 
 @frappe.whitelist()
-@require_roles("Revenue Manager", "Hotel Admin", "Front Desk")
+@require_perm("Channel ARI Outbox", "view_outbox")
 def outbox_status(connection: str) -> dict:
 	"""The connection panel: whether the connection goes through the outbox,
 	rows waiting and failed, pauses per kind (s) and the last push and full

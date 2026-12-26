@@ -66,7 +66,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-04 12:00:00.000000",
+ "modified": "2026-12-26 22:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Kamra Notification",
@@ -76,12 +76,49 @@
    "delete": 1,
    "read": 1,
    "report": 1,
-   "role": "System Manager"
+   "role": "System Manager",
+   "read_bell": 1
   },
   {
    "read": 1,
    "report": 1,
-   "role": "Hotel Admin"
+   "role": "Hotel Admin",
+   "read_bell": 1
+  },
+  {
+   "role": "F&B Manager",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Finance",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Front Desk",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Housekeeping",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Housekeeping Supervisor",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Night Auditor",
+   "select": 1,
+   "read_bell": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "select": 1,
+   "read_bell": 1
   }
  ],
  "row_format": "Dynamic",
