@@ -99,6 +99,7 @@ jobs:
 
       - name: Every test module, one by one
         run: |
+          set +e  # keep going past a failing module: this is a baseline
           cd frappe-bench
           mkdir -p ../results
           for f in "${GITHUB_WORKSPACE}"/apps/kamra/kamra/tests/test_*.py; do
