@@ -15,6 +15,9 @@ on:
       kamra_ref:
         description: "kamra branch to package"
         default: develop
+      upgrade_from_run:
+        description: "run id of an earlier KAMRA-Setup to upgrade from (empty: skip)"
+        default: ""
   pull_request:
     paths:
       - "deploy/windows/**"
@@ -247,5 +250,39 @@ jobs:
             if (Test-Path $f) { Write-Host "`n----- $f"; Get-Content $f -Tail 120 }
           }
           wsl.exe -l -v 2>$null
+          wsl.exe -d KAMRA -u root -- bash -c "tail -n 40 /var/log/kamra/*.log" 2>$null
+          exit 0
+
+  upgrade:
+    name: Upgrade from an earlier installer (backup, new install, restore)
+    needs: windows
+    if: ${{ inputs.upgrade_from_run != '' }}
+    runs-on: windows-2022
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: KAMRA-Setup
+          path: new
+      - uses: actions/download-artifact@v4
+        with:
+          name: KAMRA-Setup
+          path: old
+          run-id: ${{ inputs.upgrade_from_run }}
+          github-token: ${{ github.token }}
+      - name: Upgrade test
+        shell: pwsh
+        run: deploy/windows/tests/upgrade.ps1 -Old old\KAMRA-Setup.exe -New new\KAMRA-Setup.exe
+      - name: Logs
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($f in "$env:TEMP\kamra-old.log", "$env:TEMP\kamra-new.log", "$env:LOCALAPPDATA\KAMRA\logs\launcher.log") {
+            if (Test-Path $f) { Write-Host "`n----- $f"; Get-Content $f -Tail 80 }
+          }
           wsl.exe -d KAMRA -u root -- bash -c "tail -n 40 /var/log/kamra/*.log" 2>$null
           exit 0

@@ -2,7 +2,7 @@ import { KeyRound } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import {
-  login, loginWithCode, requestPasswordReset, serverError, signInOptions, ssoStartUrl,
+  login, loginWithCode, requestPasswordReset, serverError, signInOptions, ssoStartUrl, tempPasswordRefusal,
   type CodeStep, type SignInOptions,
 } from "../lib/api"
 import { asset } from "../lib/asset"
@@ -80,8 +80,17 @@ export default function Login(props: {
       // route (LoginPage.onSuccess).
       sessionStorage.removeItem("kamra_session_ended")
       props.onSuccess()
-    } catch {
-      setError(t("Wrong email, username, or password."))
+    } catch (e) {
+      const temp = tempPasswordRefusal(e)
+      setError(
+        temp === "used"
+          ? t("This temporary password was already used. Ask your manager for a new one.")
+          : temp === "expired"
+            ? t("This temporary password has expired. Ask your manager for a new one.")
+            : temp === "locked"
+              ? t("Too many wrong tries. Ask your manager for a new temporary password.")
+              : t("Wrong email, username, or password."),
+      )
     } finally {
       setBusy(false)
     }

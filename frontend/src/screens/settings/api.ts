@@ -94,10 +94,20 @@ export interface StaffRow {
   editable: boolean
   job_title?: string
   user_image?: string | null
+  /** set for staff who sign in with a username (and no real email) */
+  username?: string
+  /** the 4-digit temporary password: waiting to be used, expired, used
+   *  (they still have to choose their own) or locked after wrong tries */
+  temp_password?: "none" | "waiting" | "expired" | "used" | "locked"
 }
 
 export interface StaffInput {
+  /** the existing person's account; empty when adding someone */
+  user?: string
   email: string
+  username: string
+  /** 4 digits, works once for 24 hours; empty = leave the password alone */
+  temp_password: string
   full_name: string
   job_title: string
   roles: string[]
@@ -122,7 +132,9 @@ export const listStaff = () =>
 export const saveStaff = (s: StaffInput) =>
   call("kamra.staff.save_staff", {
     property: getCurrentProperty(),
-    email: s.email,
+    email: s.user || s.email,
+    username: s.user ? undefined : s.username || undefined,
+    temp_password: s.temp_password || undefined,
     full_name: s.full_name,
     job_title: s.job_title,
     roles: s.roles,

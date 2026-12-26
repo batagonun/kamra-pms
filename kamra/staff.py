@@ -16,6 +16,7 @@ Property access is Frappe User Permissions on Property - the same thing
 """
 
 import json
+import re
 
 import frappe
 from frappe import _
@@ -148,7 +149,8 @@ def list_staff(property: str) -> list:
 		"User",
 		filters={"name": ("in", list(by_user)), "user_type": "System User"},
 		fields=["name", "full_name", "email", "enabled", "last_login",
-		        "last_active", "user_image", "kamra_job_title"],
+		        "last_active", "user_image", "kamra_job_title", "username",
+		        "kamra_temp_password_state", "kamra_temp_password_until"],
 		order_by="enabled desc, full_name asc")
 	perms: dict[str, list] = {}
 	for p in frappe.get_all("User Permission",
@@ -166,7 +168,11 @@ def list_staff(property: str) -> list:
 		roles = [r for r in names if r in by_user[u.name]]
 		is_it_user = any(r in IT_ONLY for r in roles)
 		out.append({
-			"user": u.name, "full_name": u.full_name or "", "email": u.email or u.name,
+			"user": u.name, "full_name": u.full_name or "",
+			# a staff member added with a username only has a made-up address
+			"email": "" if is_username_only(u.email or u.name) else (u.email or u.name),
+			"username": u.username or "",
+			"temp_password": _temp_password_state(u),
 			"job_title": u.kamra_job_title or "",
 			"enabled": u.enabled, "roles": roles, "properties": props,
 			"last_login": str(u.last_login) if u.last_login else None,
@@ -187,17 +193,59 @@ def _parse_list(val) -> list | None:
 	return [v for v in val if v]
 
 
+# staff added with a username only get an address here: Frappe needs one,
+# and no mail is ever sent to it
+USERNAME_ONLY_DOMAIN = "staff.kamra.local"
+USERNAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,29}$")
+
+
+def is_username_only(email: str | None) -> bool:
+	return bool(email) and email.lower().endswith("@" + USERNAME_ONLY_DOMAIN)
+
+
+def _temp_password_state(u) -> str:
+	"""none, waiting (set, not used yet), expired, used (must choose their own) or locked."""
+	from frappe.utils import get_datetime, now_datetime
+	state = u.get("kamra_temp_password_state") or ""
+	if state == "Pending":
+		until = u.get("kamra_temp_password_until")
+		return "expired" if until and get_datetime(until) < now_datetime() else "waiting"
+	return {"Used": "used", "Locked": "locked"}.get(state, "none")
+
+
+def _allow_username_sign_in() -> None:
+	if not frappe.db.get_single_value("System Settings", "allow_login_using_user_name"):
+		frappe.db.set_single_value("System Settings", "allow_login_using_user_name", 1)
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Property", "configure")
 @rate_limit(limit=120, seconds=3600)
-def save_staff(property: str, email: str, full_name: str, roles, properties=None,
-               enabled=1, send_welcome=0, job_title=None) -> dict:
+def save_staff(property: str, email: str | None = None, full_name: str = "", roles=None,
+               properties=None, enabled=1, send_welcome=0, job_title=None,
+               username: str | None = None, temp_password: str | None = None) -> dict:
 	"""Add a person, or change an existing person's roles, property access,
-	job title and whether they can sign in. Your own record: name only."""
+	job title and whether they can sign in. Your own record: name only.
+
+	`username` lets someone with no email sign in. `temp_password` (4 digits)
+	is a one-time password for 24 hours (kamra.temp_password); a new person
+	needs one unless they get the email link."""
 	it = _caller_is_it()
 	me = frappe.session.user
 	email = (email or "").strip().lower()
+	username = (username or "").strip().lower()
 	full_name = (full_name or "").strip()
+	pin = str(temp_password or "").strip()
+	if pin:
+		from kamra.temp_password import check_pin
+		pin = check_pin(pin)
+	if username and not USERNAME.match(username):
+		frappe.throw(_("A username is 3 to 30 letters or digits (a-z, 0-9, dot, dash), "
+		               "starting with a letter or digit."))
+	if not email:
+		if not username:
+			frappe.throw(_("Enter a username or an email address."))
+		email = f"{username}@{USERNAME_ONLY_DOMAIN}"
 	if not validate_email_address(email):
 		frappe.throw(_("Enter a valid email address."))
 	if not full_name:
@@ -259,12 +307,20 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 				and str(job_title).strip()[:140] != (user.kamra_job_title or ""):
 			frappe.throw(_("You can't change your own job title - ask another admin."),
 			             frappe.PermissionError)
+		if email == me.lower() and pin:
+			frappe.throw(_("Change your own password from your profile."), frappe.PermissionError)
 	else:
 		held = []
+		if username and frappe.db.exists("User", {"username": username}):
+			frappe.throw(_("The username {0} is taken.").format(username))
+		if is_username_only(email) and not pin:
+			frappe.throw(_("Give them a temporary password, or an email address for a link."))
 		user = frappe.get_doc({
 			"doctype": "User", "email": email, "first_name": full_name,
 			"user_type": "System User", "send_welcome_email": 0, "enabled": 1,
 		})
+		if username:
+			user.username = username
 
 	if not it:
 		gained = set(want_roles) - set(held)
@@ -315,8 +371,18 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 		                "for_value": p, "apply_to_all_doctypes": 1}).insert(ignore_permissions=True)
 
 	# the welcome mail is a set-your-password link: none where passwords are off
-	if not exists and str(send_welcome).lower() in ("1", "true") and not password_login_off():
+	if not exists and not pin and str(send_welcome).lower() in ("1", "true") \
+			and not password_login_off():
 		user.send_welcome_mail_to_user()
+
+	temp_until = None
+	if pin:
+		if password_login_off():
+			frappe.throw(_("Password sign-in is turned off on this site."), frappe.PermissionError)
+		if username or user.username:
+			_allow_username_sign_in()
+		from kamra.temp_password import issue
+		temp_until = issue(email, pin)
 
 	after = {"roles": want_roles, "properties": want_props, "enabled": user.enabled}
 	from kamra.savings import log_action
@@ -324,7 +390,11 @@ def save_staff(property: str, email: str, full_name: str, roles, properties=None
 	           property=property,
 	           rationale=f"{'Added' if not exists else 'Changed access for'} {full_name} <{email}>",
 	           before_snapshot=before if exists else None, after_snapshot=after)
-	return {"ok": True, "user": email, "created": not exists}
+	if pin:
+		log_action("staff_temp_password", "User", email, property=property,
+		           rationale=f"Temporary password set for {full_name}, valid until {temp_until}")
+	return {"ok": True, "user": email, "created": not exists,
+	        "username": user.username or "", "temp_password_until": temp_until}
 
 
 @frappe.whitelist()

@@ -251,6 +251,23 @@ export async function updatePassword(opts: {
   announceSessionChange()
 }
 
+/** After signing in with a temporary password: the person's own password
+ *  (kamra.temp_password.set_own_password). */
+export async function setOwnPassword(newPassword: string) {
+  await call("kamra.temp_password.set_own_password", { new_password: newPassword })
+}
+
+/** Why a sign-in with a temporary password was refused (kamra.temp_password):
+ *  "used", "expired" or "locked"; null for any other failed sign-in. */
+export function tempPasswordRefusal(e: unknown): string | null {
+  try {
+    const body = JSON.parse(String((e as { body?: string })?.body ?? ""))
+    return typeof body?.kamra_temp_password === "string" ? body.kamra_temp_password : null
+  } catch {
+    return null
+  }
+}
+
 /** A raw POST (a multipart upload, or a stream read as it arrives) that
  *  refreshes a stale CSRF token once, like doFetch. A JSON body is sent as
  *  JSON; a FormData body lets the browser set the multipart boundary. */
@@ -434,6 +451,8 @@ export interface WhoAmI {
   /** {doctype: [permission types]} from Frappe's role permissions
    *  (Role Permission Manager). Missing on an older server. */
   can?: Record<string, string[]>
+  /** signed in with a temporary password: choose your own first */
+  must_change_password?: boolean
 }
 
 export const whoami = () => call<WhoAmI>("kamra.api.whoami")

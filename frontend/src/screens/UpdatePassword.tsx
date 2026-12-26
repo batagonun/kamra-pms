@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { serverError, signInOptions, updatePassword } from "../lib/api"
+import { serverError, setOwnPassword, signInOptions, updatePassword } from "../lib/api"
 import { asset } from "../lib/asset"
 import { useAuth } from "../lib/auth"
 import { useT, t as translate } from "../lib/i18n"
@@ -16,12 +16,14 @@ const inputCls =
 
 export default function UpdatePassword() {
   const { t } = useT()
-  const { status, refresh } = useAuth()
+  const { status, refresh, mustChangePassword, signOut } = useAuth()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const key = (params.get("key") || "").trim()
   const expired = params.get("password_expired") === "true"
   const byKey = Boolean(key)
+  // signed in with a temporary password: no current password to ask for
+  const first = !byKey && status === "authed" && mustChangePassword
 
   const [oldPwd, setOldPwd] = useState("")
   const [pwd, setPwd] = useState("")
@@ -86,11 +88,15 @@ export default function UpdatePassword() {
     setBusy(true)
     setError(null)
     try {
-      await updatePassword({
-        new_password: pwd,
-        key: byKey ? key : undefined,
-        old_password: byKey ? undefined : oldPwd,
-      })
+      if (first) {
+        await setOwnPassword(pwd)
+      } else {
+        await updatePassword({
+          new_password: pwd,
+          key: byKey ? key : undefined,
+          old_password: byKey ? undefined : oldPwd,
+        })
+      }
       setDone(true)
       await refresh()
       if (import.meta.env.PROD) {
@@ -108,16 +114,20 @@ export default function UpdatePassword() {
   return (
     <Shell>
       <h1 className="mb-1 text-lg font-semibold text-[#1C3F38]">
-        {expired
-          ? t("Your password has expired")
-          : byKey
-            ? t("Choose a new password")
-            : t("Change password")}
+        {first
+          ? t("Choose your own password")
+          : expired
+            ? t("Your password has expired")
+            : byKey
+              ? t("Choose a new password")
+              : t("Change password")}
       </h1>
       <p className="mb-4 text-sm text-[#6f7a71]">
-        {byKey
-          ? t("Pick a password you have not used on this hotel before.")
-          : t("Enter your current password, then the new one twice.")}
+        {first
+          ? t("You signed in with a temporary password. Choose your own to go on. Use at least 8 letters and digits.")
+          : byKey
+            ? t("Pick a password you have not used on this hotel before.")
+            : t("Enter your current password, then the new one twice.")}
       </p>
 
       <form
@@ -127,7 +137,7 @@ export default function UpdatePassword() {
           submit()
         }}
       >
-        {!byKey && (
+        {!byKey && !first && (
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-[#3f4941]">
               {t("Current password")}
@@ -188,7 +198,7 @@ export default function UpdatePassword() {
             mismatch ||
             !pwd ||
             !confirm ||
-            (!byKey && !oldPwd)
+            (!byKey && !first && !oldPwd)
           }
           type="submit"
         >
@@ -196,7 +206,15 @@ export default function UpdatePassword() {
         </Button>
       </form>
 
-      {!byKey && (
+      {first ? (
+        <button
+          type="button"
+          onClick={() => void signOut()}
+          className="mt-4 inline-block text-sm text-[#6f7a71] hover:text-[#1E7B4F]"
+        >
+          {t("Sign out")}
+        </button>
+      ) : !byKey && (
         <Link
           to="/"
           className="mt-4 inline-block text-sm text-[#6f7a71] hover:text-[#1E7B4F]"

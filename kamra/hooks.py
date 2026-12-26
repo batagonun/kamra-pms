@@ -288,6 +288,11 @@ website_redirects = [
 after_install = "kamra.install.after_install"
 after_migrate = ["kamra.install.after_migrate"]
 
+# A temporary 4-digit password from Staff & access: 24 hours, one sign-in,
+# MAX_FAILS wrong tries, then the person chooses their own (kamra.temp_password)
+before_login = ["kamra.temp_password.before_login"]
+on_login = ["kamra.temp_password.on_login"]
+
 # Uninstallation
 # ------------
 
@@ -662,6 +667,8 @@ auth_hooks = [
 	"kamra.service_accounts.enforce_scope",
 	# a switched-off account is refused and signed out on its next request
 	"kamra.session_guard.refuse_disabled_user",
+	# signed in with a temporary password: choose your own before anything else
+	"kamra.temp_password.require_own_password",
 ]
 
 # Automatically update python controller files with type annotations for this app.
