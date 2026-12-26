@@ -34,13 +34,30 @@ MEAL_PLANS = ("RO", "BB", "HB", "FB")
 USAGES = ("STAY", "DU")
 
 
-class PricingRefused(Exception):
-	"""A night that cannot be priced under the policy. `code` is the
-	contract's rejection code where one applies."""
+# why a night is refused, and the contract 0.4 rejection code a message
+# carrying it would get (None: KAMRA refuses it before anything is sent;
+# proposed to the contract in the notes on 0.4)
+REASONS = {
+	"NOT_APPROVED": "E06",  # a plan version that is not approved or not known
+	"UNKNOWN_CODE": "E06",
+	"CONTRACT_PARTY": "E11",  # a contract plan without its party
+	"CONTRACT_DATES": "E11",  # the party's contract does not cover the night
+	"CONTRACT_DISCOUNT": "E11",
+	"NO_BASE_PRICE": None,  # no PO price: no GAF / RPO price, no substitute
+	"BASE_MISMATCH": "E06",  # another hotel's, meal plan's or usage's base
+	"LOOP": "E06",
+	"BAD_DISCOUNT": "E06",
+}
 
-	def __init__(self, code: str, message: str):
+
+class PricingRefused(Exception):
+	"""A night that cannot be priced under the policy. `reason` is one of
+	REASONS; `contract_code` the contract's rejection code for it, if any."""
+
+	def __init__(self, reason: str, message: str):
 		super().__init__(message)
-		self.code = code
+		self.reason = reason
+		self.contract_code = REASONS.get(reason)
 
 
 def round_half_away(numerator: int, denominator: int) -> int:
@@ -121,18 +138,18 @@ def _chain(version: PlanVersion, versions: dict) -> list[PlanVersion]:
 	seen, out, v = set(), [], version
 	while v is not None:
 		if v.name in seen:
-			raise PricingRefused("E11", f"rate plan {version.name} derives from itself")
+			raise PricingRefused("LOOP", f"rate plan {version.name} derives from itself")
 		seen.add(v.name)
 		out.append(v)
 		if not v.base_version:
 			break
 		parent = versions.get(v.base_version)
 		if parent is None:
-			raise PricingRefused("E05", f"{v.name}: base version {v.base_version} not found")
+			raise PricingRefused("BASE_MISMATCH", f"{v.name}: base version {v.base_version} not found")
 		if parent.property != v.property:
-			raise PricingRefused("E05", f"{v.name}: base plan belongs to another hotel")
+			raise PricingRefused("BASE_MISMATCH", f"{v.name}: base plan belongs to another hotel")
 		if parent.meal_plan != v.meal_plan or parent.usage != v.usage:
-			raise PricingRefused("E05", f"{v.name}: base plan is for another meal plan or usage")
+			raise PricingRefused("BASE_MISMATCH", f"{v.name}: base plan is for another meal plan or usage")
 		v = parent
 	return out
 
@@ -146,22 +163,22 @@ def price_night(version: PlanVersion, versions: dict, tariff_of, night: str,
 	night, or None when it has none. `party`: the company or agency booking a
 	contract plan."""
 	if version.status != "Approved":
-		raise PricingRefused("E06", f"{version.name} is not approved")
+		raise PricingRefused("NOT_APPROVED", f"{version.name} is not approved")
 	if version.meal_plan not in MEAL_PLANS or version.usage not in USAGES:
-		raise PricingRefused("E06", f"{version.name}: unknown meal plan or usage")
+		raise PricingRefused("UNKNOWN_CODE", f"{version.name}: unknown meal plan or usage")
 	if version.category in CONTRACT:
 		if not party or party != version.contract_party:
-			raise PricingRefused("E07", f"{version.name} is sold only to {version.contract_party}")
+			raise PricingRefused("CONTRACT_PARTY", f"{version.name} is sold only to {version.contract_party}")
 		if (version.contract_from and night < version.contract_from) or (
 				version.contract_to and night > version.contract_to):
-			raise PricingRefused("E07", f"{version.name}: the contract does not cover {night}")
+			raise PricingRefused("CONTRACT_DATES", f"{version.name}: the contract does not cover {night}")
 		if version.base_version or version.discount_bp:
-			raise PricingRefused("E05", f"{version.name}: a contract plan has its own prices")
+			raise PricingRefused("CONTRACT_DISCOUNT", f"{version.name}: a contract plan has its own prices")
 	chain = _chain(version, versions)
 	root = chain[-1]
 	reference = tariff_of(root.name, night)
 	if reference is None:
-		raise PricingRefused("E05", f"no {root.category} price on {night} ({root.name})")
+		raise PricingRefused("NO_BASE_PRICE", f"no {root.category} price on {night} ({root.name})")
 	agreed, discount = reference, {}
 	# a parent's discount first, then its child's (GAF and RPO derive straight
 	# from PO, so in practice one step)
@@ -178,9 +195,9 @@ def price_night(version: PlanVersion, versions: dict, tariff_of, night: str,
 def _derive(t: Tariff, v: PlanVersion) -> tuple[Tariff, dict]:
 	bp = int(v.discount_bp or 0)
 	if bp < 0 or bp >= BP:
-		raise PricingRefused("E06", f"{v.name}: discount out of range")
+		raise PricingRefused("BAD_DISCOUNT", f"{v.name}: discount out of range")
 	if v.category in CONTRACT and bp:
-		raise PricingRefused("E05", f"{v.name}: no RPO discount on a contract plan")
+		raise PricingRefused("CONTRACT_DISCOUNT", f"{v.name}: no RPO discount on a contract plan")
 	off = {}
 
 	def take(name, amount):

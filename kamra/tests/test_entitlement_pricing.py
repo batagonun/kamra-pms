@@ -39,7 +39,7 @@ def test_shared_case(case):
 	if "refused" in case:
 		with pytest.raises(PricingRefused) as e:
 			price_night(v, VERSIONS, tariff_of, case["night"], case.get("party"))
-		assert e.value.code == case["refused"]
+		assert e.value.reason == case["refused"]
 		return
 	p = price_night(v, VERSIONS, tariff_of, case["night"], case.get("party"))
 	a = p.agreed
@@ -90,7 +90,8 @@ def test_a_contract_plan_never_takes_a_discount():
 	v = PlanVersion("C", "TA", "A", "HB", contract_party="NILE", discount_bp=2000)
 	with pytest.raises(PricingRefused) as e:
 		price_night(v, {}, lambda n, d: Tariff(1), "2027-01-01", "NILE")
-	assert e.value.code == "E05"
+	assert e.value.reason == "CONTRACT_DISCOUNT"
+	assert e.value.contract_code == "E11"
 
 
 def test_the_layers_stay_apart():

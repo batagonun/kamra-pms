@@ -1,47 +1,292 @@
 {
  "contract_version": "0.4",
  "amount_unit": "minor",
- "note": "Shared price cases for WAFY and KAMRA (contract 0.4, section 3 reference example and rule cases). Synthetic figures. Amounts in piasters. Both systems must give exactly these numbers.",
+ "note": "Shared price cases for WAFY and KAMRA (contract 0.4, section 3 reference example and rule cases). Synthetic figures. Amounts in piasters. Both systems must give exactly these numbers. A refused case names the reason; the contract code for it is in kamra.entitlement_pricing.REASONS.",
  "tariffs": {
-  "A-PO-BB": {"accommodation": 120000, "meals": {"breakfast": 30000}, "extra_bed": 30000, "child": 5000, "infant": 2000},
-  "B-PO-BB": {"accommodation": 160000, "meals": {"breakfast": 36000}, "extra_bed": 30000, "child": 5000, "infant": 2000},
-  "A-PO-RO": {"accommodation": 100001, "meals": {}, "extra_bed": 0, "child": 0, "infant": 0},
-  "A-TA-NILE-HB": {"accommodation": 110000, "meals": {"breakfast": 30000, "dinner": 40000}, "extra_bed": 25000, "child": 4000, "infant": 0}
+  "A-PO-BB": {
+   "accommodation": 120000,
+   "meals": {
+    "breakfast": 30000
+   },
+   "extra_bed": 30000,
+   "child": 5000,
+   "infant": 2000
+  },
+  "B-PO-BB": {
+   "accommodation": 160000,
+   "meals": {
+    "breakfast": 36000
+   },
+   "extra_bed": 30000,
+   "child": 5000,
+   "infant": 2000
+  },
+  "A-PO-RO": {
+   "accommodation": 100001,
+   "meals": {},
+   "extra_bed": 0,
+   "child": 0,
+   "infant": 0
+  },
+  "A-TA-NILE-HB": {
+   "accommodation": 110000,
+   "meals": {
+    "breakfast": 30000,
+    "dinner": 40000
+   },
+   "extra_bed": 25000,
+   "child": 4000,
+   "infant": 0
+  },
+  "A-PO-HB-ODD": {
+   "accommodation": 100000,
+   "meals": {
+    "breakfast": 30006
+   },
+   "extra_bed": 0,
+   "child": 0,
+   "infant": 0
+  }
  },
  "versions": {
-  "A-PO-BB": {"category": "PO", "property": "A", "meal_plan": "BB"},
-  "B-PO-BB": {"category": "PO", "property": "B", "meal_plan": "BB"},
-  "A-GAF-BB": {"category": "GAF", "property": "A", "meal_plan": "BB", "base_version": "A-PO-BB", "discount_bp": 0},
-  "B-GAF-BB": {"category": "GAF", "property": "B", "meal_plan": "BB", "base_version": "B-PO-BB", "discount_bp": 0},
-  "A-RPO-BB-ACC": {"category": "RPO", "property": "A", "meal_plan": "BB", "base_version": "A-PO-BB", "discount_bp": 2000},
-  "B-RPO-BB-ACC": {"category": "RPO", "property": "B", "meal_plan": "BB", "base_version": "B-PO-BB", "discount_bp": 2000},
-  "A-RPO-BB-PKG": {"category": "RPO", "property": "A", "meal_plan": "BB", "base_version": "A-PO-BB", "discount_bp": 2000, "discount_package_meals": true},
-  "B-RPO-BB-PKG": {"category": "RPO", "property": "B", "meal_plan": "BB", "base_version": "B-PO-BB", "discount_bp": 2000, "discount_package_meals": true},
-  "A-RPO-BB-EXT": {"category": "RPO", "property": "A", "meal_plan": "BB", "base_version": "A-PO-BB", "discount_bp": 2000, "discount_extras": true},
-  "A-PO-RO": {"category": "PO", "property": "A", "meal_plan": "RO"},
-  "A-RPO-RO-PKG": {"category": "RPO", "property": "A", "meal_plan": "RO", "base_version": "A-PO-RO", "discount_bp": 2000, "discount_package_meals": true},
-  "A-TA-NILE-HB": {"category": "TA", "property": "A", "meal_plan": "HB", "contract_party": "NILE", "contract_from": "2027-01-01", "contract_to": "2027-06-30"},
-  "B-RPO-FROM-A": {"category": "RPO", "property": "B", "meal_plan": "BB", "base_version": "A-PO-BB", "discount_bp": 2000},
-  "A-GAF-LOOP-1": {"category": "GAF", "property": "A", "meal_plan": "BB", "base_version": "A-GAF-LOOP-2"},
-  "A-GAF-LOOP-2": {"category": "GAF", "property": "A", "meal_plan": "BB", "base_version": "A-GAF-LOOP-1"}
+  "A-PO-BB": {
+   "category": "PO",
+   "property": "A",
+   "meal_plan": "BB"
+  },
+  "B-PO-BB": {
+   "category": "PO",
+   "property": "B",
+   "meal_plan": "BB"
+  },
+  "A-GAF-BB": {
+   "category": "GAF",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-PO-BB",
+   "discount_bp": 0
+  },
+  "B-GAF-BB": {
+   "category": "GAF",
+   "property": "B",
+   "meal_plan": "BB",
+   "base_version": "B-PO-BB",
+   "discount_bp": 0
+  },
+  "A-RPO-BB-ACC": {
+   "category": "RPO",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-PO-BB",
+   "discount_bp": 2000
+  },
+  "B-RPO-BB-ACC": {
+   "category": "RPO",
+   "property": "B",
+   "meal_plan": "BB",
+   "base_version": "B-PO-BB",
+   "discount_bp": 2000
+  },
+  "A-RPO-BB-PKG": {
+   "category": "RPO",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-PO-BB",
+   "discount_bp": 2000,
+   "discount_package_meals": true
+  },
+  "B-RPO-BB-PKG": {
+   "category": "RPO",
+   "property": "B",
+   "meal_plan": "BB",
+   "base_version": "B-PO-BB",
+   "discount_bp": 2000,
+   "discount_package_meals": true
+  },
+  "A-RPO-BB-EXT": {
+   "category": "RPO",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-PO-BB",
+   "discount_bp": 2000,
+   "discount_extras": true
+  },
+  "A-PO-RO": {
+   "category": "PO",
+   "property": "A",
+   "meal_plan": "RO"
+  },
+  "A-RPO-RO-PKG": {
+   "category": "RPO",
+   "property": "A",
+   "meal_plan": "RO",
+   "base_version": "A-PO-RO",
+   "discount_bp": 2000,
+   "discount_package_meals": true
+  },
+  "A-TA-NILE-HB": {
+   "category": "TA",
+   "property": "A",
+   "meal_plan": "HB",
+   "contract_party": "NILE",
+   "contract_from": "2027-01-01",
+   "contract_to": "2027-06-30"
+  },
+  "B-RPO-FROM-A": {
+   "category": "RPO",
+   "property": "B",
+   "meal_plan": "BB",
+   "base_version": "A-PO-BB",
+   "discount_bp": 2000
+  },
+  "A-GAF-LOOP-1": {
+   "category": "GAF",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-GAF-LOOP-2"
+  },
+  "A-GAF-LOOP-2": {
+   "category": "GAF",
+   "property": "A",
+   "meal_plan": "BB",
+   "base_version": "A-GAF-LOOP-1"
+  },
+  "A-PO-HB-ODD": {
+   "category": "PO",
+   "property": "A",
+   "meal_plan": "HB"
+  },
+  "A-RPO-HB-ODD": {
+   "category": "RPO",
+   "property": "A",
+   "meal_plan": "HB",
+   "base_version": "A-PO-HB-ODD",
+   "discount_bp": 2000,
+   "discount_package_meals": true
+  }
  },
  "cases": [
-  {"id": "ref-A-PO", "version": "A-PO-BB", "night": "2027-02-01", "party_room": 150000},
-  {"id": "ref-B-PO", "version": "B-PO-BB", "night": "2027-02-01", "party_room": 196000},
-  {"id": "ref-A-GAF", "version": "A-GAF-BB", "night": "2027-02-01", "party_room": 150000},
-  {"id": "ref-B-GAF", "version": "B-GAF-BB", "night": "2027-02-01", "party_room": 196000},
-  {"id": "ref-A-RPO-ACC", "version": "A-RPO-BB-ACC", "night": "2027-02-01", "party_room": 126000, "extras": 35000},
-  {"id": "ref-B-RPO-ACC", "version": "B-RPO-BB-ACC", "night": "2027-02-01", "party_room": 164000, "extras": 35000},
-  {"id": "ref-A-RPO-PKG", "version": "A-RPO-BB-PKG", "night": "2027-02-01", "party_room": 120000, "extras": 35000},
-  {"id": "ref-B-RPO-PKG", "version": "B-RPO-BB-PKG", "night": "2027-02-01", "party_room": 156800},
-  {"id": "ref-A-RPO-extras-on", "version": "A-RPO-BB-EXT", "night": "2027-02-01", "extras": 28000, "infant": 2000},
-  {"id": "round-half-away", "version": "A-RPO-RO-PKG", "night": "2027-02-01", "party_room": 80001, "note": "100001 x 0.8 = 80000.8 -> 80001; RO has no package meals"},
-  {"id": "contract-with-party", "version": "A-TA-NILE-HB", "night": "2027-02-01", "party": "NILE", "party_room": 180000},
-  {"id": "contract-without-party", "version": "A-TA-NILE-HB", "night": "2027-02-01", "refused": "E07"},
-  {"id": "contract-out-of-dates", "version": "A-TA-NILE-HB", "night": "2027-07-01", "party": "NILE", "refused": "E07"},
-  {"id": "no-po-price-no-rpo", "version": "A-RPO-BB-ACC", "night": "2027-03-01", "refused": "E05", "note": "A-PO-BB has no tariff on this night: no substitute"},
-  {"id": "cross-hotel-base", "version": "B-RPO-FROM-A", "night": "2027-02-01", "refused": "E05"},
-  {"id": "derivation-loop", "version": "A-GAF-LOOP-1", "night": "2027-02-01", "refused": "E11"}
+  {
+   "id": "ref-A-PO",
+   "version": "A-PO-BB",
+   "night": "2027-02-01",
+   "party_room": 150000
+  },
+  {
+   "id": "ref-B-PO",
+   "version": "B-PO-BB",
+   "night": "2027-02-01",
+   "party_room": 196000
+  },
+  {
+   "id": "ref-A-GAF",
+   "version": "A-GAF-BB",
+   "night": "2027-02-01",
+   "party_room": 150000
+  },
+  {
+   "id": "ref-B-GAF",
+   "version": "B-GAF-BB",
+   "night": "2027-02-01",
+   "party_room": 196000
+  },
+  {
+   "id": "ref-A-RPO-ACC",
+   "version": "A-RPO-BB-ACC",
+   "night": "2027-02-01",
+   "party_room": 126000,
+   "extras": 35000
+  },
+  {
+   "id": "ref-B-RPO-ACC",
+   "version": "B-RPO-BB-ACC",
+   "night": "2027-02-01",
+   "party_room": 164000,
+   "extras": 35000
+  },
+  {
+   "id": "ref-A-RPO-PKG",
+   "version": "A-RPO-BB-PKG",
+   "night": "2027-02-01",
+   "party_room": 120000,
+   "extras": 35000
+  },
+  {
+   "id": "ref-B-RPO-PKG",
+   "version": "B-RPO-BB-PKG",
+   "night": "2027-02-01",
+   "party_room": 156800
+  },
+  {
+   "id": "ref-A-RPO-extras-on",
+   "version": "A-RPO-BB-EXT",
+   "night": "2027-02-01",
+   "extras": 28000,
+   "infant": 2000
+  },
+  {
+   "id": "round-half-away",
+   "version": "A-RPO-RO-PKG",
+   "night": "2027-02-01",
+   "party_room": 80001,
+   "note": "100001 x 0.8 = 80000.8 -> 80001; RO has no package meals"
+  },
+  {
+   "id": "contract-with-party",
+   "version": "A-TA-NILE-HB",
+   "night": "2027-02-01",
+   "party": "NILE",
+   "party_room": 180000
+  },
+  {
+   "id": "contract-without-party",
+   "version": "A-TA-NILE-HB",
+   "night": "2027-02-01",
+   "refused": "CONTRACT_PARTY"
+  },
+  {
+   "id": "contract-out-of-dates",
+   "version": "A-TA-NILE-HB",
+   "night": "2027-07-01",
+   "party": "NILE",
+   "refused": "CONTRACT_DATES"
+  },
+  {
+   "id": "no-po-price-no-rpo",
+   "version": "A-RPO-BB-ACC",
+   "night": "2027-03-01",
+   "refused": "NO_BASE_PRICE",
+   "note": "A-PO-BB has no tariff on this night: no substitute"
+  },
+  {
+   "id": "cross-hotel-base",
+   "version": "B-RPO-FROM-A",
+   "night": "2027-02-01",
+   "refused": "BASE_MISMATCH"
+  },
+  {
+   "id": "derivation-loop",
+   "version": "A-GAF-LOOP-1",
+   "night": "2027-02-01",
+   "refused": "LOOP"
+  },
+  {
+   "id": "round-per-component-total",
+   "version": "A-RPO-HB-ODD",
+   "night": "2027-02-01",
+   "party_room": 104005,
+   "note": "two breakfasts at 150.03 = 30006; the component total is discounted and rounded once: 24004.8 -> 24005 (per person would give 2 x 12002 = 24004). Proposed rule for the contract."
+  }
  ],
- "tariff_nights": {"default": ["2027-02-01", "2027-07-01"], "missing": {"A-PO-BB": ["2027-03-01"]}}
+ "tariff_nights": {
+  "default": [
+   "2027-02-01",
+   "2027-07-01"
+  ],
+  "missing": {
+   "A-PO-BB": [
+    "2027-03-01"
+   ]
+  }
+ }
 }
