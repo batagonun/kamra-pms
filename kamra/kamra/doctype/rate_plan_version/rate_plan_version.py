@@ -20,8 +20,9 @@ class RatePlanVersion(Document):
 		for f in ("prepared_by", "prepared_on", "reviewed_by", "reviewed_on",
 		          "approved_by", "approved_on", "content_hash", "retired_by"):
 			self.set(f, None)
-		last = frappe.db.get_value("Rate Plan Version", {"rate_plan": self.rate_plan},
-		                           "max(version_no)") or 0
+		last = frappe.db.sql(
+			"SELECT MAX(version_no) FROM `tabRate Plan Version` WHERE rate_plan = %s",
+			self.rate_plan)[0][0] or 0
 		self.version_no = int(last) + 1
 
 	def validate(self):
