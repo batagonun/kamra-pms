@@ -354,6 +354,10 @@ def update_nag():
 	# Shared playground installs are not upgradable by the visitor.
 	if frappe.db.get_default("kamra_demo_mode") == "1":
 		return {"available": False, "reason": "demo"}
+	# Builds of a fork (e.g. the Windows installer) follow their own releases,
+	# not upstream's; site_config "disable_update_nag": 1 turns the banner off.
+	if cint(frappe.conf.get("disable_update_nag")):
+		return {"available": False, "reason": "disabled", "installed": KAMRA_VERSION}
 
 	latest = _fetch_github_latest()
 	if not _is_behind(latest):
