@@ -511,3 +511,15 @@ We miss you at {0},اشتقنا إليك في {0}
 "It has been a while since your last visit to {0}. You are one of our returning guests, and we would love to welcome you back soon.",مرّ وقت منذ زيارتك الأخيرة إلى {0}. أنت من ضيوفنا الدائمين، ويسعدنا أن نستقبلك قريبًا.
 "Hello {0},",مرحبًا {0}،
 You get this because you agreed to hear from {0}. Reply to this email to stop.,تصلك هذه الرسالة لأنك وافقت على تلقي رسائل من {0}. للإيقاف، رُدّ على هذه الرسالة.
+The temporary password is 4 digits.,كلمة المرور المؤقتة 4 أرقام.
+This temporary password was already used. Ask your manager for a new one.,استُخدمت كلمة المرور المؤقتة هذه من قبل. اطلب من مديرك كلمة جديدة.
+Too many wrong tries. Ask your manager for a new temporary password.,محاولات خاطئة كثيرة. اطلب من مديرك كلمة مرور مؤقتة جديدة.
+This temporary password has expired. Ask your manager for a new one.,انتهت صلاحية كلمة المرور المؤقتة هذه. اطلب من مديرك كلمة جديدة.
+Choose your own password first.,اختر كلمة مرورك الخاصة أولًا.
+There is no temporary password to replace.,لا توجد كلمة مرور مؤقتة لاستبدالها.
+Choose a longer password than the temporary one.,اختر كلمة مرور أطول من المؤقتة.
+Enter a username or an email address.,اكتب اسم مستخدم أو بريدًا إلكترونيًا.
+The username {0} is taken.,اسم المستخدم {0} مستخدم من قبل.
+"Give them a temporary password, or an email address for a link.",أعطه كلمة مرور مؤقتة، أو بريدًا إلكترونيًا يصله عليه رابط.
+Change your own password from your profile.,غيّر كلمة مرورك من صفحتك الشخصية.
+"A username is 3 to 30 letters or digits (a-z, 0-9, dot, dash), starting with a letter or digit.",اسم المستخدم من 3 إلى 30 حرفًا إنجليزيًا أو رقمًا (a-z و0-9 والنقطة والشرطة)، ويبدأ بحرف أو رقم.

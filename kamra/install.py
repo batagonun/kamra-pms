@@ -44,10 +44,11 @@ def ensure_user_fields():
 	(System Manager only in the desk) so nobody retitles themselves from
 	their own profile."""
 	from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+	from kamra.temp_password import user_fields
 	create_custom_fields({"User": [{
 		"fieldname": "kamra_job_title", "label": "Job Title", "fieldtype": "Data",
 		"insert_after": "last_name", "permlevel": 1,
-	}]}, update=True)
+	}, *user_fields()]}, update=True)
 
 
 def ensure_mcp_roles():

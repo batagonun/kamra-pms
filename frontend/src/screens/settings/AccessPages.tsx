@@ -196,7 +196,7 @@ export function StaffPage() {
         (!roleFilter || r.roles.includes(roleFilter)) &&
         (!needle ||
           r.full_name.toLowerCase().includes(needle) ||
-          r.email.toLowerCase().includes(needle)),
+          (r.email || r.username || "").toLowerCase().includes(needle)),
     )
   }, [rows, q, roleFilter, showInactive])
 
@@ -261,16 +261,16 @@ export function StaffPage() {
                   )}
                 >
                   <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
-                    {initials(r.full_name || r.email)}
+                    {initials(r.full_name || r.email || r.username || "")}
                   </span>
                   <div className="min-w-0">
                     <p className="flex items-center gap-2 truncate text-sm font-medium text-zinc-900">
-                      {r.full_name || r.email}
+                      {r.full_name || r.email || r.username}
                       {r.is_self && <Badge tone="zinc">{t("You")}</Badge>}
                       {!Number(r.enabled) && <Badge tone="zinc">{t("Deactivated")}</Badge>}
                     </p>
                     <p className="truncate text-xs text-zinc-500">
-                      {r.job_title ? `${translate(r.job_title)} · ${r.email}` : r.email}
+                      {[r.job_title ? translate(r.job_title) : "", r.email || r.username].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   <div className="col-span-2 col-start-2 row-start-2 flex min-w-0 flex-wrap gap-1 md:col-span-1 md:col-start-auto md:row-start-auto">
@@ -402,7 +402,10 @@ function StaffSheet({
 }) {
   const { t } = useT()
   const [f, setF] = useState<StaffInput>({
+    user: row?.user,
     email: row?.email ?? "",
+    username: row?.username ?? "",
+    temp_password: "",
     full_name: row?.full_name ?? "",
     job_title: row?.job_title ?? "",
     roles: row?.roles ?? [],
@@ -427,9 +430,14 @@ function StaffSheet({
       return { ...s, properties: cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p] }
     })
 
+  const pinOk = !f.temp_password || /^\d{4}$/.test(f.temp_password)
   const invalid =
-    !f.email.trim() || !f.full_name.trim() || f.roles.length === 0 ||
-    (f.properties !== null && f.properties.length === 0)
+    (!row && !f.email.trim() && !f.username.trim()) || !f.full_name.trim() || f.roles.length === 0 ||
+    (f.properties !== null && f.properties.length === 0) || !pinOk ||
+    // someone with no email can only sign in with a temporary password
+    (!row && !f.email.trim() && !f.temp_password)
+  const newPin = () =>
+    setF((s) => ({ ...s, temp_password: String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, "0") }))
 
   async function submit() {
     setBusy(true)
@@ -447,7 +455,7 @@ function StaffSheet({
   return (
     <Sheet
       title={(row ? t("Manage access") : t("Add staff"))}
-      description={(row ? row.email : t("They sign in with this email."))}
+      description={(row ? row.email || row.username : t("They sign in with a username or an email."))}
       onClose={onClose}
       footer={
         <div className="flex w-full items-center gap-2">
@@ -481,16 +489,66 @@ function StaffSheet({
             <span className="mt-1 block text-xs text-zinc-500">{t("Printed on allowance vouchers they approve.")}</span>
           </label>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-zinc-700">{t("Email")}</span>
+            <span className="mb-1 block text-sm font-medium text-zinc-700">{t("Username")}</span>
+            <input
+              className={inputCls}
+              dir="ltr"
+              autoComplete="off"
+              value={f.username}
+              disabled={!!row}
+              placeholder={t("e.g. ahmed.tarek")}
+              onChange={(e) => setF({ ...f, username: e.target.value.toLowerCase().replace(/\s+/g, "") })}
+            />
+            {!row && (
+              <span className="mt-1 block text-xs text-zinc-500">
+                {t("Letters and digits, no spaces. They sign in with it.")}
+              </span>
+            )}
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-zinc-700">{t("Email (optional)")}</span>
             <input
               className={inputCls}
               type="email"
+              dir="ltr"
               value={f.email}
               disabled={!!row}
               onChange={(e) => setF({ ...f, email: e.target.value })}
             />
           </label>
         </div>
+
+        {passwords && !row?.is_self && (
+          <div className="space-y-2 rounded-lg border border-zinc-200 px-3 py-2.5">
+            <span className="block text-sm font-medium text-zinc-800">
+              {row ? t("New temporary password") : t("Temporary password")}
+            </span>
+            {row && row.temp_password && row.temp_password !== "none" && (
+              <span className="block text-xs text-zinc-600">
+                {row.temp_password === "waiting" && t("A temporary password is waiting to be used.")}
+                {row.temp_password === "expired" && t("Their temporary password expired before they used it.")}
+                {row.temp_password === "used" && t("They signed in with the temporary password and still have to choose their own.")}
+                {row.temp_password === "locked" && t("Their temporary password was stopped after too many wrong tries.")}
+              </span>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                className={inputCls + " w-28 text-center tracking-[0.4em]"}
+                dir="ltr"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                value={f.temp_password}
+                placeholder="0000"
+                onChange={(e) => setF({ ...f, temp_password: e.target.value.replace(/\D/g, "").slice(0, 4) })}
+              />
+              <Button type="button" variant="ghost" onClick={newPin}>{t("Make one")}</Button>
+            </div>
+            <span className="block text-xs text-zinc-500">
+              {t("4 digits. It works for one sign-in within 24 hours, and stops after 5 wrong tries. At that sign-in they choose their own password.")}
+            </span>
+          </div>
+        )}
 
         {row?.is_self && (
           <p className="rounded-lg bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
@@ -592,7 +650,7 @@ function StaffSheet({
               <span className="block text-xs text-zinc-500">{t("Deactivated staff can't sign in. Their history stays.")}</span>
             </span>
           </label>
-        ) : passwords && (
+        ) : passwords && f.email.trim() !== "" && !f.temp_password && (
           <label className="flex items-start gap-3 rounded-lg border border-zinc-200 px-3 py-2.5">
             <input
               type="checkbox"

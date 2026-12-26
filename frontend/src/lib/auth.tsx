@@ -21,6 +21,8 @@ interface AuthValue {
   status: Status
   user: string | null
   roles: string[]
+  /** signed in with a temporary password: only the choose-a-password screen opens */
+  mustChangePassword: boolean
   /** Frappe permission types per doctype (null = older server) */
   can: Can
   /** May this user do `ptype` on `doctype`? Role list = fallback only. */
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<string | null>(null)
   const [roles, setRoles] = useState<string[]>([])
   const [can, setCan] = useState<Can>(null)
+  const [mustChangePassword, setMustChangePassword] = useState(false)
   const navigate = useNavigate()
   const statusRef = useRef<Status>("loading")
   statusRef.current = status
@@ -57,7 +60,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("anon")
         setUser(null)
         setRoles([])
+        setMustChangePassword(false)
       } else {
+        setMustChangePassword(Boolean(w.must_change_password))
         setStatus("authed")
         setUser(w.full_name || w.user)
         setRoles(w.roles)
@@ -97,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await logout().catch(() => undefined)
+    setMustChangePassword(false)
     setStatus("anon")
     setUser(null)
     setRoles([])
@@ -110,7 +116,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return (
-    <AuthCtx.Provider value={{ status, user, roles, can, allowed, refresh, signOut }}>
+    <AuthCtx.Provider value={{ status, user, roles, mustChangePassword, can, allowed, refresh, signOut }}>
       {children}
     </AuthCtx.Provider>
   )

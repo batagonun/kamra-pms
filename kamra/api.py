@@ -82,6 +82,11 @@ def whoami():
 	}
 	if user != "Guest":
 		out["can"] = my_permissions()
+		from kamra.temp_password import must_choose_password
+		if must_choose_password(user):
+			# signed in with a temporary password: the SPA opens the
+			# choose-your-password screen before anything else
+			out["must_change_password"] = True
 	return out
 
 
