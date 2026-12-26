@@ -1,0 +1,148 @@
+name: Phase 2 baseline (full test suite)
+
+# Runs every test module in kamra/tests one by one on a fresh site and keeps
+# going past failures, so the result is a complete baseline of the suite as
+# it stands. The phase 2 proof tests (test_phase2_known_issues) run on their
+# own: on the baseline each of them is expected to fail.
+# Only on this development branch, or by hand. Synthetic test data only.
+
+on:
+  push:
+    branches: [feat/entitlement-pricing]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Full backend suite and proof tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: apps/kamra
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo service redis-server start
+          npm install -g yarn
+
+      - name: Configure MariaDB
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot -e "
+            SET GLOBAL character_set_server = 'utf8mb4';
+            SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+
+      - name: Init bench
+        run: |
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --skip-assets \
+            --frappe-branch v16.50.0 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+
+      - name: Install app & site
+        run: |
+          cd frappe-bench
+          bench get-app payments --branch v16.0.2
+          bench get-app kamra "${GITHUB_WORKSPACE}/apps/kamra"
+          bench new-site test.localhost \
+            --mariadb-user-host-login-scope='%' \
+            --db-root-password root --admin-password admin
+          bench --site test.localhost install-app kamra
+          bench --site test.localhost set-config developer_mode 1
+          bench --site test.localhost set-config allow_tests true
+
+      - name: Eval harness
+        continue-on-error: true
+        run: |
+          cd frappe-bench
+          printf 'from kamra.scripts.eval_harness import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > eval.out 2>&1 || true
+          grep -E "eval harness: [0-9]+/[0-9]+ passed" eval.out || true
+          grep -E "^\s*FAIL" eval.out || true
+
+      - name: Front-desk journey
+        continue-on-error: true
+        run: |
+          cd frappe-bench
+          printf 'from kamra.scripts.frontdesk_eval import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > journey.out 2>&1 || true
+          grep -E "Front-desk journey:" journey.out || true
+
+      - name: Every test module, one by one
+        run: |
+          cd frappe-bench
+          mkdir -p ../results
+          for f in "${GITHUB_WORKSPACE}"/apps/kamra/kamra/tests/test_*.py; do
+            m=$(basename "$f" .py)
+            [ "$m" = "test_phase2_known_issues" ] && continue
+            start=$(date +%s)
+            timeout 1200 bench --site test.localhost run-tests --module "kamra.tests.$m" \
+              > "../results/$m.out" 2>&1
+            code=$?
+            secs=$(( $(date +%s) - start ))
+            ran=$(grep -oE "^Ran [0-9]+ tests?" "../results/$m.out" | awk '{s+=$2} END {print s+0}')
+            res=$(grep -E "^(OK|FAILED)" "../results/$m.out" | tr '\n' ' ')
+            echo -e "$m\t$code\t$ran\t$secs\t$res" | tee -a ../results/summary.tsv
+          done
+
+      - name: Phase 2 proof tests (expected to fail on the baseline)
+        run: |
+          cd frappe-bench
+          bench --site test.localhost run-tests --module kamra.tests.test_phase2_known_issues \
+            > ../results/test_phase2_known_issues.out 2>&1 || true
+          cat ../results/test_phase2_known_issues.out | tail -120
+
+      - name: Summary
+        if: always()
+        run: |
+          cd results
+          cp ../frappe-bench/eval.out ../frappe-bench/journey.out . 2>/dev/null || true
+          python3 - <<'PY'
+          import re
+          rows = [l.rstrip("\n").split("\t") for l in open("summary.tsv", encoding="utf-8") if l.strip()]
+          ok = [r for r in rows if r[4].strip().startswith("OK") and "FAILED" not in r[4]]
+          bad = [r for r in rows if r not in ok]
+          tests = sum(int(r[2] or 0) for r in rows)
+          with open("SUMMARY.md", "w", encoding="utf-8") as fh:
+              fh.write(f"modules: {len(rows)}, green: {len(ok)}, not green: {len(bad)}, tests ran: {tests}\n\n")
+              for r in bad:
+                  fh.write("NOT GREEN\t" + "\t".join(r) + "\n")
+          print(open("SUMMARY.md", encoding="utf-8").read())
+          PY
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-baseline-results
+          path: results/
+          retention-days: 30
