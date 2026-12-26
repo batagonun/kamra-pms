@@ -11,7 +11,18 @@
   "gst_rate",
   "meal_amount",
   "demand_premium_pct",
-  "hand_price"
+  "hand_price",
+  "sb_policy",
+  "entitlement_category",
+  "rate_plan_version",
+  "price_scope",
+  "column_break_p",
+  "reference_minor",
+  "agreed_minor",
+  "approved_minor",
+  "discount_minor",
+  "price_status",
+  "components"
  ],
  "fields": [
   {
@@ -56,13 +67,80 @@
    "fieldtype": "Currency",
    "label": "Typed Price",
    "read_only": 1
+  },
+  {
+   "fieldname": "sb_policy",
+   "fieldtype": "Section Break",
+   "label": "Pricing policy snapshot",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "entitlement_category",
+   "fieldtype": "Link",
+   "label": "Category",
+   "options": "Entitlement Category",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rate_plan_version",
+   "fieldtype": "Link",
+   "label": "Rate Plan Version",
+   "options": "Rate Plan Version",
+   "read_only": 1
+  },
+  {
+   "fieldname": "price_scope",
+   "fieldtype": "Data",
+   "label": "Discount Scope",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_p",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reference_minor",
+   "fieldtype": "Int",
+   "label": "Reference Price (minor unit)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "agreed_minor",
+   "fieldtype": "Int",
+   "label": "Agreed Price (minor unit)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_minor",
+   "fieldtype": "Int",
+   "label": "Approved Price (minor unit)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_minor",
+   "fieldtype": "Int",
+   "label": "Discount (minor unit)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "price_status",
+   "fieldtype": "Select",
+   "label": "Price Status",
+   "options": "\napproved\nneeds_approval",
+   "read_only": 1
+  },
+  {
+   "fieldname": "components",
+   "fieldtype": "Small Text",
+   "label": "Components (JSON)",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-11-18 23:30:00.000000",
+ "modified": "2026-12-26 23:30:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation Night Rate",

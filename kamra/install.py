@@ -17,6 +17,8 @@ STAFF_ROLES = ("Housekeeping Supervisor", "Executive Housekeeper", "Night Audito
 def after_install():
 	from kamra.setup_guard import close_frappe_setup_wizard
 	close_frappe_setup_wizard()
+	from kamra.entitlement_categories import seed_categories
+	seed_categories()
 	set_site_home_and_favicon()
 	ensure_agent_identity()
 	ensure_staff_roles()
@@ -36,6 +38,8 @@ def after_migrate():
 	ensure_user_fields()
 	sync_permission_types()
 	ensure_role_profiles()
+	from kamra.entitlement_categories import seed_categories
+	seed_categories()
 
 
 def ensure_user_fields():

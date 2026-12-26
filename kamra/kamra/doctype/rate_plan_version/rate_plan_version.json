@@ -1,0 +1,304 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-26 23:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "property",
+  "rate_plan",
+  "category",
+  "meal_plan_code",
+  "usage",
+  "column_break_a",
+  "version_no",
+  "status",
+  "valid_from",
+  "valid_to",
+  "sb_derive",
+  "base_version",
+  "discount_bp",
+  "discount_package_meals",
+  "discount_extras",
+  "decision_ref",
+  "sb_contract",
+  "contract_party",
+  "contract_from",
+  "contract_to",
+  "sb_approval",
+  "prepared_by",
+  "prepared_on",
+  "reviewed_by",
+  "reviewed_on",
+  "column_break_b",
+  "approved_by",
+  "approved_on",
+  "content_hash",
+  "retired_by",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Property",
+   "options": "Property",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "rate_plan",
+   "fieldtype": "Link",
+   "label": "Rate Plan",
+   "options": "Rate Plan",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Category",
+   "options": "Entitlement Category",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "meal_plan_code",
+   "fieldtype": "Select",
+   "label": "Meal Plan",
+   "options": "RO\nBB\nHB\nFB",
+   "reqd": 1
+  },
+  {
+   "fieldname": "usage",
+   "fieldtype": "Select",
+   "label": "Usage",
+   "options": "STAY\nDU",
+   "default": "STAY",
+   "reqd": 1,
+   "description": "DU is day use: a usage, not a meal plan."
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "version_no",
+   "fieldtype": "Int",
+   "label": "Version",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nReviewed\nApproved\nRetired",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "label": "Valid From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "label": "Valid To"
+  },
+  {
+   "fieldname": "sb_derive",
+   "fieldtype": "Section Break",
+   "label": "Derivation"
+  },
+  {
+   "fieldname": "base_version",
+   "fieldtype": "Link",
+   "label": "Base Version",
+   "options": "Rate Plan Version",
+   "description": "The approved version of the base plan (PO) this one derives from. Same hotel, meal plan and usage."
+  },
+  {
+   "fieldname": "discount_bp",
+   "fieldtype": "Int",
+   "label": "Discount (basis points)",
+   "description": "GAF 0, RPO 2000 (20%)."
+  },
+  {
+   "fieldname": "discount_package_meals",
+   "fieldtype": "Check",
+   "label": "Discount the meals in the package (ACC_PKG)",
+   "description": "Off: accommodation only (ACC). On: accommodation and the package's meals (BB, HB, FB). Needs a decision number."
+  },
+  {
+   "fieldname": "discount_extras",
+   "fieldtype": "Check",
+   "label": "Discount the extra bed and the child's stay",
+   "description": "Off by default. An infant's stay is never discounted. Needs a decision number."
+  },
+  {
+   "fieldname": "decision_ref",
+   "fieldtype": "Data",
+   "label": "Decision Number"
+  },
+  {
+   "fieldname": "sb_contract",
+   "fieldtype": "Section Break",
+   "label": "Contract",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "contract_party",
+   "fieldtype": "Link",
+   "label": "Contract Party",
+   "options": "Corporate Account"
+  },
+  {
+   "fieldname": "contract_from",
+   "fieldtype": "Date",
+   "label": "Contract From"
+  },
+  {
+   "fieldname": "contract_to",
+   "fieldtype": "Date",
+   "label": "Contract To"
+  },
+  {
+   "fieldname": "sb_approval",
+   "fieldtype": "Section Break",
+   "label": "Prepare, review, approve"
+  },
+  {
+   "fieldname": "prepared_by",
+   "fieldtype": "Link",
+   "label": "Prepared By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prepared_on",
+   "fieldtype": "Datetime",
+   "label": "Prepared On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_by",
+   "fieldtype": "Link",
+   "label": "Reviewed By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reviewed_on",
+   "fieldtype": "Datetime",
+   "label": "Reviewed On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_b",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "content_hash",
+   "fieldtype": "Data",
+   "label": "Content Hash",
+   "read_only": 1,
+   "description": "SHA-256 of the approved content: what was approved can be shown to be unchanged."
+  },
+  {
+   "fieldname": "retired_by",
+   "fieldtype": "Link",
+   "label": "Retired By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-26 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Rate Plan Version",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1,
+   "prepare_versions": 1,
+   "review_versions": 1,
+   "approve_versions": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "prepare_versions": 1,
+   "review_versions": 1,
+   "approve_versions": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "prepare_versions": 1
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1,
+   "review_versions": 1
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Kamra Agent",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "hash",
+ "title_field": "rate_plan"
+}

@@ -1,0 +1,150 @@
+"""Rate plan versions: prepare, review, approve (contract 3.16, K13).
+
+Three different people, each with their own permission (Role Permission
+Manager decides who): Rate Plan Version prepare_versions, review_versions,
+approve_versions. Approval freezes the version, checks that no other
+approved version of the same scope overlaps it, and stores a SHA-256 of
+what was approved. Retiring a base version retires the versions derived
+from it in the same operation. Nothing here is sold until it is approved.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from kamra.authz import require_perm
+
+_CONTENT = ("property", "rate_plan", "category", "meal_plan_code", "usage", "valid_from",
+            "valid_to", "base_version", "discount_bp", "discount_package_meals",
+            "discount_extras", "decision_ref", "contract_party", "contract_from",
+            "contract_to", "version_no")
+
+
+def content_hash(doc) -> str:
+	body = json.dumps({f: str(doc.get(f) or "") for f in _CONTENT}, sort_keys=True,
+	                  ensure_ascii=False, separators=(",", ":"))
+	return hashlib.sha256(body.encode()).hexdigest()
+
+
+def _doc(name):
+	from kamra.crs import assert_property_access
+	doc = frappe.get_doc("Rate Plan Version", name)
+	assert_property_access(doc.property)
+	return doc
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "prepare_versions", scope={"version": "Rate Plan Version"})
+def submit_for_review(version: str) -> dict:
+	doc = _doc(version)
+	if doc.status != "Draft":
+		frappe.throw(_("Only a draft is sent for review."))
+	doc.prepared_by, doc.prepared_on = frappe.session.user, now_datetime()
+	doc.save()
+	return {"version": doc.name, "status": doc.status, "prepared_by": doc.prepared_by}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "review_versions", scope={"version": "Rate Plan Version"})
+def review(version: str) -> dict:
+	doc = _doc(version)
+	if doc.status != "Draft" or not doc.prepared_by:
+		frappe.throw(_("Only a draft sent for review can be reviewed."))
+	if frappe.session.user == doc.prepared_by:
+		frappe.throw(_("The person who prepared a version cannot review it."), frappe.PermissionError)
+	doc.reviewed_by, doc.reviewed_on, doc.status = frappe.session.user, now_datetime(), "Reviewed"
+	doc.save()
+	return {"version": doc.name, "status": doc.status}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "review_versions", scope={"version": "Rate Plan Version"})
+def send_back(version: str, reason: str) -> dict:
+	doc = _doc(version)
+	if doc.status != "Reviewed":
+		frappe.throw(_("Only a reviewed version is sent back."))
+	if not (reason or "").strip():
+		frappe.throw(_("Say why it goes back."))
+	doc.status, doc.reviewed_by, doc.reviewed_on, doc.prepared_by = "Draft", None, None, None
+	doc.notes = ((doc.notes or "") + f"\nSent back: {reason.strip()}").strip()
+	doc.flags.sent_back = True
+	doc.save()
+	return {"version": doc.name, "status": doc.status}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "approve_versions", scope={"version": "Rate Plan Version"})
+def approve(version: str) -> dict:
+	doc = _doc(version)
+	if doc.status != "Reviewed":
+		frappe.throw(_("Only a reviewed version is approved."))
+	user = frappe.session.user
+	if user in (doc.prepared_by, doc.reviewed_by):
+		frappe.throw(_("A version is approved by a third person: not who prepared or reviewed it."),
+		             frappe.PermissionError)
+	# the scope's approved versions are locked while this one is checked, so
+	# two approvals at once cannot both pass the overlap check
+	clash = overlapping(doc, for_update=True)
+	if clash:
+		frappe.throw(_("Approved version {0} already covers these dates for this plan.").format(clash))
+	doc.status, doc.approved_by, doc.approved_on = "Approved", user, now_datetime()
+	doc.content_hash = content_hash(doc)
+	doc.save()
+	return {"version": doc.name, "status": doc.status, "content_hash": doc.content_hash}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "approve_versions", scope={"version": "Rate Plan Version"})
+def retire(version: str, valid_to: str | None = None, reason: str = "") -> dict:
+	"""Retire an approved version, or shorten it to valid_to. The versions
+	derived from it follow in the same operation."""
+	if not (reason or "").strip():
+		frappe.throw(_("Say why the version is retired or shortened."))
+	doc = _doc(version)
+	done = []
+	for d in [doc, *_derived(doc.name)]:
+		if d.status != "Approved":
+			continue
+		if valid_to:
+			if not d.valid_to or str(valid_to) < str(d.valid_to):
+				d.valid_to = valid_to
+		else:
+			d.status = "Retired"
+		d.retired_by = frappe.session.user
+		d.notes = ((d.notes or "") + f"\n{'Shortened' if valid_to else 'Retired'}: {reason.strip()}").strip()
+		d.save()
+		done.append(d.name)
+	return {"versions": done}
+
+
+def _derived(name: str) -> list:
+	out, todo = [], [name]
+	while todo:
+		for child in frappe.get_all("Rate Plan Version", filters={"base_version": todo.pop()},
+		                            pluck="name"):
+			out.append(frappe.get_doc("Rate Plan Version", child))
+			todo.append(child)
+	return out
+
+
+def overlapping(doc, for_update: bool = False) -> str | None:
+	"""An approved version of the same scope (hotel, category, meal plan,
+	usage, contract party) whose dates meet this one's."""
+	rows = frappe.db.sql(
+		"""
+		SELECT name FROM `tabRate Plan Version`
+		WHERE property = %(p)s AND category = %(c)s AND meal_plan_code = %(m)s
+		  AND `usage` = %(u)s AND IFNULL(contract_party, '') = %(cp)s
+		  AND status = 'Approved' AND name != %(n)s
+		  AND valid_from <= IFNULL(%(to)s, '9999-12-31')
+		  AND IFNULL(valid_to, '9999-12-31') >= %(fr)s
+		""" + (" FOR UPDATE" if for_update else ""),
+		{"p": doc.property, "c": doc.category, "m": doc.meal_plan_code, "u": doc.usage,
+		 "cp": doc.contract_party or "", "n": doc.name, "fr": doc.valid_from,
+		 "to": doc.valid_to})
+	return rows[0][0] if rows else None

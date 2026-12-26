@@ -368,7 +368,7 @@ _PROPERTY_SCOPED = (
 	"Banquet Package", "Company Payment Request", "Daily KPI Snapshot", "ETA Document",
 	"ETA Settings", "Guest Outreach", "Guest Review", "Kamra Notification Read", "OTA Message",
 	"Room Asset", "Room Asset Count", "Room Asset Item", "Room Asset Room", "Unit Owner",
-	"iCal Feed", "Room Night Status",
+	"iCal Feed", "Room Night Status", "Rate Plan Version",
 )
 
 # These hang from a channel connection and have no property field: they are

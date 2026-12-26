@@ -1,0 +1,146 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-26 23:30:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "code",
+  "category_name",
+  "kind",
+  "pricing_rule",
+  "column_break_a",
+  "derived_from",
+  "default_discount_bp",
+  "status",
+  "sort_order",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "The shared code (PO, GAF, RPO, CIV, GRP, TA, SPT, TRN, FOR). It never changes once used."
+  },
+  {
+   "fieldname": "category_name",
+   "fieldtype": "Data",
+   "label": "Name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "options": "Entitlement\nContract\nHistoric",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "pricing_rule",
+   "fieldtype": "Select",
+   "label": "Pricing Rule",
+   "options": "Base\nDerived\nIndependent\nContract\nNone",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "derived_from",
+   "fieldtype": "Link",
+   "label": "Derived From",
+   "options": "Entitlement Category",
+   "depends_on": "eval:doc.pricing_rule=='Derived'"
+  },
+  {
+   "fieldname": "default_discount_bp",
+   "fieldtype": "Int",
+   "label": "Default Discount (basis points)",
+   "description": "2000 = 20%. A version copies it when it is made; the version's own value governs.",
+   "depends_on": "eval:doc.pricing_rule=='Derived'"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Approved\nProposed\nDisabled",
+   "default": "Proposed",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Only an Approved category can be sold. A Disabled one stays valid in history."
+  },
+  {
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "label": "Sort Order"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-26 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Entitlement Category",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1,
+   "manage_categories": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "manage_categories": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Kamra Agent",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "sort_order",
+ "sort_order": "ASC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:code",
+ "title_field": "category_name"
+}
