@@ -109,6 +109,25 @@ jobs:
           bench --site test.localhost set-config allow_tests true
           ./env/bin/pip install -q pytest
 
+      - name: Eval harness and front-desk journey (full runs only, on the clean site first, as in the phase 2 baseline)
+        if: env.MODE == 'full'
+        run: |
+          set +e
+          mkdir -p results
+          cd frappe-bench
+          printf 'from kamra.scripts.eval_harness import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > ../results/eval.out 2>&1
+          printf 'from kamra.scripts.frontdesk_eval import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > ../results/journey.out 2>&1
+          # every check that did not pass, in the log (the artifact is not
+          # reachable from every place the results are read)
+          grep -nE "^\s*(FAIL|ERROR)|✗|Traceback" ../results/eval.out | head -80 || true
+          grep -nE "^\s*(FAIL|ERROR)|✗" ../results/journey.out | head -40 || true
+          e=$(grep -oE "eval harness: [0-9]+/[0-9]+ passed" ../results/eval.out | tail -1)
+          j=$(grep -oE "Front-desk journey: [0-9]+/[0-9]+[^\n]*" ../results/journey.out | tail -1)
+          echo -e "script\teval_harness\t0\t0\t$e" | tee -a ../results/summary.tsv
+          echo -e "script\tfrontdesk_journey\t0\t0\t$j" | tee -a ../results/summary.tsv
+
       - name: Pure unit tests (frappe stubbed, plain unittest)
         run: |
           set +e
@@ -162,24 +181,6 @@ jobs:
             res=$(grep -E "^(OK|FAILED)" "../results/critical__$m.out" | tr '\n' ' ')
             echo -e "critical\t$m\t$code\t$ran\t$res" | tee -a ../results/summary.tsv
           done
-
-      - name: Eval harness and front-desk journey (full runs only)
-        if: env.MODE == 'full'
-        run: |
-          set +e
-          cd frappe-bench
-          printf 'from kamra.scripts.eval_harness import execute\nexecute()\nexit\n' \
-            | bench --site test.localhost console > ../results/eval.out 2>&1
-          printf 'from kamra.scripts.frontdesk_eval import execute\nexecute()\nexit\n' \
-            | bench --site test.localhost console > ../results/journey.out 2>&1
-          # every check that did not pass, in the log (the artifact is not
-          # reachable from every place the results are read)
-          grep -nE "^\s*(FAIL|ERROR)|✗|Traceback" ../results/eval.out | head -80 || true
-          grep -nE "^\s*(FAIL|ERROR)|✗" ../results/journey.out | head -40 || true
-          e=$(grep -oE "eval harness: [0-9]+/[0-9]+ passed" ../results/eval.out | tail -1)
-          j=$(grep -oE "Front-desk journey: [0-9]+/[0-9]+[^\n]*" ../results/journey.out | tail -1)
-          echo -e "script\teval_harness\t0\t0\t$e" | tee -a ../results/summary.tsv
-          echo -e "script\tfrontdesk_journey\t0\t0\t$j" | tee -a ../results/summary.tsv
 
       - name: Details of everything not green
         if: always()
