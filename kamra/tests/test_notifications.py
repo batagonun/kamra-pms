@@ -47,8 +47,16 @@ class TestNotificationBell(AuditTestCase):
 		self.assertEqual(notifications.visible_modules(PROP_A, HK), ["housekeeping"])
 		self.assertIn("front-desk", notifications.visible_modules(PROP_A, DESK))
 		self.assertNotIn("events", notifications.visible_modules(PROP_A, HK))
+		# opt-in modules (hotel phones) stay out until the property switches them on
+		from kamra.api import OPT_IN_MODULES
 		self.assertEqual(notifications.visible_modules(PROP_A, "Administrator"),
-		                 list(notifications.MODULE_ROLES))
+		                 [m for m in notifications.MODULE_ROLES if m not in OPT_IN_MODULES])
+
+	def test_an_opt_in_module_shows_once_the_property_runs_it(self):
+		make_property(PROP_A, enabled_modules="front-desk,phones")
+		self.assertIn("phones", notifications.visible_modules(PROP_A, "Administrator"))
+		self.assertIn("phones", notifications.visible_modules(PROP_A, DESK))
+		self.assertNotIn("phones", notifications.visible_modules(PROP_A, HK))
 
 	def test_a_module_the_property_doesnt_run_stays_quiet(self):
 		make_property(PROP_A, enabled_modules="front-desk,admin")
@@ -171,12 +179,16 @@ class TestMoreNotifications(AuditTestCase):
 		self.assertEqual(len(_lines("fnb")), 1)
 
 	def test_low_stock_tells_only_when_it_crosses_the_minimum(self):
-		def value(doctype, name, field=None, *a, **k):
+		real = frappe.db.get_value
+
+		def value(*a, **k):
+			# Frappe itself calls get_value with keywords (doctype=, filters=)
+			doctype = a[0] if a else k.get("doctype")
 			if doctype == "Ingredient Stock":
 				return 5
 			if doctype == "Ingredient":
 				return ("Tomato", "kg")
-			return frappe.db.__class__.get_value(frappe.db, doctype, name, field, *a, **k)
+			return real(*a, **k)
 
 		entry = dict(property=PROP_A, outlet="OUT-1", ingredient="ING-1")
 		with patch.object(frappe.db, "get_value", side_effect=value):

@@ -19,6 +19,13 @@ class ReservationCapacityTestCase(IntegrationTestCase):
 			"room_type": self.room_type, "room_number": "101"}).insert(ignore_permissions=True)
 		self.guest = frappe.get_doc({"doctype": "Guest", "first_name": "Capacity Guest"}).insert(ignore_permissions=True).name
 
+	def second_room(self):
+		"""The OTA-reference tests need two live stays on one night: with the
+		single room of setUp the capacity check refuses the second one before
+		the reference is ever compared."""
+		frappe.get_doc({"doctype": "Room", "property": self.property,
+			"room_type": self.room_type, "room_number": "102"}).insert(ignore_permissions=True)
+
 	def reservation(self, status="Confirmed"):
 		return frappe.get_doc({"doctype": "Reservation", "property": self.property,
 			"room_type": self.room_type, "guest": self.guest, "status": status,
@@ -106,6 +113,7 @@ class ReservationCapacityTestCase(IntegrationTestCase):
 			"Reservation", {"property": self.property, "status": "Confirmed"}), 1)
 
 	def test_ota_reference_is_unique_for_a_live_stay(self):
+		self.second_room()
 		first = self.reservation()
 		first.ota_ref = "OTA-ONCE"
 		first.insert(ignore_permissions=True)
@@ -127,6 +135,7 @@ class ReservationCapacityTestCase(IntegrationTestCase):
 
 	def test_duplicate_ota_refs_are_reported_and_not_deleted(self):
 		from kamra.patches.v47.report_duplicate_ota_refs import execute
+		self.second_room()
 		kept = self.reservation()
 		kept.ota_ref = "OTA-DUP"
 		kept.insert(ignore_permissions=True)

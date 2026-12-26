@@ -128,10 +128,16 @@ class GuestInboxTestCase(IntegrationTestCase):
 		self.review()
 		self.pull()
 		name = frappe.db.get_value("Guest Review", {"connection": self.conn.name})
-		with patch("frappe.get_roles", return_value=["Kamra Agent"]), \
-		     patch.object(frappe.session, "user", "agent@test.local"), \
-		     patch("kamra.webhooks.safe_request", self.api), self.assertRaises(frappe.PermissionError):
-			gi.send_review_reply.__wrapped__(name, "Thanks")
+		# frappe.session can't be patched with patch.object on Frappe v16:
+		# set the user on the session and put it back
+		before = frappe.session.user
+		frappe.session.user = "agent@test.local"
+		try:
+			with patch("frappe.get_roles", return_value=["Kamra Agent"]), \
+			     patch("kamra.webhooks.safe_request", self.api), self.assertRaises(frappe.PermissionError):
+				gi.send_review_reply.__wrapped__(name, "Thanks")
+		finally:
+			frappe.session.user = before
 
 	def test_messages_thread_under_the_stay_and_replies_go_back(self):
 		self.api.messages["th-1"] = [

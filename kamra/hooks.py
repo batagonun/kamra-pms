@@ -338,7 +338,7 @@ on_login = ["kamra.temp_password.on_login"]
 # kamra_strict_property_scope site setting; with it off these add nothing.
 _PROPERTY_SCOPED = (
 	"Agent Action Log", "Agent Decision", "AI Assistant Settings", "Allowance Request", "Banquet Checklist Template",
-	"Banquet Dish", "Banquet Function Task", "Banquet Menu",
+	"Banquet Dish", "Banquet Event Template", "Banquet Function Task", "Banquet Menu",
 	"Banquet Service Item", "Cancelled Invoice", "Cash Transfer", "Cashier", "Cashier Session", "Cashier Terminal",
 	"Cashier Transaction", "Channel ARI Outbox", "Channel Manager Connection", "Cleaning Checklist",
 	"Channel Provider Connection", "City Ledger Account", "City Ledger Entry",
@@ -364,6 +364,11 @@ _PROPERTY_SCOPED = (
 	"Tax Withheld", "Transaction Code", "Turnaway", "Turnover Profile", "Vendor", "Vendor Bill", "Venue", "Venue Booking",
 	"Wake-up Call",
 	"WhatsApp Message", "ZATCA Invoice", "ZATCA Settings",
+	# property-linked doctypes that had no scope (phase 3 baseline, test_property_scope)
+	"Banquet Package", "Company Payment Request", "Daily KPI Snapshot", "ETA Document",
+	"ETA Settings", "Guest Outreach", "Guest Review", "Kamra Notification Read", "OTA Message",
+	"Room Asset", "Room Asset Count", "Room Asset Item", "Room Asset Room", "Unit Owner",
+	"iCal Feed",
 )
 
 # These hang from a channel connection and have no property field: they are
