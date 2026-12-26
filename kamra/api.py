@@ -8992,14 +8992,22 @@ def _early_arrival_preview(doc) -> dict:
 		frappe.throw(_("This booking is not arriving early."))
 	if str(doc.check_out_date) == str(doc.check_in_date):
 		frappe.throw(_("A day-use booking can't arrive early; change its date first."))
+	if _nights_priced_one_by_one(doc, (doc.check_in_date, target), doc.check_out_date):
+		doc.flags.keep_booked_nights = True
+	return _reprice_preview(doc, check_in_date=target)
+
+
+def _nights_priced_one_by_one(doc, check_ins, check_out) -> bool:
+	"""Whether each night of the stay stands on its own price, so a date
+	change can keep the booked nights and price only the nights it adds.
+	A voucher, an Amount or Absolute rate plan, or a holiday package prices
+	the whole stay: those re-quote every night."""
 	from kamra.pricing import active_holiday_package
 	plan = doc.rate_plan and frappe.db.get_value("Rate Plan", doc.rate_plan, "modifier_type")
 	package = not flt(doc.get("agreed_rate")) and any(
-		active_holiday_package(doc.property, ci, doc.check_out_date, doc.room_type)
-		for ci in (doc.check_in_date, target))
-	if not doc.voucher and plan in (None, "", "Percent") and not package:
-		doc.flags.keep_booked_nights = True
-	return _reprice_preview(doc, check_in_date=target)
+		active_holiday_package(doc.property, ci, check_out, doc.room_type)
+		for ci in check_ins)
+	return not doc.voucher and plan in (None, "", "Percent") and not package
 
 
 def _charged_nights_summary(hold: dict) -> dict:
@@ -9200,6 +9208,12 @@ def _amend_dates(doc, check_in_date: str, check_out_date: str,
 		               doc.planned_check_out_time)
 	old = f"{doc.check_in_date}→{doc.check_out_date}"
 	old_amount = float(doc.amount_after_tax or 0)
+	# a date change sells the same nights again: the nights still in the stay
+	# keep the rate they were booked at, only the nights added are priced
+	# today (the organisation's rule; a whole-stay price re-quotes as before)
+	if cint(doc.get("auto_price")) and _nights_priced_one_by_one(
+			doc, (doc.check_in_date, check_in_date), check_out_date):
+		doc.flags.keep_booked_nights = True
 	_require_price_confirmation(
 		_reprice_preview(doc, check_in_date=check_in_date,
 		                 check_out_date=check_out_date), confirm_price, doc.property)
@@ -10159,9 +10173,14 @@ def create_booking(property: str, room_type: str, check_in_date: str,
 		guest = _guest_for_booking(guest_name, phone, property, blacklist_override_reason)
 	_blacklist_gate(guest, property, blacklist_override_reason)
 	if guest_category:
-		frappe.db.set_value("Guest", guest, "guest_category", guest_category)
-		if guest_category == "VIP":
-			frappe.db.set_value("Guest", guest, "vip", 1)
+		# the category given for this booking belongs to the booking (set on
+		# the Reservation below). The profile takes it only while it has
+		# none of its own: a category the profile already holds is never
+		# overwritten by one booking.
+		if frappe.db.get_value("Guest", guest, "guest_category") in (None, "", "Standard"):
+			frappe.db.set_value("Guest", guest, "guest_category", guest_category)
+			if guest_category == "VIP":
+				frappe.db.set_value("Guest", guest, "vip", 1)
 
 	voucher = None
 	if voucher_code:
@@ -10208,6 +10227,7 @@ def create_booking(property: str, room_type: str, check_in_date: str,
 		"doctype": "Reservation",
 		"property": property,
 		"guest": guest,
+		"guest_category": guest_category or None,
 		"room_type": room_type,
 		"room": room,
 		"check_in_date": check_in_date,

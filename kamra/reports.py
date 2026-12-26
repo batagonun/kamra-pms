@@ -16,26 +16,52 @@ from kamra.folio import STANDS_ON_ITS_DATE
 
 def _out_of_order(property: str, date: str, open_date: bool) -> int:
 	"""Rooms not for sale on date: Out of Order now for the open business
-	date (as dashboards._sellable), else under an Active Maintenance block."""
+	date (as dashboards._sellable); for a closed date, as the night audit
+	recorded them, plus Active Maintenance blocks."""
 	if open_date:
 		return frappe.db.count("Room", {
 			"property": property, "housekeeping_status": "Out of Order"})
-	return int(frappe.db.sql(
-		"""
-		SELECT COUNT(DISTINCT room) FROM `tabRoom Block`
-		WHERE property = %(p)s AND block_status = 'Active'
-		  AND reason = 'Maintenance' AND from_date <= %(d)s AND to_date > %(d)s
-		""", {"p": property, "d": date})[0][0] or 0)
+	# a closed date: the rooms the night audit recorded for it, and the
+	# Maintenance blocks of that night (kamra.room_night_history)
+	from kamra.room_night_history import out_of_order_on
+	return len(out_of_order_on(property, str(date)))
+
+
+# What a room night on a folio is, by its stay (hotel statistics as USALI
+# and OPERA count them): a paid overnight room is sold; a complimentary or
+# house-use stay occupies a room but sells none; a day use is not an
+# overnight room; a no-show never slept. Their money is room revenue of
+# its own kind, outside ADR.
+_STAY_KIND = """(CASE
+	WHEN r.name IS NULL THEN 'paid'
+	WHEN r.status = 'No Show' THEN 'no_show'
+	WHEN IFNULL(r.is_day_use, 0) = 1 THEN 'day_use'
+	WHEN r.market_segment = 'Complimentary' THEN 'comp'
+	WHEN r.market_segment = 'House Use' THEN 'house_use'
+	ELSE 'paid' END)"""
 
 
 def _day_stats(property: str, date: str, total_rooms: int) -> dict:
+	room_night = "fc.charge_type = 'Room' AND " + STANDS_ON_ITS_DATE
+	stay = "COALESCE(NULLIF(fc.reservation, ''), f.reservation)"
+
+	def rooms(kind):
+		return f"COUNT(DISTINCT CASE WHEN {room_night} AND {_STAY_KIND} = '{kind}' THEN {stay} END)"
+
 	row = frappe.db.sql(
 		"""
 		SELECT
-		  COUNT(DISTINCT CASE WHEN fc.charge_type = 'Room' AND """ + STANDS_ON_ITS_DATE + """
-		        THEN COALESCE(fc.reservation, f.reservation) END) AS rooms_sold,
+		  """ + rooms("paid") + """ AS rooms_sold,
+		  """ + rooms("comp") + """ AS comp_rooms,
+		  """ + rooms("house_use") + """ AS house_use_rooms,
+		  """ + rooms("day_use") + """ AS day_use_rooms,
+		  """ + rooms("no_show") + """ AS no_show_rooms,
 		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
+		        AND """ + _STAY_KIND + """ = 'paid'
 		        THEN fc.amount ELSE 0 END), 0) AS room_revenue,
+		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
+		        AND """ + _STAY_KIND + """ != 'paid'
+		        THEN fc.amount ELSE 0 END), 0) AS other_room_revenue,
 		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Food & Beverage',
 		        'Meal Plan', 'Minibar') THEN fc.amount ELSE 0 END), 0)
 		        AS fnb_revenue,
@@ -48,15 +74,19 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		        THEN fc.amount ELSE 0 END), 0) AS allowances
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
+		LEFT JOIN `tabReservation` r ON r.name = """ + stay + """
 		WHERE f.property = %(p)s AND fc.posting_date = %(d)s
 		""",
 		{"p": property, "d": date}, as_dict=True)[0]
 	sold = int(row.rooms_sold or 0)
+	comp = int(row.comp_rooms or 0)
+	house = int(row.house_use_rooms or 0)
 	rev = float(row.room_revenue or 0)
+	other_room = float(row.other_room_revenue or 0)
 	fnb = float(row.fnb_revenue or 0)
 	other = float(row.other_revenue or 0)
 	allowances = float(row.allowances or 0)
-	total_rev = rev + fnb + other + allowances
+	total_rev = rev + other_room + fnb + other + allowances
 	# guests (pax) in-house that night — the denominator for RevPAX
 	pax = int(frappe.db.sql(
 		"""
@@ -69,16 +99,18 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 	# occupancy as OPERA's manager report counts it: rooms occupied over
 	# rooms not out of order. Room nights post at night audit, so until the
 	# audit closes the date the rooms occupied are the rooms in house.
+	# Complimentary and house-use rooms are occupied; a day use is not an
+	# overnight room.
 	from kamra.business_date import get_business_date
 	in_house = getdate(date) >= getdate(get_business_date(property))
-	occupied = sold
+	occupied = sold + comp + house
 	if in_house:
 		occupied = int(frappe.db.sql(
 			"""
 			SELECT COUNT(DISTINCT COALESCE(NULLIF(room, ''), name))
 			FROM `tabReservation`
 			WHERE property = %(p)s AND status = 'Checked In'
-			  AND check_in_date <= %(d)s
+			  AND check_in_date <= %(d)s AND IFNULL(is_day_use, 0) = 0
 			""",
 			{"p": property, "d": date})[0][0] or 0)
 	available = max(total_rooms - _out_of_order(property, date, in_house), 0)
@@ -86,11 +118,18 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"date": str(date),
 		"rooms_sold": sold,
 		"rooms_occupied": occupied,
+		"comp_rooms": comp,
+		"house_use_rooms": house,
+		"day_use_rooms": int(row.day_use_rooms or 0),
+		"no_show_rooms": int(row.no_show_rooms or 0),
 		"available_rooms": available,
 		"occupancy_basis": "in_house" if in_house else "posted",
 		"pax": pax,
 		"occupancy_pct": round(100 * occupied / available, 1) if available else 0,
+		"paid_occupancy_pct": round(100 * sold / available, 1) if available else 0,
 		"room_revenue": rev,
+		# day use, no-show and complimentary / house-use room charges
+		"other_room_revenue": other_room,
 		"fnb_revenue": fnb,
 		"other_revenue": other,
 		"allowances": allowances,
@@ -275,7 +314,9 @@ def kpi_figures(property: str, date: str) -> dict:
 	ar = next(row["balance"] for row in ledger_balances(property, str(date))["ledgers"]
 	          if row["ledger"] == "AR")
 	return {**day, "total_rooms": total_rooms,
-	        "revenue_by_group": {"rooms": day["room_revenue"], "fnb": day["fnb_revenue"],
+	        "revenue_by_group": {"rooms": day["room_revenue"],
+	                             "other_rooms": day["other_room_revenue"],
+	                             "fnb": day["fnb_revenue"],
 	                             "other": day["other_revenue"],
 	                             "allowances": day["allowances"]},
 	        "collections": collections, "ar_balance": round(float(ar), 2)}

@@ -2273,17 +2273,26 @@ def run_night_audit(property: str, business_date: str | None = None,
 		frappe.local.lang = "en"
 	from kamra.business_date import ensure_business_date, get_business_date
 	ensure_business_date(property)
-	current = get_business_date(property)
-	business_date = str(getdate(business_date or current))
+	# the date this caller means to close, fixed before waiting for the lock:
+	# a second click that waited for the first must not close the next day
+	business_date = str(getdate(business_date or get_business_date(property)))
+	# one audit at a time per property (desk, API, MCP and the scheduler
+	# alike): a second run waits here for the first to commit. The locking
+	# read returns the business date as committed, not this request's
+	# earlier snapshot.
+	locked = frappe.db.sql(
+		"SELECT business_date FROM `tabProperty` WHERE name = %s FOR UPDATE", property)
+	current = str(getdate(locked[0][0])) if locked and locked[0][0] else get_business_date(property)
 	# look the run up per property AND date - a global per-date lookup would
 	# make the second property's audit silently no-op every night. Checked
 	# before the date guards so a retry after success answers already_ran.
 	# an End of Day draft (status Draft) is the wizard's progress for the
-	# date, not a closed day
+	# date, not a closed day. A locking read, so a run committed while this
+	# one waited is seen.
 	done = frappe.db.get_value(
 		"Night Audit Run",
 		{"property": property, "business_date": business_date,
-		 "status": ("!=", "Draft")}, "name")
+		 "status": ("!=", "Draft")}, "name", for_update=True)
 	if done:
 		return {"already_ran": True, "audit": done}
 	draft_name = frappe.db.get_value(
@@ -2491,6 +2500,11 @@ def run_night_audit(property: str, business_date: str | None = None,
 		                        "property": property,
 		                        "business_date": business_date, **values})
 		audit.insert(ignore_permissions=True)
+
+	# the closed date's out-of-order rooms, before the date rolls: a room
+	# fixed tomorrow must still be out of that night's inventory
+	from kamra.room_night_history import record_night
+	record_night(property, business_date, audit.name)
 
 	# Advance the front-office business date (Opera End of Day roll).
 	from kamra.business_date import advance_business_date, ensure_business_date

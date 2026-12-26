@@ -1913,6 +1913,44 @@ def generate_proforma(folio: str, notes: str | None = None):
 	return {"proforma": doc.name, "invoice": inv}
 
 
+_NOT_TAXED_BACK = ("Allowance", "Discount", "Opening Balance")
+
+
+def credit_note_split(doc, amount, digits: int) -> list[tuple[Decimal, Decimal, Decimal]]:
+	"""How a credit note of `amount` (tax included, as the guest sees it)
+	splits back over the bill's tax rates: [(rate %, gross, net)]. Each rate
+	takes the share of the amount that its lines hold of the bill's taxed
+	total, so the tax taken back is the tax the bill charged on that share.
+	Rounded to the currency's digits once per rate; the last rate takes the
+	rounding difference, so the parts add up to the amount exactly. A bill
+	with no taxed line gives one untaxed part."""
+	q = Decimal(1).scaleb(-digits)
+	amount = Decimal(str(amount)).quantize(q, ROUND_HALF_UP)
+	gross_by_rate: dict[Decimal, Decimal] = {}
+	for c in doc.get("charges") or []:
+		if c.get("charge_type") in _NOT_TAXED_BACK:
+			continue
+		net = Decimal(str(c.get("amount") or 0))
+		if net <= 0:
+			continue
+		rate = Decimal(str(c.get("gst_rate") or 0))
+		gross_by_rate[rate] = gross_by_rate.get(rate, Decimal(0)) + net * (1 + rate / 100)
+	total = sum(gross_by_rate.values(), Decimal(0))
+	if total <= 0:
+		return [(Decimal(0), amount, amount)]
+	parts, given = [], Decimal(0)
+	rates = sorted(gross_by_rate)
+	for i, rate in enumerate(rates):
+		if i == len(rates) - 1:
+			gross = amount - given
+		else:
+			gross = (amount * gross_by_rate[rate] / total).quantize(q, ROUND_HALF_UP)
+		given += gross
+		net = (gross / (1 + rate / 100)).quantize(q, ROUND_HALF_UP)
+		parts.append((rate, gross, net))
+	return parts
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Folio", "issue_credit_note")
 def issue_credit_note(folio: str, amount: float, reason: str,
@@ -1927,6 +1965,9 @@ def issue_credit_note(folio: str, amount: float, reason: str,
 	if not (reason or "").strip():
 		frappe.throw("A reason is required.")
 	bd = get_business_date(doc.property)
+	# the tax the credit takes back, rate by rate, from the original bill
+	split = credit_note_split(doc, amount, calc_digits(doc.property))
+	cn_tax = sum((gross - net for _rate, gross, net in split), Decimal(0))
 	# Sequential CN number
 	count = frappe.db.count("Credit Note", {"property": doc.property}) + 1
 	cn_number = f"CN-{doc.property[:6]}-{bd.replace('-', '')}-{count:04d}"
@@ -1938,7 +1979,7 @@ def issue_credit_note(folio: str, amount: float, reason: str,
 		"credit_note_number": cn_number,
 		"issue_date": bd,
 		"amount": float(amount),
-		"tax_amount": 0,
+		"tax_amount": float(cn_tax),
 		"reason": reason.strip()[:500],
 		"status": "Issued",
 		"issued_by": frappe.session.user,
@@ -1946,15 +1987,18 @@ def issue_credit_note(folio: str, amount: float, reason: str,
 	cn.insert(ignore_permissions=True)
 	# Allowance on folio if still open; else AR credit
 	if doc.status == "Open":
-		doc.append("charges", {
-			"posting_date": bd,
-			"charge_type": "Allowance",
-			"description": f"Credit note {cn_number}: {reason.strip()[:80]}",
-			"qty": 1,
-			"rate": -float(amount),
-			"amount": -float(amount),
-			"gst_rate": 0,
-		})
+		# one allowance line per tax rate: each takes its net back at the
+		# bill's rate, so the bill's tax falls with the credit
+		for rate, _gross, net in split:
+			doc.append("charges", {
+				"posting_date": bd,
+				"charge_type": "Allowance",
+				"description": f"Credit note {cn_number}: {reason.strip()[:80]}",
+				"qty": 1,
+				"rate": -float(net),
+				"amount": -float(net),
+				"gst_rate": float(rate),
+			})
 		from kamra.folio import _recalculate
 		_recalculate(doc)
 		# the allowance line carries the Guest-ledger credit itself
