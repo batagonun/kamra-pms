@@ -108,7 +108,9 @@ begin
   begin
     Line := Trim(Lines[0]);
     RebootNeeded := (Line = 'reboot');
-  end;
+  end
+  else
+    Log('prepare-windows.ps1 wrote no result (exit ' + IntToStr(ResultCode) + ')');
   Log('prepare-windows result: reboot=' + IntToStr(Ord(RebootNeeded)));
 end;
 

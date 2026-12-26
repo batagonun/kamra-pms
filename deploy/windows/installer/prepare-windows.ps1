@@ -22,7 +22,7 @@ foreach ($name in @("Microsoft-Windows-Subsystem-Linux", "VirtualMachinePlatform
       if ($r.RestartNeeded) { $reboot = $true }
     }
   } catch {
-    Log "$name: $($_.Exception.Message)"
+    Log "${name}: $($_.Exception.Message)"
   }
 }
 
