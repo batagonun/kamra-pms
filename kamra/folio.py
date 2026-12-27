@@ -2404,6 +2404,18 @@ def run_night_audit(property: str, business_date: str | None = None,
 			folio_name = open_folio(res)
 			folios_opened += 1
 			log_lines.append(f"opened folio {folio_name} for {res.name}")
+		if res.get("group_booking") and frappe.db.get_value("Group Booking", res.group_booking, "group_contract"):
+			# a team room: the night closes now, so a trainee still expected is
+			# not on it (Batagonun, 27 Dec 2026: billed from arrival only)
+			from kamra import teams
+			frappe.flags.kamra_closing_night = True
+			try:
+				teams._sync(res.name)
+				res = frappe.get_doc("Reservation", row.name)
+			except Exception:
+				frappe.log_error(title=f"Night audit: team room {res.name} not repriced")
+			finally:
+				frappe.flags.kamra_closing_night = False
 		if post_room_night(res, business_date):
 			charges_posted += 1
 			amount_posted += Decimal(str(_nightly_room_rate(res, business_date)))

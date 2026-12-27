@@ -595,8 +595,12 @@ def _counts(m, night, planned: bool = False) -> bool:
 	# a trainee is billed from arrival (Batagonun, 27 Dec 2026): one who has not
 	# arrived counts only for nights still to come, never for a night already
 	# closed; one who arrives late has the arrival moved to that day (check-in)
-	if not planned and not m.get("arrived_at") and m.status == "Expected" and m.get("property") and d < getdate(_business_date(m.property)):
-		return False
+	if not planned and not m.get("arrived_at") and m.status == "Expected" and m.get("property"):
+		bd = getdate(_business_date(m.property))
+		# the night audit closes the business date: from then that night is over
+		# too, and a trainee who did not come is not billed for it
+		if d < bd or (d == bd and frappe.flags.get("kamra_closing_night")):
+			return False
 	windows = m.get("windows")
 	if windows is None:
 		return True

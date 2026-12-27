@@ -76,6 +76,28 @@ def receive_catalog(property: str, message) -> dict:
 	return receive(property, code, payload)
 
 
+def _keep_labels(payload: dict, code: str) -> None:
+	"""WAFY's label for each room type, category and party (spec 04.5): the
+	one source of the names printed on the hotel daily, kept as received
+	(NFC, trimmed). A catalogue that carries none leaves the old ones."""
+	import unicodedata
+	def keep(kind, key, label):
+		if key and label and str(label).strip():
+			frappe.defaults.set_global_default(f"kamra_wafy_label:{kind}:{key}",
+			                                   unicodedata.normalize("NFC", str(label)).strip())
+	for m in payload.get("room_type_map") or []:
+		if m.get("property_code") == code:
+			keep("TYPE", m.get("wafy"), m.get("label"))
+	for c in payload.get("categories") or []:
+		keep("CAT", c.get("code"), c.get("label"))
+	for a in payload.get("accounts") or []:
+		keep("ACCT", a.get("code"), a.get("label"))
+
+
+def wafy_label(kind: str, code: str) -> str | None:
+	return frappe.defaults.get_global_default(f"kamra_wafy_label:{kind}:{code}")
+
+
 def receive(property: str, code: str, payload: dict) -> dict:
 	"""The catalogue's versions for this hotel, as Received versions."""
 	from kamra.price_book import CatalogRefused, book_hash, canonical, from_catalog
@@ -83,6 +105,7 @@ def receive(property: str, code: str, payload: dict) -> dict:
 	if payload.get("catalog_version") not in (None, ""):
 		# the catalogue's version the hotel daily names (WAFY 04, ID.CATALOG_REV)
 		frappe.defaults.set_global_default(f"kamra_catalog_rev:{property}", str(payload["catalog_version"]))
+	_keep_labels(payload, code)
 	for m in payload.get("room_type_map") or []:
 		if m["property_code"] != code:
 			continue

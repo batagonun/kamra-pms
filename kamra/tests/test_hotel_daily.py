@@ -48,17 +48,18 @@ class SpecExamplesTestCase(TeamFixtures):
 		merge, label for label, with the same sheet settings."""
 		import json
 		import os
-		ref = json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", "wafy04_l1_reference.json"),
-		                     encoding="utf-8"))
 		cat = {"types": [("DBL", "مزدوج"), ("TRP", "ثلاثي")],
 		       "cats": [("GAF", "ل.ق.م GAF", "other"), ("GRP", "مجموعات GRP", "contract"), ("PO", "ض.ش PO", "other"),
 		                ("RPO", "ض.ش.م RPO", "other"), ("TRN", "فرق تدريبية TRN", "contract")],
 		       "accounts": [("G07", "مجموعة اختبار"), ("T01", "جهة تدريب اختبار")]}
-		mine = hd.layout_l1(cat)
-		for key in ("layout", "last_row", "columns", "sheet"):
-			self.assertEqual(mine[key], ref[key], key)
-		for key in ("identity", "fields", "labels", "merges"):
-			self.assertEqual(sorted(map(json.dumps, mine[key])), sorted(map(json.dumps, ref[key])), key)
+		for layout, fname in (("L1", "wafy04_l1_reference.json"), ("L2", "wafy04_l2_reference.json")):
+			ref = json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", fname), encoding="utf-8"))
+			mine = hd.layout_l1(cat, layout)
+			for key in ("layout", "last_row", "columns", "sheet"):
+				self.assertEqual(mine[key], ref[key], f"{layout} {key}")
+			for key in ("identity", "fields", "labels", "merges"):
+				self.assertEqual(sorted(map(json.dumps, mine[key])), sorted(map(json.dumps, ref[key])),
+				                 f"{layout} {key}")
 
 
 class DailyFixtures(TeamFixtures):

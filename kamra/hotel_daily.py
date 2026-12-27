@@ -103,9 +103,26 @@ def _utc(dt) -> str | None:
 	return d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+ROLE_AR = {"Hotel Admin": "مدير الفندق", "Night Auditor": "المراجع الليلي",
+           "Front Office Manager": "مدير المكاتب الأمامية", "Revenue Manager": "مدير الإيرادات",
+           "Finance": "المالية", "Front Desk": "الاستقبال", "System Manager": "مدير النظام", "User": "مستخدم"}
+
+
 def _role(user: str) -> str:
 	roles = set(frappe.get_roles(user))
 	return next((r for r in ROLE_ORDER if r in roles), "User")
+
+
+def _role_ar(role: str | None) -> str | None:
+	"""The job as printed on the daily, in Arabic (role and code, not the name)."""
+	return ROLE_AR.get(role, role) if role else None
+
+
+def _user_code(user: str | None) -> str | None:
+	"""The user's code on the daily: the user name, never the e-mail address."""
+	if not user:
+		return None
+	return frappe.db.get_value("User", user, "username") or user.split("@")[0]
 
 
 def _type_codes(property: str) -> dict:
@@ -160,12 +177,13 @@ def _charges(property: str, date: str) -> dict:
 	rows = frappe.db.sql(
 		"""
 		SELECT fc.charge_type, IFNULL(r.is_day_use, 0) AS du, IFNULL(fc.description, '') AS description,
+		       IF(r.status = 'No Show', 1, 0) AS ns,
 		       SUM(fc.amount) AS amount, SUM(IFNULL(fc.gst_amount, 0)) AS tax
 		FROM `tabFolio Charge` fc JOIN `tabFolio` f ON f.name = fc.parent
 		LEFT JOIN `tabReservation` r ON r.name = COALESCE(NULLIF(fc.reservation, ''), f.reservation)
 		WHERE f.property = %(p)s AND fc.posting_date = %(d)s AND IFNULL(fc.void_reason, '') = ''
 		  AND fc.charge_type NOT IN ('Opening Balance')
-		GROUP BY fc.charge_type, IFNULL(r.is_day_use, 0), IFNULL(fc.description, '')
+		GROUP BY fc.charge_type, IFNULL(r.is_day_use, 0), IFNULL(fc.description, ''), IF(r.status = 'No Show', 1, 0)
 		""", {"p": property, "d": date}, as_dict=True)
 	return rows
 
@@ -281,11 +299,17 @@ def build(property: str, date: str, daily_no: int, revision: int, closed_at) -> 
 		put(f"USE.A.{c}.{cc}.{k}", a, "int")
 		put(f"USE.C.{c}.{cc}.{k}", ch, "int")
 
-	# ---- contract stays, no names (spec 8.4)
-	_contracts(property, date, stays, put, unmapped)
+	# ---- contract stays, no names (spec 8.4): the night is closed, so a
+	# trainee who did not come is not on it
+	closing = frappe.flags.get("kamra_closing_night")
+	frappe.flags.kamra_closing_night = True
+	try:
+		_contracts(property, date, stays, put, unmapped)
+	finally:
+		frappe.flags.kamra_closing_night = closing
 
 	# ---- revenue as the bill carries it (spec 8.5)
-	_revenue(property, date, stays, put)
+	_revenue(property, date, stays, put, LAYOUT)
 
 	# ---- exceptions and notes (spec 8.6)
 	n_by_type = defaultdict(int)
@@ -317,6 +341,7 @@ def build(property: str, date: str, daily_no: int, revision: int, closed_at) -> 
 
 
 def _catalog(property, types, v, ooo_rows, unmapped_rows) -> dict:
+	from kamra.central_catalog import wafy_label
 	"""What layout L1 is drawn from: the hotel's room types, the categories
 	and the contract parties, each by its WAFY code, sorted by code."""
 	cats, accounts = {}, {}
@@ -325,7 +350,8 @@ def _catalog(property, types, v, ooo_rows, unmapped_rows) -> dict:
 		listed = any(r.property == property and int(r.listed or 0) for r in doc.properties)
 		used = any(k.startswith("CAT.R.") and k.split(".")[3] == doc.code for k in v)
 		if listed or used:
-			label = f"{(doc.abbr or doc.category_name or '').strip()} {doc.code}".strip()
+			short = wafy_label("CAT", doc.code) or (doc.abbr or doc.category_name or "").strip()
+			label = f"{short} {doc.code}".strip()
 			cats[doc.code] = (doc.code, label, "contract" if doc.kind == "Contract" else "other")
 	for k in v:  # a category on the night that the catalogue does not know
 		if k.startswith("CAT.R.") and k.split(".")[3] not in cats and k.split(".")[3] != "NOCAT":
@@ -335,12 +361,12 @@ def _catalog(property, types, v, ooo_rows, unmapped_rows) -> dict:
 		if k.startswith("CT.CAT."):
 			acct = k.split(".", 2)[2]
 			name = frappe.db.get_value("Corporate Account", {"central_code": acct}, "company_name")
-			accounts[acct] = (acct, name or acct)
+			accounts[acct] = (acct, wafy_label("ACCT", acct) or name or acct)
 	shown = [t for t in types.values() if f"RM.PHY.{t.code}" in v]
 	adj = sum(1 for k in v if k.startswith("EX.ADJ.") and k.endswith(".NIGHT"))
-	return {"types": sorted({(t.code, t.label) for t in shown}), "cats": sorted(cats.values()),
+	return {"types": sorted({(t.code, wafy_label("TYPE", t.code) or t.label) for t in shown}), "cats": sorted(cats.values()),
 	        "accounts": sorted(accounts.values()), "ooo": dict(ooo_rows), "adj": adj, "price": 0,
-	        "unmapped": unmapped_rows, "mapped": sorted(t.code for t in shown if t.mapped),
+	        "unmapped": unmapped_rows, "mapped": sorted(t.code for t in shown if t.mapped), "layout": LAYOUT,
 	        "local": {t.code: t.local for t in shown}}
 
 
@@ -401,14 +427,14 @@ def _contracts(property, date, stays, put, unmapped) -> None:
 					put(f"CT.MEALS_{kind}.{acct}.{meal}", val, "int")
 
 
-def _revenue(property, date, stays, put) -> None:
+def _revenue(property, date, stays, put, layout: str = "L1") -> None:
 	"""The day's revenue as posted (basis reported): the package meals once,
 	in meals; the service as its own lines; the tax as charged; approved
 	settlements of earlier nights apart, never in the day's revenue."""
 	adj = frappe.get_all("Contract Adjustment", filters={"property": property, "status": "Approved",
 	                                                       "posting_date": date},
 	                     fields=["name", "amount_minor", "nights", "group_contract"])
-	stay = meals = extras = du = service = tax = 0.0
+	stay = meals = extras = du = no_show = service = tax = 0.0
 	adj_net = adj_tax = 0.0
 	keys = {f"contract-adjustment:{a.name}" for a in adj}
 	for r in _charges(property, date):
@@ -421,7 +447,9 @@ def _revenue(property, date, stays, put) -> None:
 		if r.charge_type == "Room Levy":
 			service += amt
 		elif r.charge_type in ("Room", "Rate Adjustment", "Extra Guests", "Discount", "Allowance"):
-			if r.du:
+			if r.ns and layout != "L1":  # the no-show fee: its own row from L2 (spec 04.5)
+				no_show += amt
+			elif r.du:
 				du += amt
 			else:
 				stay += amt
@@ -431,6 +459,8 @@ def _revenue(property, date, stays, put) -> None:
 			extras += amt
 	parts = {"STAY_NET": minor(stay), "MEALS_NET": minor(meals), "EXTRAS_NET": minor(extras),
 	         "DU_NET": minor(du), "SERVICE": minor(service), "TAX": minor(tax)}
+	if layout != "L1":
+		parts["NO_SHOW_NET"] = minor(no_show)
 	levy_pct = flt(frappe.db.get_value("Property", property, "room_levy_percent"))
 	for k, val in parts.items():
 		put(f"REV.{k}", val, "minor")
@@ -491,7 +521,7 @@ def complete(values: dict, catalog: dict) -> dict:
 	none of is 0; an empty row of a list, a note or an approval not given
 	yet is unknown (null). The totals are recomputed from the values."""
 	out = dict(values)
-	lay = layout_l1(catalog)
+	lay = layout_l1(catalog, catalog.get("layout") or "L1")
 	fields = {k: kind for k, _c, kind in lay["fields"]}
 	for k, kind in fields.items():
 		if k not in out:
@@ -522,8 +552,10 @@ def checks(values: dict) -> list[str]:
 			_u, _r, c, cc, _k = k.split(".")
 			if sum(int(x or 0) for kk, (x, _tt) in values.items() if kk.startswith(f"USE.R.{c}.{cc}.")) > g(f"CAT.R.{c}.{cc}"):
 				bad.append(f"USE.R.{c}.{cc}.* > CAT.R.{c}.{cc}")
-	parts = [values.get(f"REV.{k}", (None, "minor"))[0] for k in ("STAY_NET", "MEALS_NET", "EXTRAS_NET", "DU_NET",
-	                                                                  "SERVICE", "TAX")]
+	keys = ["STAY_NET", "MEALS_NET", "EXTRAS_NET", "DU_NET", "SERVICE", "TAX"]
+	if "REV.NO_SHOW_NET" in values:
+		keys.append("NO_SHOW_NET")
+	parts = [values.get(f"REV.{k}", (None, "minor"))[0] for k in keys]
 	gross = values.get("REV.GROSS", (None, "minor"))[0]
 	known = sum(int(x) for x in parts if x is not None)
 	if gross is not None and (gross < known if None in parts else gross != known):
@@ -629,11 +661,11 @@ def approve_daily(name: str) -> dict:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
 	user = frappe.session.user
 	at = now_datetime()
-	values["AP.PREPARED_ROLE"] = (doc.prepared_role, "text")
-	values["AP.PREPARED_USER"] = (doc.prepared_by, "code")
+	values["AP.PREPARED_ROLE"] = (_role_ar(doc.prepared_role), "text")
+	values["AP.PREPARED_USER"] = (_user_code(doc.prepared_by), "code")
 	values["AP.PREPARED_AT"] = (_utc(doc.prepared_at), "time")
-	values["AP.APPROVED_ROLE"] = (_role(user), "text")
-	values["AP.APPROVED_USER"] = (user, "code")
+	values["AP.APPROVED_ROLE"] = (_role_ar(_role(user)), "text")
+	values["AP.APPROVED_USER"] = (_user_code(user), "code")
 	values["AP.APPROVED_AT"] = (_utc(at), "time")
 	if cint(doc.revision) >= 2:
 		values["AP.CORRECTION_REF"] = (doc.correction_ref, "text")
@@ -725,7 +757,7 @@ RM_COLS = [("PHY", "الفعلية PHY"), ("OOO", "خارج الخدمة OOO"), 
            ("OOS", "OOS"), ("HUB", "حجب H.U HUB"), ("VIP", "VIP"), ("VAC", "الشاغرة VAC"), ("DU", "Day Use"),
            ("DU_A", "DU بالغون"), ("DU_C", "DU أطفال")]
 REV_ROWS = [("STAY_NET", "صافي الإقامة"), ("MEALS_NET", "صافي وجبات الباقة"), ("EXTRAS_NET", "الإضافات خارج الباقة"),
-            ("DU_NET", "صافي Day Use"), ("SERVICE", "الخدمة"), ("TAX", "الضريبة"), ("GROSS", "الإجمالي الشامل"),
+            ("DU_NET", "صافي Day Use"), ("NO_SHOW_NET", "صافي عدم الحضور"), ("SERVICE", "الخدمة"), ("TAX", "الضريبة"), ("GROSS", "الإجمالي الشامل"),
             ("DISC_STATUTORY_STAY", "الخصم النظامي على الإقامة"), ("DISC_STATUTORY_MEALS", "الخصم النظامي على الوجبات"),
             ("DISC_EXCEPTION", "الخصم الاستثنائي المعتمد"), ("EXEMPT_VALUE", "قيمة الإعفاءات التعاقدية CNB")]
 AP_ROWS = [("PREPARED_ROLE", "وظيفة المعد", "text"), ("PREPARED_USER", "كود المعد", "code"),
@@ -739,7 +771,10 @@ SHEET = {"name": "اليومية", "rtl": True, "col_width": {"A": 9, "B": 20, "
 CAT_SLICE = 11
 
 
-def layout_l1(catalog: dict) -> dict:
+LAYOUT = "L1"  # both sides move to L2 together (spec 04.5, 10.2)
+
+
+def layout_l1(catalog: dict, layout: str = "L1") -> dict:
 	"""The fixed layout L1 of the daily sheet (WAFY 04.4, section 10.2), a
 	function of the catalogue alone, written from the spec's text: every
 	field's cell and kind, the merged ranges, the fixed labels and the sheet's
@@ -865,6 +900,8 @@ def layout_l1(catalog: dict) -> dict:
 		lab(c1, r, text); merge(c1, r, c1 + 1, r)
 	r += 1
 	for k, text in REV_ROWS:
+		if k == "NO_SHOW_NET" and layout == "L1":
+			continue  # L2 and after only
 		lab(0, r, text); merge(0, r, 1, r)
 		fld(f"REV.{k}", 2, r, "minor"); merge(2, r, 3, r)
 		fld(f"REV.BASIS.{k}", 4, r, "code"); merge(4, r, 5, r)
@@ -923,7 +960,7 @@ def layout_l1(catalog: dict) -> dict:
 		lab(0, r, text); merge(0, r, 1, r)
 		fld(f"AP.{k}", 2, r, kind); merge(2, r, 7, r)
 		r += 1
-	return {"layout": "L1", "last_row": r - 1, "columns": 13, "identity": identity, "fields": fields,
+	return {"layout": layout, "last_row": r - 1, "columns": 13, "identity": identity, "fields": fields,
 	        "merges": merges, "labels": labels, "sheet": SHEET}
 
 
@@ -974,7 +1011,8 @@ def _grid(doc):
 	"""The sheet as a grid of cells: {cell: (text, field id, kind)} and the
 	merges, from layout L1 and the snapshot alone."""
 	values = _values(doc)
-	lay = layout_l1(_meta(doc))
+	meta = _meta(doc)
+	lay = layout_l1(meta, meta.get("layout") or "L1")
 	grid = {}
 	for c, text in lay["labels"]:
 		grid[c] = (text, None, "label")
@@ -1009,7 +1047,11 @@ def pages(name: str) -> list[str]:
 					covered.add((c, r))
 	heads = {1} | {_split(c)[1] for c, t in lay["labels"] if t in SEC}
 
+	used_rows = {_split(c)[1] for c in grid} | {_split(m.split(":")[0])[1] for m in lay["merges"]}
+
 	def row_html(r):
+		if r not in used_rows:  # the blank row between sections: no grid
+			return '<tr class="gap"><td colspan="13"></td></tr>'
 		cells = []
 		for c in range(13):
 			if (c, r) in covered:
@@ -1055,7 +1097,8 @@ table.g {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
 table.g td {{ border: 0.6pt solid #000; height: 6.3mm; padding: 0 1mm; text-align: center; vertical-align: middle;
   overflow: hidden; white-space: nowrap; }}
 td.h {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; text-align: right; }}
-td.l {{ font-size: 10pt; font-weight: bold; }}
+td.l {{ font-size: 9pt; font-weight: bold; white-space: normal; line-height: 1.15; padding: 0.5mm 0.6mm; }}
+tr.gap td {{ border: none; height: 2.5mm; }}
 td.v {{ font-size: 11pt; }}
 table.top {{ width: 100%; border-collapse: collapse; }}
 table.top td {{ border: none; vertical-align: top; }}
@@ -1205,24 +1248,25 @@ def to_xlsx(name: str) -> bytes:
 	idw.append(["ID.PAGES", str(len(pages(name)))])
 	idw.append(["ID.HASH", doc.hash])
 	idw.append(["ID.HASH_N", doc.hash_n])
-	idw.append(["ID.LAYOUT", lay["layout"]])
+	idw.append(["ID.LAYOUT", lay["layout"]])  # outside the fingerprint
 	idw.sheet_state = "veryHidden"
 	mp = wb.create_sheet("_map")
 	mp.append(["id", "cell", "type"])
 	for key, c, kind in lay["fields"]:
 		mp.append([key, c, kind])
 	mp.sheet_state = "veryHidden"
-	cat = wb.create_sheet("_catalog")
-	cat.append(["kind", "wafy", "kamra", "detail"])
+	cat = wb.create_sheet("_catalog")  # spec 04.5: kind, code, local_code, label, contract, capacity
+	cat.append(["kind", "code", "local_code", "label", "contract", "capacity"])
 	meta = _meta(doc)
-	for code, name_ in meta.get("types") or []:
+	for code, label in meta.get("types") or []:
 		local = (meta.get("local") or {}).get(code, code)
-		cat.append(["room_type", code if code in (meta.get("mapped") or []) else None, local, name_])
+		cap = values.get(f"RM.CAP.{code}", (None,))[0]
+		cat.append(["TYPE", code if code in (meta.get("mapped") or []) else None, local, label, None, cap])
 	for code, label, kind in meta.get("cats") or []:
-		cat.append(["category", code, code, f"{label} ({kind})"])
-	for code, name_ in meta.get("accounts") or []:
-		cat.append(["account", code, code, name_])
-	cat.append(["catalog_rev", values.get("ID.CATALOG_REV", (None,))[0], None, None])
+		cat.append(["CAT", code, code, label.rsplit(" ", 1)[0] if label.endswith(" " + code) else label,
+		            1 if kind == "contract" else 0, None])
+	for code, label in meta.get("accounts") or []:
+		cat.append(["ACCT", code, code, label, None, None])
 	cat.sheet_state = "veryHidden"
 	buf = io.BytesIO()
 	wb.save(buf)
