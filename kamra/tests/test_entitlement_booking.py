@@ -155,6 +155,16 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 		self.approved("PO", valid_from="2027-04-01", valid_to="2027-12-31")
 		self.assertEqual(rv.coverage_gaps(self.prop, days=60, today="2027-03-01"), [])
 
+	def test_nights_add_up_by_category(self):
+		self.po_and_rpo()
+		make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                 meal_plan=self.meal, auto_price=1)
+		make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["PO"],
+		                 meal_plan=self.meal, auto_price=1)
+		mix = {r.category: r for r in rv.category_mix(self.prop, CI, CO)}
+		self.assertEqual((mix["RPO"].nights, mix["RPO"].discount_minor), (2, 40000))
+		self.assertEqual((mix["PO"].nights, mix["PO"].agreed_minor), (2, 240000))
+
 	def _account(self, name):
 		return frappe.get_doc({"doctype": "Corporate Account",
 		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}

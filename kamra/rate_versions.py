@@ -193,3 +193,25 @@ def plans_needing_a_version(property: str, days: int = 60) -> list[dict]:
 	from kamra.crs import assert_property_access
 	assert_property_access(property)
 	return coverage_gaps(property, int(days or 60))
+
+
+def category_mix(property: str, from_date: str, to_date: str) -> list[dict]:
+	"""Room nights and their prices by entitlement category, from each night's
+	snapshot (phase 3): nights, reference, agreed and discount in piasters,
+	for stays not cancelled. For the control reports and WAFY's daily close;
+	nights priced before the policy have no category and are left out."""
+	return frappe.db.sql(
+		"""
+		SELECT nr.entitlement_category AS category, nr.price_scope AS scope,
+		       COUNT(*) AS nights,
+		       SUM(nr.reference_minor) AS reference_minor,
+		       SUM(nr.agreed_minor) AS agreed_minor,
+		       SUM(nr.discount_minor) AS discount_minor
+		FROM `tabReservation Night Rate` nr
+		JOIN `tabReservation` r ON r.name = nr.parent
+		WHERE r.property = %(p)s AND r.status NOT IN ('Cancelled', 'No Show')
+		  AND nr.stay_date BETWEEN %(f)s AND %(t)s
+		  AND IFNULL(nr.entitlement_category, '') != ''
+		GROUP BY nr.entitlement_category, nr.price_scope
+		ORDER BY nr.entitlement_category, nr.price_scope
+		""", {"p": property, "f": from_date, "t": to_date}, as_dict=True)
