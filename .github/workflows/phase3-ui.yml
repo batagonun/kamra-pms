@@ -159,7 +159,7 @@ jobs:
           bench --site test.localhost execute kamra.tests.e2e_teams.verify | tee ../verify-teams.txt
           grep -q "VERIFY OK" ../verify-teams.txt
 
-      - name: The hotel daily of three sample hotels (WAFY 04.2)
+      - name: The hotel daily of three sample hotels (WAFY 04.4, layout L1)
         run: |
           cd frappe-bench
           bench --site test.localhost execute kamra.tests.hotel_daily_samples.build --kwargs "{'out': '/tmp/hotel-daily-samples'}"

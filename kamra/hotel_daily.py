@@ -40,7 +40,7 @@ from kamra.authz import require_perm
 from kamra.crs import assert_property_access
 from kamra.entitlement_engine import minor
 
-VERSION, SPEC_REV = "04", "04.2"
+VERSION, SPEC_REV = "04", "04.4"
 IN_HASH = ("ID.VERSION", "ID.SPEC_REV", "ID.HOTEL", "ID.BUSINESS_DATE", "ID.DAILY_NO", "ID.REVISION",
            "ID.CATALOG_REV", "ID.CLOSED_AT")
 APPROVERS = {"Hotel Admin", "System Manager"}
@@ -222,7 +222,6 @@ def build(property: str, date: str, daily_no: int, revision: int, closed_at) -> 
 	by_type = defaultdict(list)
 	for r in rooms:
 		by_type[r.room_type].append(r)
-	room_type_of = {r.name: r.room_type for r in rooms}
 	occ_rooms_by_type = defaultdict(set)
 	for s in stays:
 		occ_rooms_by_type[s.room_type].add(s.room or s.name)
@@ -1243,6 +1242,9 @@ def read_xlsx(content: bytes) -> dict:
 		if t == "minor" and val is not None:
 			val = round(float(val) * 100)
 		out[key] = (val, t)
+	for key, val in wb["_id"].iter_rows(values_only=True):  # the identity, from its own sheet
+		if key in IN_HASH:
+			out[key] = (val, "code")
 	return out
 
 
