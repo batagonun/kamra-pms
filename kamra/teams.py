@@ -580,6 +580,11 @@ def _counts(m, night) -> bool:
 	d = getdate(night)
 	if not getdate(m.arrival_date) <= d < getdate(m.departure_date):
 		return False
+	# a trainee is billed from arrival (Batagonun, 27 Dec 2026): one who has not
+	# arrived counts only for nights still to come, never for a night already
+	# closed; one who arrives late has the arrival moved to that day (check-in)
+	if not m.get("arrived_at") and m.status == "Expected" and m.get("property") and d < getdate(_business_date(m.property)):
+		return False
 	windows = m.get("windows")
 	if windows is None:
 		return True
@@ -616,7 +621,7 @@ def _room_members(reservation: str) -> list:
 	windows of nights spent in it: a trainee who moved keeps the nights of
 	the old room there."""
 	fields = ["name", "full_name", "status", "arrival_date", "departure_date", "arrived_at", "moved_on",
-	          "guest", "id_type", "id_number", "reservation", "room"]
+	          "guest", "id_type", "id_number", "reservation", "room", "property"]
 	names = set(frappe.get_all("Team Member", filters={"reservation": reservation}, pluck="name"))
 	names |= set(frappe.get_all("Team Member Room", filters={"reservation": reservation,
 	                                                         "parenttype": "Team Member"}, pluck="parent"))
@@ -876,6 +881,13 @@ def check_in_member(member: str) -> dict:
 	occ = frappe.db.get_value("Stay Occupant", {"parent": m.reservation, "team_member": member}, "name")
 	if occ:
 		frappe.db.set_value("Stay Occupant", occ, "arrived_at", at, update_modified=False)
+	if getdate(bd) > getdate(m.arrival_date):
+		# arrived late: billed from the day of arrival, the planned date kept in the log
+		frappe.db.set_value("Team Member", member, "arrival_date", str(getdate(bd)))
+		log_action("team_member_late_arrival", "Team Member", member, m.property, rationale=m.full_name,
+		           before_snapshot={"arrival_date": str(m.arrival_date)}, after_snapshot={"arrival_date": str(bd)})
+		_sync(m.reservation)
+	member_folio(member)  # the trainee's own bill opens on arrival
 	log_action("team_member_arrived", "Team Member", member, m.property, rationale=m.full_name)
 	return {"member": member, "status": "In House"}
 
@@ -1159,6 +1171,9 @@ def member_folio(member: str) -> str:
 	m = _member(member)
 	if m.personal_folio and frappe.db.get_value("Folio", m.personal_folio, "status") == "Open":
 		return m.personal_folio
+	if not m.arrived_at:
+		# the trainee's bill opens on arrival (Batagonun, 27 Dec 2026)
+		frappe.throw(_("{0} has not arrived: the bill opens on arrival.").format(m.full_name))
 	if not m.reservation:
 		frappe.throw(_("Put {0} in a room first.").format(m.full_name))
 	f = frappe.get_doc({"doctype": "Folio", "property": m.property, "reservation": m.reservation,
@@ -1173,7 +1188,7 @@ def member_folio(member: str) -> str:
 def _members(group_booking: str) -> list:
 	return [x for x in frappe.get_all("Team Member", filters={"group_booking": group_booking}, fields=[
 		"name", "full_name", "status", "arrival_date", "departure_date", "arrived_at", "moved_on",
-		"reservation", "room"]) if x.status != "Cancelled" and not (x.status == "Replaced" and not x.arrived_at)]
+		"reservation", "room", "property"]) if x.status != "Cancelled" and not (x.status == "Replaced" and not x.arrived_at)]
 
 
 def _night_room(m, night) -> tuple[str | None, str | None]:
@@ -1551,3 +1566,36 @@ def teams_overview(property: str, date: str | None = None) -> dict:
 		elif getdate(gb.check_in_date) > getdate(date):
 			out["expected"].append(row)
 	return out
+
+
+@frappe.whitelist()
+@require_perm("Group Booking", "read")
+def meals_due(property: str, date: str | None = None) -> dict:
+	"""The kitchen's list for the day (review of 27 Dec 2026, priority 2): each
+	team in house with the meals its contract gives, how many persons eat, and
+	whether the meals are billed or exempt by a contractual holiday. Counts
+	only: no names or ID numbers leave the front office for the kitchen."""
+	assert_property_access(property)
+	date = str(getdate(date or _business_date(property)))
+	rows, totals = [], {"B": [0, 0], "L": [0, 0], "D": [0, 0]}
+	split = {"BB": "B", "HB": "BD", "FB": "BLD", "AP": "BLD"}
+	for gb in frappe.get_all("Group Booking", filters={"property": property, "team": ("is", "set"),
+	                                                   "status": ("!=", "Cancelled"), "check_in_date": ("<=", date),
+	                                                   "check_out_date": (">", date)},
+	                         fields=["name", "team", "group_name", "group_contract"], order_by="group_name asc"):
+		c = frappe.get_doc("Group Contract", gb.group_contract)
+		plan = _meal_plan(c, property)
+		code = (frappe.db.get_value("Meal Plan", plan, "code") or "").upper() if plan else ""
+		ms = _members(gb.name)
+		counted = [m for m in ms if _counts(m, date)]
+		in_house = [m for m in counted if m.status == "In House"]
+		exempt = date in exempt_nights(c, gb.team, date, add_days(date, 1)) and c.exemption_scope == "Full package"
+		meals = split.get(code, "")
+		row = {"group_booking": gb.name, "team": gb.team, "team_name": gb.group_name, "meal_plan": code or None,
+		       "meals": list(meals), "persons_listed": len(counted), "persons_in_house": len(in_house),
+		       "billing": "Exempt" if exempt else "Billed", "unknown_split": bool(code and not meals)}
+		rows.append(row)
+		for meal in meals:
+			totals[meal][1 if exempt else 0] += len(counted)
+	return {"date": date, "teams": rows,
+	        "totals": {k: {"billed": v[0], "exempt": v[1]} for k, v in totals.items()}}

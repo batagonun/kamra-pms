@@ -118,7 +118,17 @@ interface Billing {
   exempt_minor: number
   due_minor: number
   posted_minor: number
+  net_posted_minor: number
+  adjustments_minor: number
+  late_exempt_minor: number
+  late_exempt_nights: string[]
   exempt_dates: string[]
+}
+interface MealsDue {
+  date: string
+  teams: { group_booking: string; team_name: string; meal_plan: string | null; meals: string[];
+           persons_listed: number; persons_in_house: number; billing: "Billed" | "Exempt"; unknown_split: boolean }[]
+  totals: Record<"B" | "L" | "D", { billed: number; exempt: number }>
 }
 interface Lists {
   arriving: Member[]
@@ -143,6 +153,7 @@ export default function Teams() {
   const [board, setBoard] = useState<Board | null>(null)
   const [billing, setBilling] = useState<Billing | null>(null)
   const [lists, setLists] = useState<Lists | null>(null)
+  const [meals, setMeals] = useState<MealsDue | null>(null)
   const [teamForm, setTeamForm] = useState<Record<string, string> | null>(null)
   const [contractForm, setContractForm] = useState<Record<string, string> | null>(null)
   const [holidayForm, setHolidayForm] = useState<Record<string, string> | null>(null)
@@ -157,6 +168,7 @@ export default function Teams() {
   const load = useCallback(() => {
     call<Team[]>("kamra.teams.teams").then(setTeams).catch((e) => setErr(serverError(e)))
     call<Contract[]>("kamra.teams.contracts", { property }).then(setContracts).catch(() => setContracts([]))
+    if (property) call<MealsDue>("kamra.teams.meals_due", { property }).then(setMeals).catch(() => setMeals(null))
   }, [property])
 
   const loadStay = useCallback((name: string) => {
@@ -502,6 +514,40 @@ export default function Teams() {
         </Card>
       )}
 
+      {meals && (
+        <Card data-testid="meals-due">
+          <CardHeader><CardTitle>{t("Team meals for the kitchen")} · {meals.date}</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <p className="text-xs text-zinc-600">{t("Counts only. Exempt meals are served and not billed.")}</p>
+            <table className="w-full text-sm">
+              <thead><tr>
+                <th className={cell}>{t("Team")}</th><th className={cell}>{t("Meal plan")}</th>
+                <th className={cell}>{t("Meals")}</th><th className={cell}>{t("Persons listed")}</th>
+                <th className={cell}>{t("In house")}</th><th className={cell}>{t("Billing")}</th>
+              </tr></thead>
+              <tbody>
+                {meals.teams.map((m) => (
+                  <tr key={m.group_booking}>
+                    <td className={cell}>{m.team_name}</td><td className={cell}>{m.meal_plan || "-"}</td>
+                    <td className={cell}>{m.meals.map((x) => t(`meal ${x}`)).join("، ") || (m.unknown_split ? t("Not split") : "-")}</td>
+                    <td className={cell}>{m.persons_listed}</td><td className={cell}>{m.persons_in_house}</td>
+                    <td className={cell}>{t(m.billing)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="grid gap-2 sm:grid-cols-3" data-testid="meals-totals">
+              {(["B", "L", "D"] as const).map((k) => (
+                <div key={k} className="rounded-lg border border-zinc-300 p-2 text-sm">
+                  <div className="font-semibold">{t(`meal ${k}`)}</div>
+                  <div>{t("Billed")}: {meals.totals[k].billed} · {t("Exempt")}: {meals.totals[k].exempt}</div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader><CardTitle>{t("Contracts and contractual holidays")}</CardTitle></CardHeader>
         <CardContent className="space-y-3">
@@ -621,6 +667,8 @@ export default function Teams() {
                     [t("Exempt value"), money(billing.exempt_minor)],
                     [t("Due"), money(billing.due_minor)],
                     [t("On the bill so far"), money(billing.posted_minor)],
+                    [t("Approved settlements"), money(billing.adjustments_minor)],
+                    [t("Billed before a holiday was approved, not settled yet"), money(billing.late_exempt_minor)],
                   ].map(([k, v]) => (
                     <div key={String(k)} className="rounded-lg border border-zinc-300 p-2">
                       <div className="text-xs text-zinc-600">{k}</div>
@@ -636,6 +684,14 @@ export default function Teams() {
                     {t("Post the contract balance")}</Button>
                   <span className="text-xs text-zinc-600">
                     {t("For a lump sum or a per-day price: what the room nights did not post, once.")}</span>
+                  {billing.late_exempt_minor > 0 && (
+                    <Button variant="outline" disabled={busy} data-testid="billing-request-settlement"
+                      onClick={() => run(() => call("kamra.teams.request_contract_adjustment", {
+                        group_booking: stay,
+                        reason: t("Holiday approved after the nights were billed") + ": " + billing.late_exempt_nights.join("، "),
+                      }), t("The settlement waits for an approver other than you."))}>
+                      {t("Ask for the settlement")}</Button>
+                  )}
                 </div>
                 <p className="mt-2 text-xs text-zinc-600" data-testid="billing-exempt-dates">
                   {t("Exempt nights")}: {billing.exempt_dates.join("، ") || "-"}

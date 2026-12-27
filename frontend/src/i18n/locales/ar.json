@@ -8620,5 +8620,18 @@
   "The contract balance is on the team's bill.": "رُحّل رصيد العقد على فاتورة الفريق.",
   "Post the contract balance": "ترحيل رصيد العقد",
   "For a lump sum or a per-day price: what the room nights did not post, once.": "للمبلغ المقطوع أو السعر اليومي: ما لم ترحّله ليالي الغرف، مرة واحدة.",
-  "Download the sheet": "تنزيل نموذج Excel"
+  "Download the sheet": "تنزيل نموذج Excel",
+  "Approved settlements": "التسويات المعتمدة",
+  "Billed before a holiday was approved, not settled yet": "فوتر قبل اعتماد إجازة ولم يُسوَّ بعد",
+  "Holiday approved after the nights were billed": "إجازة اعتُمدت بعد فوترة الليالي",
+  "The settlement waits for an approver other than you.": "التسوية تنتظر اعتماد شخص غيرك.",
+  "Ask for the settlement": "طلب التسوية",
+  "Team meals for the kitchen": "وجبات الفرق للمطبخ",
+  "Counts only. Exempt meals are served and not billed.": "أعداد فقط. الوجبات المعفاة تُقدَّم ولا تُفوتر.",
+  "Persons listed": "المسجلون",
+  "Exempt": "معفاة",
+  "Not split": "غير مقسمة",
+  "meal B": "الفطور",
+  "meal L": "الغداء",
+  "meal D": "العشاء"
 }

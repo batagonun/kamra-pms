@@ -112,6 +112,12 @@ class HotelDailyTestCase(DailyFixtures):
 			if key in values:
 				self.assertEqual(shown, html.escape(hd._shown(values, key)), key)
 		self.assertTrue({"RM.OCC.DBL", "CAT.R.DBL.TRN", "REV.STAY_NET"} <= set(seen))
+		# the printed QR code: version Q1, the identity and both fingerprints
+		self.assertEqual(hd.qr_payload(doc), ";".join([
+			"WAFY04Q1", "H=H0UT", f"D={self.ci}", f"N={doc.daily_no}", "R=1", "S=04.2",
+			f"HN={doc.hash_n}", f"HF={doc.hash}"]))
+		self.assertTrue(all("data-qr=" in p for p in pages))
+		self.assertEqual(values["ID.DAILY_CODE"][0], f"{self.ci[:4]}/{doc.daily_no:06d}")
 		self.assertTrue(hd.to_pdf(name).startswith(b"%PDF"))
 		pngs = hd.to_png(name)
 		self.assertEqual(len(pngs), len(pages))

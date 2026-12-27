@@ -193,6 +193,9 @@ def build(property: str, date: str, daily_no: int, revision: int, closed_at) -> 
 	put("ID.BUSINESS_DATE", date, "date")
 	put("ID.REPORT_DATE", str(add_days(date, 1)), "date")
 	put("ID.DAILY_NO", daily_no, "int")
+	# the number runs on and never restarts; the year is shown beside it
+	# (Batagonun, 27 Dec 2026). Derived, outside the fingerprint.
+	put("ID.DAILY_CODE", f"{getdate(date).year}/{int(daily_no):06d}", "code")
 	put("ID.REVISION", revision, "int")
 	rev = frappe.defaults.get_global_default(f"kamra_catalog_rev:{property}")
 	put("ID.CATALOG_REV", rev or None, "int")
@@ -726,9 +729,35 @@ def _shown(values: dict, key: str) -> str:
 def _identity(doc, values) -> list[tuple[str, str]]:
 	g = lambda k: _shown(values, k)
 	return [(AR["hotel"], f"{g('ID.HOTEL')} {g('ID.HOTEL_NAME')}"), (AR["date"], g("ID.BUSINESS_DATE")),
-	        (AR["report"], g("ID.REPORT_DATE")), (AR["no"], g("ID.DAILY_NO")), (AR["rev"], g("ID.REVISION")),
+	        (AR["report"], g("ID.REPORT_DATE")), (AR["no"], f"{g('ID.DAILY_NO')} ({g('ID.DAILY_CODE')})"),
+	        (AR["rev"], g("ID.REVISION")),
 	        (AR["model"], f"{g('ID.VERSION')} / {g('ID.SPEC_REV')}"), (AR["closed"], g("ID.CLOSED_AT")),
 	        (AR["catalog"], g("ID.CATALOG_REV"))]
+
+
+QR_VERSION = "Q1"
+
+
+def qr_payload(doc) -> str | None:
+	"""What the printed QR code carries (version Q1, fixed for WAFY's future
+	reader): the daily's identity and both fingerprints, in this order, ASCII
+	only. Nothing else: the figures are read from the page and checked against
+	the fingerprint of the figures."""
+	if not doc.hash:
+		return None
+	v = _values(doc)
+	g = lambda k: str(v.get(k, (None,))[0] or "")
+	return ";".join([f"WAFY04{QR_VERSION}", f"H={g('ID.HOTEL')}", f"D={g('ID.BUSINESS_DATE')}",
+	                 f"N={g('ID.DAILY_NO')}", f"R={g('ID.REVISION')}", f"S={g('ID.SPEC_REV')}",
+	                 f"HN={doc.hash_n}", f"HF={doc.hash}"])
+
+
+def _qr(doc) -> str:
+	payload = qr_payload(doc)
+	if not payload:
+		return ""
+	from kamra.eta import qr_svg_data_uri
+	return f'<img class="qr" alt="QR" data-qr="{html.escape(payload)}" src="{qr_svg_data_uri(payload)}">'
 
 
 def _short(doc) -> str:
@@ -788,10 +817,13 @@ th {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; }}
 td.n {{ font-family: "DejaVu Sans Mono", "Consolas", monospace; font-size: 11pt; direction: ltr; }}
 .ident td {{ font-size: 9.5pt; }}
 .fp {{ font-family: "DejaVu Sans Mono", "Consolas", monospace; direction: ltr; font-size: 12pt; letter-spacing: 1pt; }}
-.top {{ display: flex; justify-content: space-between; align-items: baseline; }}
+table.top td.t {{ border: none; text-align: right; }}
+table.top td.q {{ text-align: left; width: 28mm; }}
+img.qr {{ width: 24mm; height: 24mm; }}
 </style></head><body>
-<div class="top"><h1>{AR['title']}</h1><div>{AR['print']}: <span class="fp" data-id="ID.HASH_N.SHORT">{html.escape(_short(doc))}</span>
- &nbsp; {AR['page']} {n} {AR['of']} {total}</div></div>
+<table class="top"><tr><td class="t"><h1>{AR['title']}</h1></td>
+<td class="t">{AR['print']}: <span class="fp" data-id="ID.HASH_N.SHORT">{html.escape(_short(doc))}</span>
+ &nbsp; {AR['page']} {n} {AR['of']} {total}</td><td class="t q">{_qr(doc)}</td></tr></table>
 <table class="ident"><tr>{head}</tr></table>
 {''.join(body)}
 </body></html>""")

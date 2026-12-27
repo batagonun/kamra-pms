@@ -90,6 +90,28 @@ class TraineeHistoryTestCase(TeamFixtures):
 		self.assertEqual((ov["in_house"], ov["persons_tonight"]), (1, 4))
 
 
+	# Batagonun, 27 Dec 2026: a trainee's bill opens on arrival; not arrived, no bill; late, from arrival
+	def test_03b_a_trainee_is_billed_from_arrival(self):
+		ci = today()
+		t = self.team()
+		stay = self.stay(t, self.contract(), ci, add_days(ci, 4))
+		m = self.members(t, stay, 3, ci, add_days(ci, 4))
+		self.room_up(m, self.rooms(2, 741))
+		self.as_user(DESK, teams.check_in_member, m[0])
+		self.assertTrue(frappe.db.get_value("Team Member", m[0], "personal_folio"))  # opened on arrival
+		with self.assertRaises(frappe.ValidationError):  # no bill for one who has not arrived
+			teams.member_folio(m[2])
+		frappe.db.set_value("Property", self.prop, "business_date", add_days(ci, 2))
+		self.as_user(DESK, teams.check_in_member, m[1])  # two days late
+		self.assertEqual(str(frappe.db.get_value("Team Member", m[1], "arrival_date")), add_days(ci, 2))
+		b = teams.contract_billing(stay)
+		# m0 four nights, m1 two (from arrival), m2 only the two nights still to come
+		self.assertEqual(b["billed_member_nights"], 4 + 2 + 2)
+		self.assertEqual((teams.member_billing(m[1])["nights"], teams.member_billing(m[2])["nights"]), (2, 2))
+		room = frappe.db.get_value("Team Member", m[0], "reservation")
+		self.assertEqual([_rows(room)[n].members for n in (ci, add_days(ci, 1), add_days(ci, 2))], [1, 1, 2])
+
+
 class ContractPricingTestCase(TeamFixtures):
 	# acceptance 4: no contract price for the room type, no price at all
 	def test_04_no_contract_price_for_the_room_type_is_refused(self):

@@ -131,7 +131,11 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		        THEN fc.amount ELSE 0 END), 0) AS other_revenue,
 		  -- a credit to the guest, not a revenue stream: its own figure
 		  COALESCE(SUM(CASE WHEN fc.charge_type = 'Allowance'
-		        THEN fc.amount ELSE 0 END), 0) AS allowances
+		        THEN fc.amount ELSE 0 END), 0) AS allowances,
+		  -- the tax charged on the day's lines: revenue with and without it
+		  -- (Batagonun, 27 Dec 2026: prices include tax; reports show both)
+		  COALESCE(SUM(CASE WHEN fc.charge_type NOT IN ('Opening Balance')
+		        AND IFNULL(fc.void_reason, '') = '' THEN IFNULL(fc.gst_amount, 0) ELSE 0 END), 0) AS tax
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
 		LEFT JOIN `tabReservation` r ON r.name = """ + stay + """
@@ -214,6 +218,8 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"other_revenue": other,
 		"allowances": allowances,
 		"total_revenue": total_rev,
+		"tax": float(row.tax or 0),
+		"total_revenue_incl_tax": round(total_rev + float(row.tax or 0), 2),
 		"adr": round(rev / sold, 0) if sold else 0,
 		# RevPAR on the night's available rooms (USALI; the contract with
 		# WAFY, 0.4): a room out of order earns nothing and is not counted
@@ -466,6 +472,8 @@ def _sum_days(days: list[dict], total_rooms: int) -> dict:
 	tot = {k: sum(d[k] for d in days) for k in
 	       ("rooms_sold", "rooms_occupied", "available_rooms", "pax", "room_revenue",
 	        "fnb_revenue", "other_revenue", "total_revenue")}
+	tot["tax"] = sum(d.get("tax", 0) for d in days)
+	tot["total_revenue_incl_tax"] = round(tot["total_revenue"] + tot["tax"], 2)
 	avail = tot["available_rooms"]
 	return {**tot,
 	        "occupancy_basis": "in_house" if any(
@@ -489,11 +497,18 @@ def range_stats(property: str, start, end, total_rooms: int) -> dict:
 		        AND """ + STANDS_ON_ITS_DATE + """ THEN CONCAT(
 		        COALESCE(fc.reservation, f.reservation), '|', fc.posting_date) END)
 		        AS rooms_sold,
-		  -- paid overnight rooms only, as the day figures count them
-		  COALESCE(SUM(CASE WHEN fc.charge_type = 'Room' AND """ + _STAY_KIND + """ = 'paid'
+		  COUNT(DISTINCT CASE WHEN fc.charge_type = 'Room' AND """ + _STAY_KIND + """ IN
+		        ('paid', 'comp', 'house_use', 'cnb') AND """ + STANDS_ON_ITS_DATE + """ THEN CONCAT(
+		        COALESCE(fc.reservation, f.reservation), '|', fc.posting_date) END)
+		        AS rooms_occupied,
+		  -- paid overnight rooms only, as the day figures count them (Room and
+		  -- Rate Adjustment of paid stays, kamra.reports._day_stats)
+		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment') AND """ + _STAY_KIND + """ = 'paid'
 		        THEN fc.amount ELSE 0 END), 0) AS room_revenue,
 		  COALESCE(SUM(CASE WHEN fc.charge_type NOT IN ('Discount', 'Opening Balance')
-		        THEN fc.amount ELSE 0 END), 0) AS total_revenue
+		        THEN fc.amount ELSE 0 END), 0) AS total_revenue,
+		  COALESCE(SUM(CASE WHEN fc.charge_type NOT IN ('Opening Balance')
+		        AND IFNULL(fc.void_reason, '') = '' THEN IFNULL(fc.gst_amount, 0) ELSE 0 END), 0) AS tax
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
 		LEFT JOIN `tabReservation` r ON r.name = COALESCE(fc.reservation, f.reservation)
@@ -515,10 +530,17 @@ def range_stats(property: str, start, end, total_rooms: int) -> dict:
 	if str(start) <= open_date <= str(end):
 		n -= _out_of_order(property, open_date, True)
 	n = max(n, 0)
-	return {"rooms_sold": sold, "room_revenue": rev,
+	occupied = int(row.rooms_occupied or 0)
+	return {"rooms_sold": sold, "room_revenue": rev, "rooms_occupied": occupied,
 	        "total_revenue": float(row.total_revenue or 0),
+	        "tax": float(row.tax or 0),
+	        "total_revenue_incl_tax": round(float(row.total_revenue or 0) + float(row.tax or 0), 2),
 	        "available_room_nights": n,
-	        "occupancy_pct": round(100 * sold / n, 1) if n else 0,
+	        # one definition with the day figures: occupied (paid, complimentary,
+	        # house use, contract nights not billed) over the available rooms;
+	        # the paid share apart; ADR and RevPAR on paid rooms (review 2.5)
+	        "occupancy_pct": round(100 * occupied / n, 1) if n else 0,
+	        "paid_occupancy_pct": round(100 * sold / n, 1) if n else 0,
 	        "adr": round(rev / sold, 0) if sold else 0,
 	        "revpar": round(rev / n, 0) if n else 0}
 
