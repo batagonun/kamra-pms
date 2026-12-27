@@ -270,13 +270,15 @@ class TeamBillingTestCase(TeamFixtures):
 
 	# acceptance 9: per person, per room, per team
 	def test_per_person_per_day_per_room_and_lump_sum(self):
+		starts = iter((401, 421, 441))
+
 		def billed(basis, **kw):
 			t = self.team(f"UT {basis}")
 			c = self.contract(basis=basis, **kw)
 			self.holiday(c, kind="Official", date_from="2027-04-03", date_to="2027-04-03")
 			stay = self.stay(t, c, CI, add_days(CI, 4))
 			m = self.members(t, stay, 3, CI, add_days(CI, 4))
-			self.room_up(m, self.rooms(2, 401 + 10 * len(basis)))
+			self.room_up(m, self.rooms(2, next(starts)))
 			return teams.contract_billing(stay)
 		per_room = billed("Per room per night", rates=[{"room_type": self.rt, "accommodation_rate": 900}])
 		self.assertEqual((per_room["room_nights"], per_room["due_minor"]), (8, 6 * 90_000))
@@ -340,7 +342,11 @@ class TeamBillingTestCase(TeamFixtures):
 		self.holiday(c, kind="Exceptional", date_from=CI, date_to=add_days(CI, 1))
 		night = {str(r.stay_date): r for r in frappe.get_doc("Reservation", res.name).night_rates}
 		self.assertEqual((night[str(CI)].billing_status, float(night[str(CI)].rate)), ("Billable", 500.0))
-		self.assertEqual(night[add_days(CI, 1)].billing_status, "CNB")
+		gb = frappe.get_doc("Group Booking", stay)
+		seen = {"exempt": sorted(teams.exempt_nights(frappe.get_doc("Group Contract", c), gb.team, CI, add_days(CI, 3))),
+		        "rows": {k: (v.billing_status, float(v.rate), v.posted_minor, v.members) for k, v in night.items()},
+		        "members": teams._room_members(res.name)}
+		self.assertEqual(night[add_days(CI, 1)].billing_status, "CNB", seen)
 
 	# acceptance 7 and the reports
 	def test_the_team_reports(self):

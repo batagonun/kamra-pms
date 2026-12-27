@@ -354,6 +354,8 @@ export const APPS: AppDef[] = [
       { to: "/banquet-catalogue", label: "Menus & Services", icon: UtensilsCrossed },
       { to: "/events", label: "All Functions", icon: ListChecks, perm: ["Venue", "read"] },
       { to: "/groups", label: "Groups & Blocks", icon: Users },
+      { to: "/teams", label: "Teams and groups", icon: Users, perm: ["Group Booking", "manage_group"],
+        keywords: ["team", "trainees", "rooming", "contract", "holiday", "فرق", "متدربين"] },
       { to: "/venues", label: "Halls & Venues", icon: Landmark, perm: ["Venue", "read"] },
       { to: "/settings/events", label: "Settings", icon: SettingsIcon,
         roles: ["Revenue Manager", "Hotel Admin", "System Manager", "Administrator"] },

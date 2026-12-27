@@ -13,6 +13,9 @@ on:
       - "kamra/entitlement_categories.py"
       - "kamra/kamra/doctype/entitlement_category/**"
       - "kamra/tests/e2e_categories.py"
+      - "kamra/tests/e2e_teams.py"
+      - "frontend/src/screens/Teams.tsx"
+      - "kamra/teams.py"
       - ".github/workflows/phase3-ui.yml"
   workflow_dispatch:
 
@@ -127,6 +130,39 @@ jobs:
             --kwargs "{'code': 'UIX', 'removed': 'UIXD'}" | tee ../verify.txt
           grep -q "VERIFY OK" ../verify.txt
 
+      - name: Seed the teams example
+        run: |
+          cd frappe-bench
+          bench --site test.localhost execute kamra.tests.e2e_teams.seed
+
+      - name: Drive the teams screen in Chromium
+        env:
+          KAMRA_E2E_PASSWORD: Ui-Test-2027-only
+          KAMRA_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+        run: |
+          cd frappe-bench
+          export KAMRA_E2E_DATES="$(bench --site test.localhost execute kamra.tests.e2e_teams.ui_dates | tail -1)"
+          echo "dates: $KAMRA_E2E_DATES"
+          cd apps/kamra/frontend
+          node scripts/e2e/teams.mjs | tee ../../../../e2e-teams.txt
+          grep -q "UI E2E PASSED" ../../../../e2e-teams.txt
+
+      - name: Read the teams back from the database
+        run: |
+          cd frappe-bench
+          bench --site test.localhost execute kamra.tests.e2e_teams.verify | tee ../verify-teams.txt
+          grep -q "VERIFY OK" ../verify-teams.txt
+
+      - name: Screenshots into the log (the artifact store is out of reach for the report)
+        if: always()
+        run: |
+          for f in e2e-shots/*; do
+            echo "SHOT-BEGIN $(basename "$f")"
+            base64 -w 0 "$f" | fold -w 4000 | sed 's/^/SHOT /'
+            echo
+            echo "SHOT-END $(basename "$f")"
+          done
+
       - name: Server log on failure
         if: failure()
         run: tail -200 serve.log || true
@@ -140,4 +176,6 @@ jobs:
             e2e-shots/
             e2e.txt
             verify.txt
+            e2e-teams.txt
+            verify-teams.txt
           retention-days: 90
