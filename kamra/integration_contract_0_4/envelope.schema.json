@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batagonun.local/wafy-kamra/0.4/envelope.schema.json",
+  "title": "الغلاف المشترك لرسائل WAFY وKAMRA",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "amount_unit",
+    "contract_version",
+    "message_type",
+    "source_system",
+    "source_instance",
+    "export_id",
+    "revision",
+    "currency",
+    "generated_at",
+    "payload",
+    "sha256",
+    "signature"
+  ],
+  "properties": {
+    "schema": {
+      "const": "wafy.exchange"
+    },
+    "schema_version": {
+      "enum": [
+        "1.0"
+      ]
+    },
+    "message_type": {
+      "enum": [
+        "rate_catalog",
+        "daily_close",
+        "daily_correction",
+        "acknowledgement"
+      ]
+    },
+    "source_system": {
+      "enum": [
+        "WAFY",
+        "KAMRA"
+      ]
+    },
+    "source_instance": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 40
+    },
+    "property_code": {
+      "type": "string",
+      "pattern": "^H\\d{3}$"
+    },
+    "business_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "تاريخ ليلة المبيت، لا تاريخ التقرير"
+    },
+    "export_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{6,64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "rate_catalog_version": {
+      "type": "string"
+    },
+    "closed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "payload": {
+      "type": "object"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 للصيغة القياسية RFC 8785 بعد حذف sha256 وsignature"
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "alg",
+        "key_id",
+        "value"
+      ],
+      "properties": {
+        "alg": {
+          "const": "ECDSA-P256-SHA256"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      }
+    },
+    "contract_version": {
+      "enum": [
+        "0.4"
+      ],
+      "description": "إصدار العقد. غير المدعوم يُرفض بالكود E10"
+    },
+    "amount_unit": {
+      "const": "minor",
+      "description": "كل المبالغ أعداد صحيحة بالقرش. رسالة بلا هذا الحقل تُرفض ولا تُحوَّل"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "enum": [
+              "daily_close",
+              "daily_correction"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "property_code",
+          "business_date",
+          "closed_at",
+          "rate_catalog_version"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "const": "daily_close"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "daily_close.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "const": "daily_correction"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "daily_correction.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "const": "rate_catalog"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "rate_catalog.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "const": "acknowledgement"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "acknowledgement.schema.json"
+          }
+        }
+      }
+    }
+  ]
+}

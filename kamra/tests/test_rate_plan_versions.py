@@ -37,6 +37,9 @@ class RatePlanVersionTestCase(IntegrationTestCase):
 		prop = frappe.get_doc({"doctype": "Property",
 		                       "property_name": f"UT RPV {tag} " + frappe.generate_hash(length=6)}
 		                      ).insert(ignore_permissions=True).name
+		# a room type, so each base version has prices to freeze (kamra.price_book)
+		from kamra.tests.audit_fixtures import make_room_type
+		make_room_type(prop, "DBL", base_price=1000, base_occupancy=2)
 		plans = {}
 		for code in ("PO", "GAF", "RPO", "TA"):
 			plans[code] = frappe.get_doc({"doctype": "Rate Plan", "property": prop,

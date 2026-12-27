@@ -83,9 +83,12 @@ class EntitlementBookingTestCase(EntitlementFixtures):
 		self.assertEqual([n["rate"] for n in q["nightly"]], [800.0, 800.0])
 		self.assertEqual(q["meal_total"], 400.0)  # breakfast at its full price
 		snap = q["nightly"][0]["entitlement"]
-		self.assertEqual((snap["entitlement_category"], snap["price_scope"],
-		                  snap["discount_minor"], snap["price_status"]),
-		                 ("RPO", "ACC", 20000, "within_limit"))
+		# the review of 27 Dec: the reference is what RPO is due, so its own
+		# 20% is the policy layer and no deviation
+		self.assertEqual((snap["entitlement_category"], snap["price_scope"], snap["base_minor"],
+		                  snap["policy_discount_minor"], snap["reference_minor"],
+		                  snap["exception_discount_minor"], snap["price_status"]),
+		                 ("RPO", "ACC", 120000, 20000, 100000, 0, "reference"))
 
 	def test_acc_pkg_takes_it_off_the_package_meals_too(self):
 		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-12/2027")
@@ -141,9 +144,9 @@ class EntitlementBookingTestCase(EntitlementFixtures):
 		rows = sorted(res.night_rates, key=lambda r: str(r.stay_date))
 		self.assertEqual([float(r.rate) for r in rows], [800.0, 800.0])
 		r = rows[0]
-		self.assertEqual((r.entitlement_category, r.price_scope, r.reference_minor,
+		self.assertEqual((r.entitlement_category, r.price_scope, r.base_minor, r.reference_minor,
 		                  r.agreed_minor, r.discount_minor, r.price_status),
-		                 ("RPO", "ACC", 120000, 100000, 20000, "within_limit"))
+		                 ("RPO", "ACC", 120000, 100000, 100000, 20000, "reference"))
 		self.assertTrue(r.rate_plan_version)
 		self.assertEqual(frappe.db.get_value("Rate Plan Version", r.rate_plan_version,
 		                                     "base_version"), po)

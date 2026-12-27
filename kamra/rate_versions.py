@@ -26,9 +26,39 @@ _CONTENT = ("property", "rate_plan", "category", "meal_plan_code", "usage", "val
 
 
 def content_hash(doc) -> str:
-	body = json.dumps({f: str(doc.get(f) or "") for f in _CONTENT}, sort_keys=True,
-	                  ensure_ascii=False, separators=(",", ":"))
-	return hashlib.sha256(body.encode()).hexdigest()
+	"""What was approved: the version's terms, its frozen prices (the price
+	book's hash) and, for a derived version, its base version's own hash."""
+	body = {f: str(doc.get(f) or "") for f in _CONTENT}
+	body["price_book_hash"] = doc.get("price_book_hash") or ""
+	if doc.get("base_version"):
+		body["base_hash"] = frappe.db.get_value("Rate Plan Version", doc.base_version,
+		                                        "content_hash") or ""
+	text = json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+	return hashlib.sha256(text.encode()).hexdigest()
+
+
+CENTRAL = "Central (WAFY)"
+
+
+def authority(property: str) -> str:
+	"""Who approves this hotel's prices (Settings, Pricing policy): the hotel
+	itself, or WAFY centrally, with the hotel proposing and activating."""
+	from kamra.settings import get_setting
+	return get_setting(property, "price_authority") or "The hotel"
+
+
+def freeze_prices(doc) -> None:
+	"""The version's price book, from the hotel's price setup as it stands
+	now (kamra.price_book): what the reviewer and the approver see."""
+	from kamra.price_book import book_hash, build, canonical
+	book = build(doc)
+	if book is None:
+		doc.price_book = doc.price_book_hash = None
+		return
+	if not book["rooms"] or not any(v["runs"] for v in book["rooms"].values()):
+		frappe.throw(_("The hotel's price setup gives this version no price for any room type."))
+	doc.price_book = canonical(book)
+	doc.price_book_hash = book_hash(doc.price_book)
 
 
 def _doc(name):
@@ -45,6 +75,7 @@ def submit_for_review(version: str) -> dict:
 	if doc.status != "Draft":
 		frappe.throw(_("Only a draft is sent for review."))
 	doc.prepared_by, doc.prepared_on = frappe.session.user, now_datetime()
+	freeze_prices(doc)
 	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status, "prepared_by": doc.prepared_by}
@@ -68,11 +99,12 @@ def review(version: str) -> dict:
 @require_perm("Rate Plan Version", "review_versions", scope={"version": "Rate Plan Version"})
 def send_back(version: str, reason: str) -> dict:
 	doc = _doc(version)
-	if doc.status != "Reviewed":
-		frappe.throw(_("Only a reviewed version is sent back."))
+	if doc.status not in ("Reviewed", "Proposed"):
+		frappe.throw(_("Only a reviewed or proposed version is sent back."))
 	if not (reason or "").strip():
 		frappe.throw(_("Say why it goes back."))
 	doc.status, doc.reviewed_by, doc.reviewed_on, doc.prepared_by = "Draft", None, None, None
+	doc.price_book = doc.price_book_hash = None  # frozen again when it is sent again
 	doc.notes = ((doc.notes or "") + f"\nSent back: {reason.strip()}").strip()
 	doc.flags.sent_back = True
 	doc.flags.version_step = True
@@ -86,20 +118,87 @@ def approve(version: str) -> dict:
 	doc = _doc(version)
 	if doc.status != "Reviewed":
 		frappe.throw(_("Only a reviewed version is approved."))
+	if authority(doc.property) == CENTRAL:
+		frappe.throw(_("This hotel's prices are approved centrally in WAFY. Send the version to WAFY "
+		               "as a proposal, or approve it as a documented local exception."),
+		             frappe.PermissionError, title=_("Approved in WAFY"))
+	_approve(doc)
+	return {"version": doc.name, "status": doc.status, "content_hash": doc.content_hash}
+
+
+def _third_person(doc) -> str:
 	user = frappe.session.user
 	if user in (doc.prepared_by, doc.reviewed_by):
 		frappe.throw(_("A version is approved by a third person: not who prepared or reviewed it."),
 		             frappe.PermissionError)
+	return user
+
+
+def _approve(doc, source: str | None = None) -> None:
+	user = _third_person(doc) if source != "WAFY" else frappe.session.user
 	# the scope's approved versions are locked while this one is checked, so
 	# two approvals at once cannot both pass the overlap check
 	clash = overlapping(doc, for_update=True)
 	if clash:
 		frappe.throw(_("Approved version {0} already covers these dates for this plan.").format(clash))
+	if not doc.base_version and not doc.price_book:
+		frappe.throw(_("The version has no frozen prices: send it for review again."))
 	doc.status, doc.approved_by, doc.approved_on = "Approved", user, now_datetime()
+	if source:
+		doc.price_source = source
 	doc.content_hash = content_hash(doc)
 	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
-	return {"version": doc.name, "status": doc.status, "content_hash": doc.content_hash}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Rate Plan Version", "approve_versions", scope={"version": "Rate Plan Version"})
+def propose(version: str) -> dict:
+	"""A reviewed version goes to WAFY as the hotel's proposal (central
+	authority). It sells nothing until WAFY publishes it and it is received
+	and activated here."""
+	doc = _doc(version)
+	if doc.status != "Reviewed":
+		frappe.throw(_("Only a reviewed version is proposed."))
+	if authority(doc.property) != CENTRAL:
+		frappe.throw(_("This hotel approves its own prices: approve the version instead."))
+	_third_person(doc)
+	doc.status = "Proposed"
+	doc.notes = ((doc.notes or "") + f"\nProposed to WAFY by {frappe.session.user}").strip()
+	doc.flags.version_step = True
+	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
+	return {"version": doc.name, "status": doc.status, "proposal": proposal(doc)}
+
+
+def proposal(doc) -> dict:
+	"""The version as KAMRA proposes it to WAFY: its terms and its frozen
+	prices with their hash, for WAFY's own review and publication."""
+	return {"property": doc.property, "rate_plan": doc.rate_plan, "category": doc.category,
+	        "meal_plan": doc.meal_plan_code, "usage": doc.usage, "version": doc.version_no,
+	        "valid_from": str(doc.valid_from), "valid_to": str(doc.valid_to) if doc.valid_to else None,
+	        "base_version": doc.base_version, "discount_bp": int(doc.discount_bp or 0),
+	        "discount_package_meals": bool(doc.discount_package_meals),
+	        "discount_extras": bool(doc.discount_extras), "decision_ref": doc.decision_ref,
+	        "contract_party": doc.contract_party, "prepared_by": doc.prepared_by,
+	        "reviewed_by": doc.reviewed_by, "price_book_hash": doc.price_book_hash}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Price Exception", "approve_price_exceptions", scope={"version": "Rate Plan Version"})
+def approve_as_exception(version: str, decision_ref: str, reason: str) -> dict:
+	"""Approve a reviewed (or proposed) version locally where WAFY sets the
+	prices: an exception, with its decision number and reason, by a third
+	person who holds the exception permission. It is marked as such on every
+	night it prices and in the daily close to WAFY."""
+	doc = _doc(version)
+	if doc.status not in ("Reviewed", "Proposed"):
+		frappe.throw(_("Only a reviewed or proposed version is approved as an exception."))
+	if not (decision_ref or "").strip() or not (reason or "").strip():
+		frappe.throw(_("A local exception needs its decision number and its reason."))
+	doc.decision_ref = doc.decision_ref or decision_ref.strip()
+	doc.exception_reason = f"{decision_ref.strip()}: {reason.strip()}"
+	_approve(doc, "Local exception" if authority(doc.property) == CENTRAL else None)
+	return {"version": doc.name, "status": doc.status, "price_source": doc.price_source}
 
 
 @frappe.whitelist(methods=["POST"])

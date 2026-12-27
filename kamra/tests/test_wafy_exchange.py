@@ -62,12 +62,12 @@ def test_the_catalog_passes():
 
 def test_one_person_cannot_prepare_review_and_approve():
 	same = {**APPROVAL, "reviewed_by": "rm"}
-	assert code(check_catalog, rpo(approval=same)) == "E08"
+	assert code(check_catalog, rpo(approval=same)) == "E12"
 
 
 def test_approval_steps_in_order():
 	late = {**APPROVAL, "prepared_at": "2027-01-02T08:00:00Z"}
-	assert code(check_catalog, rpo(approval=late)) == "E08"
+	assert code(check_catalog, rpo(approval=late)) == "E12"
 
 
 def test_the_options_need_a_decision_number():
@@ -118,7 +118,7 @@ def test_a_contract_plan_needs_its_party():
 
 def test_a_missing_approval_time_is_e08():
 	late = {**APPROVAL, "reviewed_at": None}
-	assert code(check_catalog, rpo(approval=late)) == "E08"
+	assert code(check_catalog, rpo(approval=late)) == "E12"
 
 
 def test_two_hotels_may_use_one_plan_code():
@@ -126,3 +126,28 @@ def test_two_hotels_may_use_one_plan_code():
 	for v in copy.deepcopy(CATALOG["versions"]):
 		c["versions"].append({**v, "property_code": "H002"})
 	check_catalog(c)
+
+
+def test_a_version_that_is_not_published_is_refused():
+	assert code(check_catalog, rpo(status="draft")) == "E12"
+	assert code(check_catalog, rpo(status="approved")) == "E12"
+
+
+def test_publication_comes_after_approval():
+	early = {**APPROVAL, "published_at": "2027-01-01T09:30:00Z"}
+	assert code(check_catalog, rpo(approval=early)) == "E12"
+
+
+def test_the_publisher_and_times_are_required():
+	assert code(check_catalog, rpo(approval={**APPROVAL, "published_by": ""})) == "E12"
+	assert code(check_catalog, rpo(approval={**APPROVAL, "published_at": "soon"})) == "E12"
+
+
+def test_three_people_case_ignored():
+	same = {**APPROVAL, "reviewed_by": "RM"}
+	assert code(check_catalog, rpo(approval=same)) == "E12"
+
+
+def test_room_only_takes_no_package_meal_discount():
+	assert code(check_catalog, rpo(meal_plan="RO", discount_package_meals=True,
+	                               decision_ref="QR-1")) in ("E11", "E06")

@@ -1056,6 +1056,7 @@ def post_room_night(reservation, date, folios=None) -> bool:
 	if own_batch:
 		folios = {}
 	posted = False
+	night_posted = {}
 
 	if not _charge_posted(reservation.name, "Room", date):
 		room_no = (reservation.room or "").split("-")[-1]
@@ -1081,6 +1082,7 @@ def post_room_night(reservation, date, folios=None) -> bool:
 			"auto_posted": 1,
 		})
 		posted = True
+		night_posted["room"] = night_rate
 		_post_room_levy(folios, reservation, date, night_rate)
 
 	# Its own charge type, not the shared Misc bucket: dedupe is by type and
@@ -1133,10 +1135,28 @@ def post_room_night(reservation, date, folios=None) -> bool:
 				"gst_rate": _fnb_gst(reservation.property),
 				"auto_posted": 1,
 			}, reading)
+			night_posted["meals"] = meal_amount
 
+	if night_posted:
+		_record_posted(reservation, date, night_posted)
 	if own_batch:
 		save_folios(folios)
 	return posted
+
+
+def _record_posted(reservation, date, posted: dict) -> None:
+	"""The night's posted layer (phase 3 review, section 4): what the folio
+	took for its room and package meals, before tax, in piasters, on the
+	night's locked row next to its reference, agreed and approved prices."""
+	from kamra.entitlement_engine import minor
+	row = frappe.db.get_value("Reservation Night Rate",
+	                          {"parent": reservation.name, "stay_date": date},
+	                          ["name", "posted_minor"], as_dict=True)
+	if not row:
+		return
+	add = minor(sum(float(v or 0) for v in posted.values()))
+	frappe.db.set_value("Reservation Night Rate", row.name, "posted_minor",
+	                    int(row.posted_minor or 0) + add, update_modified=False)
 
 
 def _post_room_levy(folios, reservation, date, night_rate):

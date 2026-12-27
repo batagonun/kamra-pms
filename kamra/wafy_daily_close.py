@@ -1,14 +1,31 @@
 """KAMRA's daily close for WAFY (contract 0.4, payload of a wafy.exchange
-message), built from a closed business date (phase 3, step 3-6).
+message), built from a closed business date (phase 3, step 3-6, and the
+review of 27 Dec 2026).
 
-Amounts are integer piasters. Each stay line groups the hotel's room nights
-of that date by room type, category, plan and version, occupancy, meal plan,
-kind (STAY, HU, COMP) and usage (STAY, DU), with the reference, agreed and
-approved prices from each night's snapshot. A night priced before the policy
-has no category: it is sent as UNMAPPED with an exception, never turned into
-CIV or any other category, so WAFY shows it for mapping.
+Amounts are integer piasters, before service and tax except posted_amount,
+which WAFY compares with its expected posting, tax and package included
+(WAFY 4B). Each stay line groups the hotel's room nights of that date by
+room type, category, contract party, plan and version, occupancy, meal
+plan, kind (STAY, HU, COMP), usage (STAY, DU), price status and unit
+prices. As in the contract's own example, reference_price, agreed_price
+and approved_price are for one room night of the line, and posted_amount
+is the line's total.
 
-Read only. Nothing is sent from here: the caller signs and delivers."""
+reference_price is what the category is due (for RPO, PO less its 20%):
+the policy discount is not a deviation. agreed_price is what the night was
+sold at; a difference waits on an approved exception (approval_ref).
+
+What the contract cannot carry yet is never forced into it: a night priced
+before the policy has no version, and plan_version is 1 or more, so it is
+not sent as a stay line with an invented or zero version; it is counted
+under UNVERSIONED_NIGHT and its money stays in revenue. An HU or COMP night
+without an approval number is not sent as a benefit (approval_ref must be
+a real number): it is counted under HU_WITHOUT_APPROVAL or
+COMP_WITHOUT_APPROVAL, and its stay line stays needs_approval. The
+proposals for both are in the project's integration-contract folder.
+
+Read only. Nothing is sent from here: the caller validates it against the
+schema (kamra.wafy_exchange.validate_schema), signs and delivers."""
 
 from __future__ import annotations
 
@@ -20,7 +37,6 @@ import frappe
 from kamra.entitlement_engine import MEAL_CODES, minor
 
 CONTRACT_VERSION = "0.4"
-UNMAPPED = "UNMAPPED"
 
 
 def _kind(r) -> str:
@@ -35,17 +51,22 @@ def _nights(property: str, date: str) -> list:
 	return frappe.db.sql(
 		"""
 		SELECT r.name AS reservation, r.room_type, rt.room_type_code, r.adults, r.children,
-		       r.market_segment, IFNULL(r.is_day_use, 0) AS is_day_use, r.company,
+		       r.market_segment, IFNULL(r.is_day_use, 0) AS is_day_use,
 		       mp.code AS meal_code, rp.code AS plan_code, r.rate_plan,
 		       nr.entitlement_category, nr.rate_plan_version, nr.price_status,
-		       nr.components, nr.rate, nr.meal_amount,
-		       v.version_no, v.decision_ref
+		       nr.components, nr.rate, nr.meal_amount, nr.reference_minor,
+		       nr.agreed_minor, nr.approved_minor, nr.base_minor,
+		       nr.policy_discount_minor, nr.exception_discount_minor,
+		       v.version_no, v.decision_ref, v.contract_party, v.price_source,
+		       pex.decision_ref AS exception_ref
 		FROM `tabReservation Night Rate` nr
 		JOIN `tabReservation` r ON r.name = nr.parent
 		LEFT JOIN `tabRoom Type` rt ON rt.name = r.room_type
 		LEFT JOIN `tabMeal Plan` mp ON mp.name = r.meal_plan
 		LEFT JOIN `tabRate Plan` rp ON rp.name = r.rate_plan
 		LEFT JOIN `tabRate Plan Version` v ON v.name = nr.rate_plan_version
+		LEFT JOIN `tabPrice Exception` pex ON pex.name = r.price_exception
+		  AND pex.status IN ('Approved', 'Used')
 		WHERE r.property = %(p)s AND nr.stay_date = %(d)s
 		  AND r.status IN ('Checked In', 'Checked Out')
 		""", {"p": property, "d": date}, as_dict=True)
@@ -66,57 +87,76 @@ def _posted(property: str, date: str) -> dict:
 	return {r.reservation: minor(r.total or 0) for r in rows}
 
 
-def stay_lines(property: str, date: str) -> tuple[list, dict]:
-	"""The stay lines and the exception counts they raise."""
+def _approval_ref(n) -> str | None:
+	"""The documented approval a line carries: the price exception's decision
+	number, or a version approved as a local exception. Three characters at
+	least, as the contract asks; anything shorter is no number."""
+	ref = (n.exception_ref or "").strip()
+	if not ref and n.price_source == "Local exception":
+		ref = (n.decision_ref or "").strip()
+	return ref if len(ref) >= 3 else None
+
+
+def stay_lines(property: str, date: str) -> tuple[list, dict, int]:
+	"""The stay lines, the exception counts they raise, and the categories'
+	own room discounts on the date (the policy layer, all lines together)."""
 	posted = _posted(property, date)
 	groups: dict = {}
 	exceptions: dict = defaultdict(int)
+	policy_room = 0
 	for n in _nights(property, date):
-		comp = json.loads(n.components) if n.components else None
-		category = n.entitlement_category or UNMAPPED
-		if category == UNMAPPED:
-			exceptions["UNMAPPED_CATEGORY"] += 1
-		ref = comp["reference"] if comp else None
-		agreed = comp["agreed"] if comp else None
-		disc = comp["discount"] if comp else {}
-
-		def room_part(t):
-			return t["accommodation"] + t["extra_bed"] + t["child"] + t["infant"] if t else None
-
-		occupancy = int(n.adults or 0) + int(n.children or 0)
-		key = (n.room_type_code or n.room_type, category, n.company if category in (
-			"GRP", "TA", "SPT", "TRN") else None, n.plan_code or "", int(n.version_no or 0),
-			occupancy, MEAL_CODES.get(n.meal_code, "RO"), _kind(n),
-			"DU" if n.is_day_use else "STAY", n.price_status or "reference")
+		kind = _kind(n)
+		if not n.rate_plan_version or not n.version_no:
+			# priced before the policy, or outside any version: no version to send
+			exceptions["UNVERSIONED_NIGHT"] += 1
+			continue
+		comp = json.loads(n.components) if n.components else {}
+		ref_parts = comp.get("reference") or {}
+		policy = comp.get("policy_discount") or comp.get("discount") or {}
+		status = n.price_status or "reference"
+		approval = _approval_ref(n)
+		if kind in ("HU", "COMP") and status != "approved_exception":
+			status = "needs_approval"
+		if status == "approved_exception" and not approval:
+			status = "needs_approval"  # approved without a number the contract can carry
+			exceptions["EXCEPTION_WITHOUT_NUMBER"] += 1
+		if status in ("needs_approval",):
+			exceptions["PRICE_NEEDS_APPROVAL"] += 1
+		if n.price_source == "Local exception":
+			exceptions["LOCAL_EXCEPTION_VERSION"] += 1
+		# the package meals before the category's own discount: with
+		# meal_discount it gives what the category is due (proposal P-5)
+		meal_ref = int((comp.get("base") or ref_parts).get("meals") or 0)
+		meal_disc = sum(int(v or 0) for k, v in policy.items()
+		                if k == "meals" or str(k).startswith("meal:"))
+		extra_disc = int(policy.get("extra_bed") or 0) + int(policy.get("child") or 0)
+		policy_room += int(n.policy_discount_minor or 0) - meal_disc
+		reference = int(n.reference_minor or 0)
+		agreed = 0 if kind in ("HU", "COMP") else int(n.agreed_minor or 0)
+		approved = int(n.approved_minor or 0) if status not in ("needs_approval", "rejected") else None
+		occupancy = max(1, int(n.adults or 0) + int(n.children or 0))
+		account = n.contract_party or None
+		key = (n.room_type_code or n.room_type, n.entitlement_category, account,
+		       n.plan_code or n.rate_plan or "", int(n.version_no), occupancy,
+		       MEAL_CODES.get(n.meal_code, "RO"), kind, "DU" if n.is_day_use else "STAY",
+		       status, reference, agreed, approved, approval, meal_ref, meal_disc, extra_disc)
 		line = groups.get(key)
 		if line is None:
 			line = groups[key] = {
-				"room_type": key[0], "category": key[1], "account": key[2], "plan": key[3],
+				"room_type": key[0], "category": key[1], "account": account, "plan": key[3],
 				"plan_version": key[4], "occupancy": occupancy, "rooms": 0,
-				"adults": 0, "children": 0, "meal_plan": key[6], "kind": key[7],
-				"reference_price": None if ref is None else 0,
-				"agreed_price": None if agreed is None else 0,
-				"approved_price": None if agreed is None else 0,
-				"meal_reference": None if ref is None else 0,
-				"meal_discount": None if ref is None else 0,
+				"adults": 0, "children": 0, "meal_plan": key[6], "kind": kind,
+				"reference_price": reference, "agreed_price": agreed,
+				"approved_price": approved, "price_status": status,
+				"approval_ref": approval, "meal_reference": meal_ref,
+				"meal_discount": meal_disc, "extra_discount": extra_disc,
 				"posted_amount": 0, "data_state": "actual", "usage": key[8],
-				"price_status": key[9],
-				"approval_ref": comp.get("decision_ref") if comp else None,
 			}
 		line["rooms"] += 1
 		line["adults"] += int(n.adults or 0)
 		line["children"] += int(n.children or 0)
-		if ref is not None:
-			line["reference_price"] += room_part(ref)
-			line["meal_reference"] += ref["meals"]
-			# the pricing core names a meal's discount "meal:<plan>"
-			line["meal_discount"] += sum(int(v or 0) for k, v in disc.items()
-			                             if k == "meals" or str(k).startswith("meal:"))
-		if agreed is not None:
-			line["agreed_price"] += room_part(agreed)
-			line["approved_price"] += room_part(agreed)
 		line["posted_amount"] += posted.pop(n.reservation, 0)  # once per stay
-	return list(groups.values()), exceptions
+	return list(groups.values()), exceptions, policy_room
 
 
 def room_status(property: str, date: str) -> list:
@@ -137,7 +177,7 @@ def room_status(property: str, date: str) -> list:
 	return out
 
 
-def revenue(property: str, date: str, lines: list) -> dict:
+def revenue(property: str, date: str, lines: list, policy_room: int = 0) -> dict:
 	from kamra.cashier import collections
 	from kamra.reports import _day_stats
 	total_rooms = frappe.db.count("Room", {"property": property}) or 0
@@ -164,8 +204,10 @@ def revenue(property: str, date: str, lines: list) -> dict:
 		JOIN `tabFolio` f ON f.name = fp.parent
 		WHERE f.property = %(p)s AND fp.payment_kind = 'Refund' AND DATE(fp.creation) = %(d)s
 		""", {"p": property, "d": date})[0][0]
-	room_disc = sum((ln["reference_price"] or 0) - (ln["agreed_price"] or 0) for ln in lines)
-	meal_disc = sum(ln["meal_discount"] or 0 for ln in lines)
+	# the categories' own discounts as approved (RPO 20%), for the rooms of
+	# each line: an exception discount is not among them (proposal P-7)
+	room_disc = policy_room
+	meal_disc = sum((ln["meal_discount"] or 0) * ln["rooms"] for ln in lines)
 	return {
 		"room_net": minor(s["room_revenue"]), "du_net": minor(du or 0),
 		"meals_net": minor(frappe.db.sql(
@@ -185,30 +227,32 @@ def revenue(property: str, date: str, lines: list) -> dict:
 	}
 
 
-def benefits(lines: list) -> tuple[list, int]:
-	"""HU and COMP nights with their reference value; one without a decision
-	number is counted as an exception and sent with an empty reference."""
-	out, missing = [], 0
+def benefits(lines: list) -> tuple[list, dict]:
+	"""HU and COMP nights with their reference value, each under its approval
+	number. One without a number is not sent as a benefit, since the
+	contract needs a real number: it is counted as an exception instead."""
+	out, missing = [], defaultdict(int)
 	for ln in lines:
 		if ln["kind"] in ("HU", "COMP"):
 			if not ln.get("approval_ref"):
-				missing += ln["rooms"]
+				missing[f"{ln['kind']}_WITHOUT_APPROVAL"] += ln["rooms"]
+				continue
 			out.append({"kind": ln["kind"], "room_type": ln["room_type"], "rooms": ln["rooms"],
-			            "reference_value": ln["reference_price"],
-			            "approval_ref": ln.get("approval_ref") or ""})
+			            "reference_value": ln["reference_price"] * ln["rooms"],
+			            "approval_ref": ln["approval_ref"]})
 	return out, missing
 
 
 def daily_close(property: str, date: str) -> dict:
 	"""The payload for one closed business date."""
-	lines, exc = stay_lines(property, date)
+	lines, exc, policy_room = stay_lines(property, date)
 	given, missing = benefits(lines)
-	if missing:
-		exc["BENEFIT_WITHOUT_APPROVAL"] += missing
+	for k, v in missing.items():
+		exc[k] += v
 	return {
 		"stay_lines": lines,
 		"room_status": room_status(property, date),
-		"revenue": revenue(property, date, lines),
+		"revenue": revenue(property, date, lines, policy_room),
 		"benefits": given,
 		"exceptions": [{"code": k, "count": v} for k, v in sorted(exc.items())],
 	}

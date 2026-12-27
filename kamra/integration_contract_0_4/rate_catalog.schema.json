@@ -1,0 +1,538 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batagonun.local/wafy-kamra/0.4/rate_catalog.schema.json",
+  "title": "كتالوج الأسعار من WAFY إلى KAMRA",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "catalog_version",
+    "categories",
+    "seasons",
+    "versions",
+    "room_type_map"
+  ],
+  "properties": {
+    "catalog_version": {
+      "type": "string"
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "name",
+          "rule_kind",
+          "active"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$",
+            "description": "كود فئة من القاموس الموحد، مثل PO وGAF وRPO وCIV وGRP وTA وSPT وTRN"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rule_kind": {
+            "enum": [
+              "base",
+              "derived",
+              "contract",
+              "none"
+            ]
+          },
+          "rule_parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule_bp": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "المعطل يبقى صالحًا في التاريخ ويُرفض في الجديد"
+          }
+        }
+      }
+    },
+    "seasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "date_from",
+          "date_to",
+          "priority"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "property_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "weekdays": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-6]+$"
+          },
+          "priority": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan",
+          "property_code",
+          "category",
+          "meal_plan",
+          "kind",
+          "basis",
+          "version",
+          "status",
+          "valid_from",
+          "usage",
+          "approval"
+        ],
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "property_code": {
+            "type": "string",
+            "pattern": "^H\\d{3}$"
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$",
+            "description": "كود فئة من القاموس الموحد، مثل PO وGAF وRPO وCIV وGRP وTA وSPT وTRN"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meal_plan": {
+            "enum": [
+              "RO",
+              "BB",
+              "HB",
+              "FB"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "base",
+              "derived",
+              "contract"
+            ]
+          },
+          "basis": {
+            "enum": [
+              "room",
+              "person"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "enum": [
+              "published",
+              "active"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "valid_to": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parent": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "plan",
+              "version",
+              "derive_bp"
+            ],
+            "properties": {
+              "plan": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "derive_bp": {
+                "type": "integer",
+                "minimum": -10000,
+                "maximum": 0
+              }
+            }
+          },
+          "discount_package_meals": {
+            "type": "boolean",
+            "description": "خطط RPO بوجبات فقط. false = الإقامة فقط (الافتراضي)، true = الإقامة ووجبات الباقة بقرار مسجل"
+          },
+          "decision_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "رقم القرار الرسمي لأي نطاق موسع لخصم RPO"
+          },
+          "amounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "room_type",
+                "occupancy",
+                "season",
+                "accommodation_amount"
+              ],
+              "properties": {
+                "room_type": {
+                  "type": "string"
+                },
+                "occupancy": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12
+                },
+                "season": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "accommodation_amount": {
+                  "type": "integer",
+                  "description": "مبلغ صحيح بالقرش"
+                }
+              }
+            }
+          },
+          "meals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "meal_plan",
+                "age_band",
+                "amount"
+              ],
+              "properties": {
+                "meal_plan": {
+                  "enum": [
+                    "BB",
+                    "HB",
+                    "FB"
+                  ]
+                },
+                "age_band": {
+                  "enum": [
+                    "adult",
+                    "child",
+                    "infant"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "description": "مبلغ صحيح بالقرش"
+                }
+              }
+            }
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "amount"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "extra_bed",
+                    "child",
+                    "infant"
+                  ]
+                },
+                "room_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "amount": {
+                  "type": "integer",
+                  "description": "مبلغ صحيح بالقرش"
+                }
+              }
+            }
+          },
+          "usage": {
+            "enum": [
+              "STAY",
+              "DU"
+            ],
+            "description": "STAY للمبيت، DU للاستخدام النهاري ليوم واحد. DU ليس خطة وجبات"
+          },
+          "discount_extras": {
+            "type": "boolean",
+            "description": "خطط RPO فقط. true = يمتد الخصم للسرير الإضافي وإقامة الطفل بقرار مسجل. الافتراضي false"
+          },
+          "approval": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "prepared_by",
+              "prepared_at",
+              "reviewed_by",
+              "reviewed_at",
+              "approved_by",
+              "approved_at",
+              "published_by",
+              "published_at"
+            ],
+            "description": "ثلاثة مستخدمين مختلفين للإعداد والمراجعة والاعتماد، مع توقيت كل مرحلة",
+            "properties": {
+              "prepared_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "prepared_at": {
+                "type": "string",
+                "minLength": 10
+              },
+              "reviewed_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reviewed_at": {
+                "type": "string",
+                "minLength": 10
+              },
+              "approved_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "approved_at": {
+                "type": "string",
+                "minLength": 10
+              },
+              "published_by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "published_at": {
+                "type": "string",
+                "minLength": 10
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "derived"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "parent"
+              ],
+              "properties": {
+                "amounts": {
+                  "maxItems": 0
+                },
+                "meals": {
+                  "maxItems": 0
+                },
+                "extras": {
+                  "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "discount_package_meals": {
+                  "const": true
+                }
+              },
+              "required": [
+                "discount_package_meals"
+              ]
+            },
+            "then": {
+              "required": [
+                "decision_ref"
+              ],
+              "properties": {
+                "category": {
+                  "const": "RPO"
+                },
+                "meal_plan": {
+                  "enum": [
+                    "BB",
+                    "HB",
+                    "FB"
+                  ]
+                },
+                "decision_ref": {
+                  "type": "string",
+                  "minLength": 3
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "discount_extras": {
+                  "const": true
+                }
+              },
+              "required": [
+                "discount_extras"
+              ]
+            },
+            "then": {
+              "required": [
+                "decision_ref"
+              ],
+              "properties": {
+                "category": {
+                  "const": "RPO"
+                },
+                "decision_ref": {
+                  "type": "string",
+                  "minLength": 3
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "room_type_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "property_code",
+          "wafy",
+          "kamra"
+        ],
+        "properties": {
+          "property_code": {
+            "type": "string"
+          },
+          "wafy": {
+            "type": "string"
+          },
+          "kamra": {
+            "type": "string"
+          },
+          "max_occupancy": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "حد نوع الغرفة. null = غير معرّف، ولا يُعد مسموحًا"
+          },
+          "max_adults": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "حد نوع الغرفة. null = غير معرّف، ولا يُعد مسموحًا"
+          },
+          "max_children": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "حد نوع الغرفة. null = غير معرّف، ولا يُعد مسموحًا"
+          },
+          "max_infants": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "حد نوع الغرفة. null = غير معرّف، ولا يُعد مسموحًا"
+          },
+          "max_extra_beds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "حد نوع الغرفة. null = غير معرّف، ولا يُعد مسموحًا"
+          }
+        }
+      }
+    }
+  }
+}

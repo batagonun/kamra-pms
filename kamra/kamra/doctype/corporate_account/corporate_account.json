@@ -10,6 +10,7 @@
  "field_order": [
   "company_name",
   "gstin",
+  "central_code",
   "tax_exempt",
   "tax_exempt_reason",
   "column_break_a",
@@ -38,6 +39,12 @@
    "fieldname": "gstin",
    "fieldtype": "Data",
    "label": "GSTIN"
+  },
+  {
+   "fieldname": "central_code",
+   "fieldtype": "Data",
+   "label": "Code in WAFY",
+   "description": "The same plan or party's code in WAFY's price catalogue, so a version WAFY publishes is received onto it."
   },
   {
    "fieldname": "tax_exempt",
@@ -130,7 +137,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-17 12:00:00.000000",
+ "modified": "2026-12-27 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Corporate Account",

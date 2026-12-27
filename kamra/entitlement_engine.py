@@ -40,7 +40,8 @@ MEAL_CODES = {None: "RO", "": "RO", "EP": "RO", "CP": "BB", "MAP": "HB", "AP": "
 _FIELDS = ["name", "property", "rate_plan", "category", "meal_plan_code", "usage",
            "status", "valid_from", "valid_to", "base_version", "discount_bp",
            "discount_package_meals", "discount_extras", "contract_party",
-           "contract_from", "contract_to", "version_no", "decision_ref"]
+           "contract_from", "contract_to", "version_no", "decision_ref",
+           "price_source", "price_book_hash"]
 
 
 def minor(amount) -> int:
@@ -108,6 +109,11 @@ class Plan:
 		self.usage = "DU" if day_use else "STAY"
 		self.nights: dict[str, object] = {}
 		self.parents: dict[str, object] = {}
+		self.books: dict[str, object] = {}
+		from kamra.settings import get_setting
+		# promotions (busy-house premium, long stay, early bird, vouchers) on
+		# a policy plan: off unless the hotel's settings allow them
+		self.promotions = bool(get_setting(property, "promotions_on_policy_plans"))
 
 	def version(self, night: str):
 		"""The approved version for the night, or a refusal."""
@@ -142,48 +148,127 @@ class Plan:
 					             .format(row.name, night), title=_("No approved price"))
 		return self.nights[night]
 
-	def root_plan(self, night: str) -> str:
-		"""The rate plan whose own prices the night is priced from."""
+	def root(self, night: str):
+		"""The version whose own prices the night is priced from."""
 		row = self.version(night)
 		while row.base_version:
 			row = self.parents[row.base_version]
-		return row.rate_plan
+		return row
+
+	def book(self, night: str):
+		"""The price book the night sells from: its root version's, frozen
+		when that version was sent for review (kamra.price_book)."""
+		from kamra.price_book import Book
+		row = self.root(night)
+		if row.name not in self.books:
+			text = frappe.db.get_value("Rate Plan Version", row.name, "price_book")
+			self.books[row.name] = Book(row.name, text, row.price_book_hash)
+		return self.books[row.name]
+
+	def room(self, night: str, room_type: str, adults: int, children: int,
+	         small_ok: bool = True) -> tuple[int, int, int]:
+		"""The party's room price for the night in the version's book, as
+		(accommodation, extra adults, children) in piasters, as shown."""
+		return self.book(night).room(night, room_type, adults, children, small_ok)
+
+	def meal_prices(self, night: str) -> dict:
+		"""The package meals' prices per adult and child in the book."""
+		return self.book(night).meals()
 
 	def price(self, night: str, accommodation: int, extra_bed: int, child: int,
-	          meals: int) -> dict:
-		"""The night under its version, from the root plan's components (in
-		piasters). Returns the agreed components and the snapshot."""
+	          meals: int, agreed_room: int | None = None, promotion: bool = False) -> dict:
+		"""The night under its version (piasters). The layers, from the root's
+		price down to what is agreed (phase 3 review, section 4):
+
+		base       the root version's price for the party (PO for GAF and RPO)
+		policy     the category's own discount, as approved (RPO 20%)
+		reference  what the category is due: base less policy. Selling at it
+		           is no deviation, whatever the category's discount
+		agreed     the price the stay is sold at: the reference, or a price a
+		           person set (agreed_room for the room part), or a promotion
+		exception  reference less agreed: a deviation, which needs an approved
+		           exception (kamra.price_policy) unless it is a promotion the
+		           hotel's settings allow
+		approved   the agreed price once nothing about it waits on approval
+
+		`agreed_room` is the room part (accommodation, extra adults, children)
+		as shown; the meals stay the version's."""
 		row = self.version(night)
 		versions = {k: _as_version(v) for k, v in self.parents.items() if v}
 		versions[row.name] = _as_version(row)
 		tariff = Tariff(accommodation=accommodation, meals={"PKG": meals} if meals else {},
 		                extra_bed=extra_bed, child=child)
 		try:
-			# a parent's own price is the reference: the root of the chain
 			p = price_night(versions[row.name], versions, lambda _v, _n: tariff, night,
 			                party=self.party)
 		except PricingRefused as e:
 			frappe.throw(_("Version {0}: {1}").format(row.name, str(e)),
 			             title=_("Price refused ({0})").format(e.contract_code or e.reason))
-		ref = _sum(p.reference)
-		agreed = _sum(p.agreed)
+		base = _sum(p.reference)
+		due = _sum(p.agreed)
+		due_room = p.agreed.accommodation + p.agreed.extra_bed + p.agreed.child
+		meals_due = sum(p.agreed.meals.values())
+		room = due_room if agreed_room is None else int(agreed_room)
+		agreed = room + meals_due + p.agreed.infant
+		if agreed == due:
+			status = "reference"
+		elif promotion:
+			status = "within_limit"
+		else:
+			status = "needs_approval"
 		snap = {
 			"entitlement_category": row.category,
 			"rate_plan_version": row.name,
 			"price_scope": p.scope,
-			"reference_minor": ref,
+			"base_minor": base,
+			"policy_discount_minor": base - due,
+			"reference_minor": due,
 			"agreed_minor": agreed,
-			"approved_minor": agreed,
-			"discount_minor": ref - agreed,
-			"price_status": "within_limit" if ref != agreed else "reference",
+			"approved_minor": agreed if status != "needs_approval" else 0,
+			"exception_discount_minor": due - agreed,
+			"discount_minor": base - agreed,
+			"price_status": status,
 			"components": json.dumps({
-				"reference": _parts(p.reference), "agreed": _parts(p.agreed),
-				"discount": p.discount, "decision_ref": row.decision_ref or None,
-				"base_version": p.base_version, "discount_extras": p.discount_extras},
+				"basis": "shown",
+				"base": _parts(p.reference), "reference": _parts(p.agreed),
+				"policy_discount": p.discount, "agreed_room": room,
+				"decision_ref": row.decision_ref or None,
+				"base_version": p.base_version, "discount_extras": p.discount_extras,
+				"book": self.book(night).version, "price_source": row.price_source or "Local"},
 				sort_keys=True),
 		}
-		return {"room": p.agreed.accommodation + p.agreed.extra_bed + p.agreed.child,
-		        "meals": sum(p.agreed.meals.values()), "snapshot": snap}
+		return {"room": room, "meals": meals_due, "snapshot": snap}
+
+
+def to_net(snap: dict, factor) -> dict:
+	"""The snapshot's room layers before tax: a property that shows its
+	prices with tax inside keeps the layers on the same basis as the meals
+	and the folio (contract 0.4: amounts before service and tax). `factor`
+	is the night's net room rate over its shown rate."""
+	from decimal import Decimal
+	f = Decimal(str(factor))
+	if f == 1:
+		return snap
+	parts = json.loads(snap["components"])
+	meals = parts["reference"]["meals"]
+	out = dict(snap)
+
+	def net(total_with_meals, meal_part):
+		room = total_with_meals - meal_part
+		return minor(Decimal(room) * f / 100) + meal_part
+
+	base_meals = parts["base"]["meals"]
+	out["base_minor"] = net(snap["base_minor"], base_meals)
+	out["reference_minor"] = net(snap["reference_minor"], meals)
+	out["agreed_minor"] = net(snap["agreed_minor"], meals)
+	out["approved_minor"] = out["agreed_minor"] if snap["price_status"] != "needs_approval" else 0
+	out["policy_discount_minor"] = out["base_minor"] - out["reference_minor"]
+	out["exception_discount_minor"] = out["reference_minor"] - out["agreed_minor"]
+	out["discount_minor"] = out["base_minor"] - out["agreed_minor"]
+	parts["basis"] = "net"
+	parts["net_factor"] = str(f)
+	out["components"] = json.dumps(parts, sort_keys=True)
+	return out
 
 
 def _sum(t: Tariff) -> int:

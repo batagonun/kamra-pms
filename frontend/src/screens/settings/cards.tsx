@@ -32,7 +32,7 @@ const inputCls =
 interface Spec {
   field: string
   label: string
-  type?: "text" | "number" | "time" | "check" | "select" | "textarea" | "password" | "image"
+  type?: "text" | "number" | "time" | "date" | "check" | "select" | "textarea" | "password" | "image"
   options?: string[]
   hint?: string
 }

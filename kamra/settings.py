@@ -29,7 +29,7 @@ CACHE_KEY = "kamra_settings"
 class S:
 	key: str
 	label: str
-	type: str = "text"  # text|number|time|check|select|textarea|image|email
+	type: str = "text"  # text|number|time|date|check|select|textarea|image|email
 	default: object = None
 	store: str = "kv"  # property|kv|turnover
 	hint: str = ""
@@ -104,6 +104,36 @@ MODULES: tuple[Module, ...] = (
 				S("agent_engines_paused", "Pause all built-in engines", "check", 0,
 				  hint="On: no engine recommends or acts at this property, whatever its mode. "
 				       "Decisions already made stay as they are."),
+			)),
+		),
+	),
+	Module(
+		"pricing_policy", "Pricing policy",
+		"The organisation's entitlement pricing: who approves this hotel's prices and from when every new "
+		"booking is priced under it.",
+		editors=("Hotel Admin",), group="organisation",
+		sections=(
+			Section("authority", "Price authority", "", (
+				S("price_authority", "Who approves this hotel's prices", "select", "The hotel",
+				  options=("The hotel", "Central (WAFY)"),
+				  hint="The hotel: its three people prepare, review and approve each price version. "
+				       "Central (WAFY): the hotel prepares and reviews, proposes the version to WAFY, and sells "
+				       "only what WAFY publishes and the hotel receives and activates. A local price outside "
+				       "it is approved only as a documented exception."),
+				S("central_property_code", "This hotel's code in WAFY", "text", "",
+				  hint="Like H001. A catalogue from WAFY is received only for this code."),
+			)),
+			Section("policy", "Policy pricing", "", (
+				S("entitlement_policy_from", "New bookings follow the policy from", "date", "",
+				  hint="Empty: not yet. From this date every new booking is priced by an approved price "
+				       "version, or carries an approved price exception: a price typed by hand, an agreed rate, "
+				       "a plan with no approved version, a complimentary or house-use stay. Bookings made "
+				       "before it keep their prices. A booking from a channel is never refused: its nights "
+				       "are marked as needing approval."),
+				S("promotions_on_policy_plans", "Promotions on policy plans", "check", 0,
+				  hint="Off: the busy-house premium, long-stay and early-bird discounts and vouchers do not "
+				       "apply to a plan under approved versions; its price is its version's. On: they apply, "
+				       "and each night records them against what the category is due."),
 			)),
 		),
 	),
@@ -1106,6 +1136,12 @@ def _validate(spec: S, val):
 		return int(num) if num.is_integer() and not isinstance(spec.default, float) else num
 	if spec.type == "select" and spec.options and val not in spec.options and val not in ("", None):
 		frappe.throw(_("{0}: pick one of {1}.").format(_(spec.label), ", ".join(spec.options)))
+	if spec.type == "date" and val:
+		from frappe.utils import getdate
+		try:
+			return str(getdate(str(val)[:10]))
+		except Exception:
+			frappe.throw(_("{0} must be a date like 2027-01-01.").format(_(spec.label)))
 	if spec.type == "time" and val:
 		try:
 			h, mnt = str(val).split(":")[:2]

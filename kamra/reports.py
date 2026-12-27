@@ -86,6 +86,12 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
 		        AND """ + _STAY_KIND + """ != 'paid'
 		        THEN fc.amount ELSE 0 END), 0) AS other_room_revenue,
+		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
+		        AND """ + _STAY_KIND + """ = 'day_use'
+		        THEN fc.amount ELSE 0 END), 0) AS day_use_revenue,
+		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
+		        AND """ + _STAY_KIND + """ = 'no_show'
+		        THEN fc.amount ELSE 0 END), 0) AS no_show_revenue,
 		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Food & Beverage',
 		        'Meal Plan', 'Minibar') THEN fc.amount ELSE 0 END), 0)
 		        AS fnb_revenue,
@@ -138,6 +144,12 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 			""",
 			{"p": property, "d": date})[0][0] or 0)
 	available = max(total_rooms - _out_of_order(property, date, in_house), 0)
+	held = _held_rooms(property, str(date), in_house)
+	# held from sale (shared with WAFY, 27 Dec 2026): a VIP hold and a house-use
+	# block without a guest stay in the available rooms and are shown apart;
+	# neither is occupancy. Out of service is kept in available too.
+	held_from_sale = (held["out_of_service_rooms"] + held["vip_hold_rooms"]
+	                  + held["house_use_block_rooms"])
 	return {
 		"date": str(date),
 		"rooms_sold": sold,
@@ -146,15 +158,22 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"house_use_rooms": house,
 		"day_use_rooms": int(row.day_use_rooms or 0),
 		"no_show_rooms": int(row.no_show_rooms or 0),
-		**_held_rooms(property, str(date), in_house),
+		**held,
 		"available_rooms": available,
+		"rooms_held_from_sale": held_from_sale,
+		"rooms_for_sale": max(available - held_from_sale, 0),
 		"occupancy_basis": "in_house" if in_house else "posted",
 		"pax": pax,
 		"occupancy_pct": round(100 * occupied / available, 1) if available else 0,
 		"paid_occupancy_pct": round(100 * sold / available, 1) if available else 0,
+		# the occupancy split (physical = paid + complimentary + house use)
+		"comp_occupancy_pct": round(100 * comp / available, 1) if available else 0,
+		"house_use_occupancy_pct": round(100 * house / available, 1) if available else 0,
 		"room_revenue": rev,
 		# day use, no-show and complimentary / house-use room charges
 		"other_room_revenue": other_room,
+		"day_use_revenue": float(row.day_use_revenue or 0),
+		"no_show_revenue": float(row.no_show_revenue or 0),
 		"fnb_revenue": fnb,
 		"other_revenue": other,
 		"allowances": allowances,

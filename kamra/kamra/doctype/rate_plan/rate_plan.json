@@ -10,6 +10,7 @@
  "field_order": [
   "property",
   "rate_plan_name",
+  "central_code",
   "code",
   "column_break_a",
   "modifier_type",
@@ -39,6 +40,12 @@
    "in_list_view": 1,
    "label": "Rate Plan Name",
    "reqd": 1
+  },
+  {
+   "fieldname": "central_code",
+   "fieldtype": "Data",
+   "label": "Code in WAFY",
+   "description": "The same plan or party's code in WAFY's price catalogue, so a version WAFY publishes is received onto it."
   },
   {
    "fieldname": "code",
@@ -137,7 +144,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-18 12:00:00.000000",
+ "modified": "2026-12-27 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Rate Plan",

@@ -1,0 +1,213 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "format:PEX-{YYYY}-{#####}",
+ "creation": "2026-12-27 09:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "property",
+  "kind",
+  "reservation",
+  "stay_from",
+  "stay_to",
+  "column_break_a",
+  "category",
+  "rate_plan",
+  "price_minor",
+  "sb_why",
+  "reason",
+  "decision_ref",
+  "sb_status",
+  "status",
+  "requested_by",
+  "requested_on",
+  "column_break_b",
+  "approved_by",
+  "approved_on",
+  "rejected_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Property",
+   "options": "Property",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind",
+   "options": "Stay price\nComplimentary or house use",
+   "default": "Stay price",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reservation",
+   "fieldtype": "Link",
+   "label": "Reservation",
+   "options": "Reservation",
+   "description": "Empty when it is asked for before the booking is saved: the first booking that uses it takes it."
+  },
+  {
+   "fieldname": "stay_from",
+   "fieldtype": "Date",
+   "label": "First night",
+   "reqd": 1
+  },
+  {
+   "fieldname": "stay_to",
+   "fieldtype": "Date",
+   "label": "Last night",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Category",
+   "options": "Entitlement Category"
+  },
+  {
+   "fieldname": "rate_plan",
+   "fieldtype": "Link",
+   "label": "Rate plan",
+   "options": "Rate Plan"
+  },
+  {
+   "fieldname": "price_minor",
+   "fieldtype": "Int",
+   "label": "Agreed price a night (piasters, before tax)",
+   "description": "0: the price on the booking, whatever it is, within these nights."
+  },
+  {
+   "fieldname": "sb_why",
+   "fieldtype": "Section Break",
+   "label": "Why"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Small Text",
+   "label": "Reason",
+   "reqd": 1
+  },
+  {
+   "fieldname": "decision_ref",
+   "fieldtype": "Data",
+   "label": "Decision number",
+   "reqd": 1
+  },
+  {
+   "fieldname": "sb_status",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Requested\nApproved\nRejected\nUsed",
+   "default": "Requested",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "requested_by",
+   "fieldtype": "Link",
+   "label": "Requested by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "requested_on",
+   "fieldtype": "Datetime",
+   "label": "Requested on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_b",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved or rejected by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved or rejected on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rejected_reason",
+   "fieldtype": "Small Text",
+   "label": "Why it was rejected",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Price Exception",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "export": 1,
+   "request_price_exceptions": 1,
+   "approve_price_exceptions": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "request_price_exceptions": 1,
+   "approve_price_exceptions": 1
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1,
+   "approve_price_exceptions": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "request_price_exceptions": 1
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "request_price_exceptions": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

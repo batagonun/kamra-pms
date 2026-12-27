@@ -107,7 +107,7 @@ jobs:
           bench --site test.localhost install-app kamra
           bench --site test.localhost set-config developer_mode 1
           bench --site test.localhost set-config allow_tests true
-          ./env/bin/pip install -q pytest
+          ./env/bin/pip install -q pytest jsonschema
 
       - name: Eval harness and front-desk journey (full runs only, on the clean site first, as in the phase 2 baseline)
         if: env.MODE == 'full'

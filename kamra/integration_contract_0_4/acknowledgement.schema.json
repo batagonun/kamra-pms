@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batagonun.local/wafy-kamra/0.3/acknowledgement.schema.json",
+  "title": "إشعار الاستلام في الاتجاهين",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "export_id",
+    "revision",
+    "result",
+    "codes"
+  ],
+  "properties": {
+    "export_id": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "result": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ]
+    },
+    "codes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "E01",
+          "E02",
+          "E03",
+          "E04",
+          "E05",
+          "E06",
+          "E07",
+          "E08",
+          "E09"
+        ]
+      }
+    }
+  }
+}

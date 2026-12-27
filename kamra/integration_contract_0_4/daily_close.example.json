@@ -1,0 +1,78 @@
+{
+  "schema": "wafy.exchange",
+  "schema_version": "1.0",
+  "contract_version": "0.4",
+  "amount_unit": "minor",
+  "message_type": "daily_close",
+  "source_system": "KAMRA",
+  "source_instance": "H007-PC1",
+  "property_code": "H007",
+  "business_date": "2027-01-14",
+  "export_id": "H007-20270115-0310-01",
+  "revision": 1,
+  "currency": "EGP",
+  "rate_catalog_version": "CAT-2027-03",
+  "closed_at": "2027-01-15T03:10:00+02:00",
+  "generated_at": "2027-01-15T03:12:41+02:00",
+  "payload": {
+    "stay_lines": [
+      {
+        "room_type": "DBL",
+        "category": "RPO",
+        "account": null,
+        "plan": "RPO-BB",
+        "plan_version": 1,
+        "occupancy": 2,
+        "rooms": 3,
+        "adults": 6,
+        "children": 0,
+        "meal_plan": "BB",
+        "kind": "STAY",
+        "reference_price": 126000,
+        "agreed_price": 126000,
+        "meal_reference": 30000,
+        "meal_discount": 0,
+        "posted_amount": 378000,
+        "data_state": "actual",
+        "usage": "STAY",
+        "approved_price": 126000,
+        "price_status": "reference",
+        "approval_ref": null,
+        "extra_discount": 0
+      }
+    ],
+    "room_status": [
+      {
+        "room_type": "DBL",
+        "capacity": 40,
+        "ooo": 2,
+        "oos": null,
+        "vip_hold": 0
+      }
+    ],
+    "revenue": {
+      "room_net": 288000,
+      "du_net": null,
+      "meals_net": 90000,
+      "extras_net": 0,
+      "room_discounts": -72000,
+      "package_meal_discounts": 0,
+      "adjustments": 0,
+      "refunds": 0,
+      "service": null,
+      "tax": null,
+      "cash": null,
+      "card": null,
+      "credit": null,
+      "outstanding": null
+    },
+    "benefits": [],
+    "exceptions": []
+  },
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "signature": {
+    "alg": "ECDSA-P256-SHA256",
+    "key_id": "H007-PC1-2027-01",
+    "value": "MEUCIQ"
+  }
+}

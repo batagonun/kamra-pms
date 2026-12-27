@@ -243,8 +243,9 @@ def rooms_out_of_sale(room_type: str, dates: list[str]) -> dict[str, int]:
 
 # how a night was priced under the entitlement policy (Reservation Night Rate)
 _SNAPSHOT_FIELDS = ("entitlement_category", "rate_plan_version", "price_scope",
-                    "reference_minor", "agreed_minor", "approved_minor",
-                    "discount_minor", "price_status", "components")
+                    "base_minor", "policy_discount_minor", "reference_minor",
+                    "agreed_minor", "approved_minor", "exception_discount_minor",
+                    "discount_minor", "price_status", "components", "posted_minor")
 
 
 class Reservation(Document):
@@ -472,6 +473,10 @@ class Reservation(Document):
 		self.split_held_nights_again()
 		self.follow_new_dates()  # see whole_price_change
 		self.apply_pricing()
+		# the pricing policy (phase 3 review): a new booking is priced by an
+		# approved version or carries an approved price exception
+		from kamra import price_policy
+		price_policy.guard(self)
 		from kamra import tax_exempt
 		tax_exempt.guard(self)
 		tax_exempt.stay_totals(self)
@@ -1654,6 +1659,8 @@ class Reservation(Document):
 			               "bill is cleared first."), title=_("Check out"))
 
 	def on_update(self):
+		from kamra.price_policy import mark_used
+		mark_used(self)
 		lines = self.flags.pop("rate_change_lines", None)
 		if lines:
 			from kamra.folio import post_rate_lines

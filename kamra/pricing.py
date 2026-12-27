@@ -1582,10 +1582,14 @@ def quote(
 	# a plan governed by approved versions (phase 3): each night is priced by
 	# its version, from the prices of the plan the version derives from
 	from kamra.entitlement_engine import minor as _minor
-	from kamra.entitlement_engine import plan_for, split_rate
-	ent = None if agreed_rate else plan_for(property, rate_plan, meal_plan, day_use, company,
-	                                        booked_on=booked_on)
+	from kamra.entitlement_engine import plan_for, to_net
+	# an agreed rate on a governed plan is priced against its version too, so
+	# the night records how far it is from what the category is due
+	ent = plan_for(property, rate_plan, meal_plan, day_use, company, booked_on=booked_on)
 	ent_meals: dict = {}
+	if ent and voucher_code and not ent.promotions:
+		frappe.throw(_("Rate plan {0} sells at the prices its approved versions set: a voucher "
+		               "does not apply to it.").format(rate_plan), title=_("Policy price"))
 	# Guests above the room's capacity, at the price agreed on this booking:
 	# gathered per night so each night is taxed at its own rate.
 	night_over_cap = _dec(over_capacity_charge)
@@ -1596,11 +1600,13 @@ def quote(
 	# locked on the booking (and billed by the folio) already carry it. A
 	# desk-agreed rate is a price a person set and is left alone.
 	los = None if agreed_rate else long_stay_rule(property, room_type, nights)
+	if ent and not ent.promotions:
+		los = None  # a policy plan's price is its version's, with no promotion on top
 	los_pct = _dec(los.discount_percent) if los else Decimal(0)
 	# early-bird / last-minute: off each night after the long-stay discount,
 	# under the same floors; a desk-agreed or typed price is left alone
 	window = (booking_window_rules(property, room_type, check_in_date, booked_on)
-	          if booking_window and not agreed_rate else [])
+	          if booking_window and not agreed_rate and not (ent and not ent.promotions) else [])
 	rails = frappe.get_all(
 		"Rate Guardrail",
 		filters={"property": property, "disabled": 0,
@@ -1733,21 +1739,30 @@ def quote(
 		# a day-use stay bills one "night" on the check-in date
 		for i in range(max(nights, 1)):
 			date = add_days(check_in_date, i)
-			season = active_season(property, date, room_type,
-			                       own_price_plan(ent.root_plan(str(date))) if ent else own_plan)
-			rate = seasoned_rate(season, rt, adults, children, date,
-			                     allow_small_group=small_ok)
-			# demand pricing: when the house fills past a hurdle tier, the
-			# premium applies and the tier's floor holds - decided here, in
-			# code, never by the caller
 			if str(date) not in occ_cache:
 				occ_cache[str(date)] = forecast_occupancy(
 					property, date, exclude=exclude_reservation)
-			# a price typed in the Rate calendar is final: no busy-house
-			# premium or floor, no long-stay discount (is_final_price)
-			final = is_final_price(season)
-			rate, tier = ((rate, None) if final else demand_adjust(
-				property, room_type, date, rate, occupancy=occ_cache[str(date)]))
+			if ent:
+				# a governed night sells from its version's frozen price book,
+				# not from today's seasons (kamra.price_book)
+				book_parts = ent.room(str(date), room_type, adults, children, small_ok)
+				season = None
+				rate = Decimal(sum(book_parts)) / Decimal(100)
+				final = not ent.promotions
+				rate, tier = ((rate, None) if final else demand_adjust(
+					property, room_type, date, rate, occupancy=occ_cache[str(date)]))
+			else:
+				season = active_season(property, date, room_type, own_plan)
+				rate = seasoned_rate(season, rt, adults, children, date,
+				                     allow_small_group=small_ok)
+				# demand pricing: when the house fills past a hurdle tier, the
+				# premium applies and the tier's floor holds - decided here, in
+				# code, never by the caller
+				# a price typed in the Rate calendar is final: no busy-house
+				# premium or floor, no long-stay discount (is_final_price)
+				final = is_final_price(season)
+				rate, tier = ((rate, None) if final else demand_adjust(
+					property, room_type, date, rate, occupancy=occ_cache[str(date)]))
 			if agreed_rate:
 				# a rate the desk agreed replaces the card and the premium
 				rate, tier = _dec(agreed_rate), None
@@ -1780,16 +1795,25 @@ def quote(
 				los_floor += floor * share
 				rate = off
 			snap = None
-			if ent and hand is None:
-				acc, bed, child = split_rate(season, rt, adults, children, date, rate, small_ok)
-				meal_shown = Decimal(0)
+			if ent:
+				acc, bed, child = book_parts
+				meal_net = Decimal(0)
 				if meal_plan:
-					meal_shown = meal_night_net(property, frappe.get_cached_doc("Meal Plan", meal_plan),
-					                            adults, children, reading)
-				got = ent.price(str(date), acc, bed, child, _minor(meal_shown))
+					# the package meals at the book's prices, before tax
+					meal_net = meal_night_net(property, ent.meal_prices(str(date)),
+					                          adults, children, reading)
+				sold = _minor(rate)
+				# a price a person set (agreed, typed) or a promotion the
+				# settings allow: recorded against what the category is due
+				agreed_room = None if sold == acc + bed + child else sold
+				got = ent.price(str(date), acc, bed, child, _minor(meal_net),
+				                agreed_room=agreed_room,
+				                promotion=agreed_room is not None and hand is None
+				                and not agreed_rate)
 				rate = Decimal(got["room"]) / Decimal(100)
 				ent_meals[str(date)] = Decimal(got["meals"]) / Decimal(100)
 				snap = got["snapshot"]
+			shown_rate = rate
 			# The agreed amount for extra beds counts toward the slab even though
 			# it bills as its own line: GST reads what the unit fetches for the
 			# day, not the occupancy its rate card started from. A room at 7,000
@@ -1798,6 +1822,8 @@ def quote(
 			# and / or the tax out of it to get the taxable room rate
 			rate, gst = room_net_rate(property, rt, rate, night_over_cap,
 					bed_holds_levy=bed_levy, nights=nights)
+			if snap and shown_rate:
+				snap = to_net(snap, rate / shown_rate)
 			if night_over_cap:
 				net = extra_net(property, night_over_cap, gst, reading)
 				over_cap += net

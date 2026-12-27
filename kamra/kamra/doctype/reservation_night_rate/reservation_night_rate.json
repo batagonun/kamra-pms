@@ -17,9 +17,13 @@
   "rate_plan_version",
   "price_scope",
   "column_break_p",
+  "base_minor",
+  "policy_discount_minor",
   "reference_minor",
   "agreed_minor",
   "approved_minor",
+  "exception_discount_minor",
+  "posted_minor",
   "discount_minor",
   "price_status",
   "components"
@@ -99,9 +103,23 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "base_minor",
+   "fieldtype": "Int",
+   "label": "Base price (piasters)",
+   "read_only": 1,
+   "description": "The root version's price for the party (PO for GAF and RPO)."
+  },
+  {
+   "fieldname": "policy_discount_minor",
+   "fieldtype": "Int",
+   "label": "Policy discount (piasters)",
+   "read_only": 1,
+   "description": "The category's own approved discount: no deviation."
+  },
+  {
    "fieldname": "reference_minor",
    "fieldtype": "Int",
-   "label": "Reference Price (minor unit)",
+   "label": "Reference price for the category (piasters)",
    "read_only": 1
   },
   {
@@ -117,10 +135,25 @@
    "read_only": 1
   },
   {
+   "fieldname": "exception_discount_minor",
+   "fieldtype": "Int",
+   "label": "Exception discount (piasters)",
+   "read_only": 1,
+   "description": "What the category is due less what was agreed: needs an approved exception."
+  },
+  {
+   "fieldname": "posted_minor",
+   "fieldtype": "Int",
+   "label": "Posted (piasters)",
+   "read_only": 1,
+   "description": "What the night audit posted to the folio for the night, before tax."
+  },
+  {
    "fieldname": "discount_minor",
    "fieldtype": "Int",
    "label": "Discount (minor unit)",
-   "read_only": 1
+   "read_only": 1,
+   "description": "Base less agreed: the policy and any exception discount together."
   },
   {
    "fieldname": "price_status",
@@ -140,7 +173,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-27 01:00:00.000000",
+ "modified": "2026-12-27 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation Night Rate",

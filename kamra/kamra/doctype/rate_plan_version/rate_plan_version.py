@@ -17,9 +17,15 @@ class RatePlanVersion(Document):
 
 	def before_insert(self):
 		self.status = "Draft"
-		for f in ("prepared_by", "prepared_on", "reviewed_by", "reviewed_on",
-		          "approved_by", "approved_on", "content_hash", "retired_by"):
-			self.set(f, None)
+		if self.flags.get("from_central"):
+			self.status = "Received"  # kamra.rate_versions.receive_central
+		else:
+			for f in ("prepared_by", "prepared_on", "reviewed_by", "reviewed_on",
+			          "approved_by", "approved_on", "content_hash", "retired_by",
+			          "price_book", "price_book_hash", "central_ref", "central_approval",
+			          "received_on", "exception_reason"):
+				self.set(f, None)
+			self.price_source = "Local"
 		last = frappe.db.sql(
 			"SELECT MAX(version_no) FROM `tabRate Plan Version` WHERE rate_plan = %s",
 			self.rate_plan)[0][0] or 0
@@ -38,8 +44,9 @@ class RatePlanVersion(Document):
 		from kamra.rate_versions import _CONTENT
 		edited = before and any(str(self.get(f) or "") != str(before.get(f) or "")
 		                        for f in _CONTENT if f != "version_no")
-		if edited and before.status == "Reviewed":
-			frappe.throw(_("A reviewed version is not edited: send it back first."))
+		if edited and before.status in ("Reviewed", "Proposed", "Received"):
+			frappe.throw(_("A {0} version is not edited: send it back first.")
+			             .format(_(before.status).lower()))
 		if edited and before.prepared_by and self.prepared_by == before.prepared_by:
 			# what was sent for review changed: it is sent again
 			self.prepared_by = self.prepared_on = None
@@ -58,7 +65,9 @@ class RatePlanVersion(Document):
 		if self.flags.get("version_step") or not before:
 			return
 		guarded = ("status", "prepared_by", "prepared_on", "reviewed_by", "reviewed_on",
-		           "approved_by", "approved_on", "content_hash", "retired_by", "valid_to")
+		           "approved_by", "approved_on", "content_hash", "retired_by", "valid_to",
+		           "price_book", "price_book_hash", "price_source", "central_ref",
+		           "central_approval", "received_on", "exception_reason")
 		changed = [f for f in guarded if str(self.get(f) or "") != str(before.get(f) or "")]
 		if before.status == "Draft":
 			changed = [f for f in changed if f != "valid_to"]  # a draft's dates are its own
@@ -74,7 +83,7 @@ class RatePlanVersion(Document):
 		                          ["status", "kind"], as_dict=True)
 		if not cat:
 			frappe.throw(_("Unknown category {0}.").format(self.category))
-		if cat.status != "Approved" and self.status in ("Reviewed", "Approved"):
+		if cat.status != "Approved" and self.status in ("Reviewed", "Proposed", "Approved"):
 			frappe.throw(_("Category {0} is {1}: it is approved in the category list before "
 			               "a price version of it is.").format(self.category, _(cat.status)))
 
@@ -115,7 +124,9 @@ class RatePlanVersion(Document):
 				             .format(self.category, cat.derived_from, base.category))
 			if base.meal_plan_code != self.meal_plan_code or base.usage != self.usage:
 				frappe.throw(_("The base version is for another meal plan or usage."))
-			if base.status != "Approved":
+			# a version received from WAFY may name its base received with it
+			ok = ("Approved", "Received") if self.status == "Received" else ("Approved",)
+			if base.status not in ok:
 				frappe.throw(_("A plan derives only from an approved version."))
 			# no derived price without a base price: the version lies inside its base's dates
 			if str(self.valid_from) < str(base.valid_from) or (base.valid_to and (

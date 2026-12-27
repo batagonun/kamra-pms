@@ -119,8 +119,8 @@ function Control({
   return (
     <input
       id={id}
-      type={spec.type === "time" ? "time" : spec.type === "email" ? "email" : "text"}
-      className={cn(inputCls, spec.type === "time" && "max-w-36")}
+      type={spec.type === "time" ? "time" : spec.type === "date" ? "date" : spec.type === "email" ? "email" : "text"}
+      className={cn(inputCls, (spec.type === "time" || spec.type === "date") && "max-w-44")}
       value={String(value ?? "")}
       disabled={disabled}
       onChange={(e) => onChange(e.target.value)}

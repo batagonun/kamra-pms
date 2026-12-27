@@ -8462,5 +8462,22 @@
   "Technical status": "الحالة الفنية",
   "In Service": "في الخدمة",
   "Out of Service": "خارج الخدمة مؤقتًا",
-  "Out of Service keeps the room in the night's inventory but no guest is put in it. Out of Order takes it out of the inventory.": "خارج الخدمة مؤقتًا: تبقى الغرفة ضمن المتاح ولا يُسكن فيها نزيل. معطّلة: تخرج الغرفة من المتاح."
+  "Out of Service keeps the room in the night's inventory but no guest is put in it. Out of Order takes it out of the inventory.": "خارج الخدمة مؤقتًا: تبقى الغرفة ضمن المتاح ولا يُسكن فيها نزيل. معطّلة: تخرج الغرفة من المتاح.",
+  "Pricing policy": "سياسة التسعير",
+  "The organisation's entitlement pricing: who approves this hotel's prices and from when every new booking is priced under it.": "تسعير الفئات في المؤسسة: من يعتمد أسعار هذا الفندق، ومن أي تاريخ تُسعَّر كل الحجوزات الجديدة وفقه.",
+  "Price authority": "سلطة اعتماد الأسعار",
+  "Who approves this hotel's prices": "من يعتمد أسعار هذا الفندق",
+  "Central (WAFY)": "مركزي (WAFY)",
+  "This hotel's code in WAFY": "كود هذا الفندق في WAFY",
+  "Like H001. A catalogue from WAFY is received only for this code.": "مثل H001. لا يُستلم من كتالوج WAFY إلا ما يخص هذا الكود.",
+  "Policy pricing": "التسعير وفق السياسة",
+  "New bookings follow the policy from": "تخضع الحجوزات الجديدة للسياسة اعتبارًا من",
+  "Empty: not yet. From this date every new booking is priced by an approved price version, or carries an approved price exception: a price typed by hand, an agreed rate, a plan with no approved version, a complimentary or house-use stay. Bookings made before it keep their prices. A booking from a channel is never refused: its nights are marked as needing approval.": "إذا تُرك فارغًا فلم تُفعَّل بعد. من هذا التاريخ يُسعَّر كل حجز جديد بإصدار سعر معتمد، أو تحمل استثناءً سعريًا معتمدًا في الحالات الآتية: سعر يُكتب يدويًا، أو سعر متفق عليه، أو خطة بلا إصدار معتمد، أو إقامة مجانية أو استخدام داخلي. وتحتفظ الحجوزات السابقة على هذا التاريخ بأسعارها. ولا يُرفض حجز وارد من قناة إلكترونية، وإنما تُعلَّم لياليه بأنها تحتاج موافقة.",
+  "Promotions on policy plans": "العروض على خطط السياسة",
+  "Off: the busy-house premium, long-stay and early-bird discounts and vouchers do not apply to a plan under approved versions; its price is its version's. On: they apply, and each night records them against what the category is due.": "عند الإيقاف: لا تنطبق زيادة الإشغال المرتفع ولا خصومات الإقامة الطويلة والحجز المبكر ولا القسائم على خطة خاضعة لإصدارات معتمدة، وسعرها هو سعر إصدارها. عند التشغيل: تنطبق، وتسجل كل ليلة الفرق بينها وبين المستحق للفئة.",
+  "Price exception": "استثناء سعري",
+  "Price source": "مصدر السعر",
+  "WAFY reference": "مرجع WAFY",
+  "The hotel": "الفندق",
+  "The hotel: its three people prepare, review and approve each price version. Central (WAFY): the hotel prepares and reviews, proposes the version to WAFY, and sells only what WAFY publishes and the hotel receives and activates. A local price outside it is approved only as a documented exception.": "الفندق: يعد إصدار السعر ويراجعه ويعتمده ثلاثة أشخاص في الفندق. مركزي (WAFY): يعد الفندق الإصدار ويراجعه ويقترحه على WAFY، ولا يبيع إلا ما ينشره WAFY ويستلمه الفندق ويفعّله. والسعر المحلي الخارج عن ذلك لا يُعتمد إلا استثناءً موثقًا."
 }
