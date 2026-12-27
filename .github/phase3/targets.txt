@@ -1,5 +1,3 @@
-test_phase3_front_desk
-test_price_policy
-test_group_checkout_bill
+test_wafy_daily_close
 test_entitlement_booking
-test_rate_plan_versions
+test_price_policy

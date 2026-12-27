@@ -63,3 +63,33 @@ class WafyDailyCloseTestCase(EntitlementFixtures):
 		line = next(ln for ln in payload["stay_lines"] if ln["category"] == "RPO")
 		self.assertEqual((line["meal_reference"], line["meal_discount"]), (20000, 4000))
 		self.assertEqual(payload["revenue"]["package_meal_discounts"], 4000)
+
+	def test_a_contract_party_goes_by_its_wafy_code(self):
+		"""The line's account is the party as WAFY knows it; a party with no
+		code yet goes by its KAMRA name and is counted for mapping."""
+		import frappe
+
+		mapped = frappe.get_doc({"doctype": "Corporate Account", "central_code": "ACC-NILE",
+		                         "company_name": f"UT Nile {frappe.generate_hash(length=4)}"}
+		                        ).insert(ignore_permissions=True).name
+		unmapped = frappe.get_doc({"doctype": "Corporate Account",
+		                           "company_name": f"UT Delta {frappe.generate_hash(length=4)}"}
+		                          ).insert(ignore_permissions=True).name
+		self.plans["GRP"] = frappe.get_doc({
+			"doctype": "Rate Plan", "property": self.prop, "rate_plan_name": "GRP BB",
+			"code": "GRP-BB", "modifier_type": "Percent", "modifier_value": 0,
+		}).insert(ignore_permissions=True).name
+		self.approved("TA", contract_party=mapped, contract_from="2027-01-01",
+		              contract_to="2027-12-31")
+		self.approved("GRP", contract_party=unmapped, contract_from="2027-01-01",
+		              contract_to="2027-12-31")
+		for n, (plan, party) in enumerate((("TA", mapped), ("GRP", unmapped))):
+			make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans[plan],
+			                 meal_plan=self.meal, auto_price=1, status="Checked In",
+			                 room=make_room(self.prop, self.rt, str(321 + n)), company=party)
+		payload = daily_close(self.prop, CI)
+		validate_schema(payload, schema("daily_close"))
+		accounts = {ln["category"]: ln["account"] for ln in payload["stay_lines"]}
+		self.assertEqual((accounts["TA"], accounts["GRP"]), ("ACC-NILE", unmapped))
+		exc = {e["code"]: e["count"] for e in payload["exceptions"]}
+		self.assertEqual(exc.get("UNMAPPED_PARTY"), 1)

@@ -58,6 +58,7 @@ def _nights(property: str, date: str) -> list:
 		       nr.agreed_minor, nr.approved_minor, nr.base_minor,
 		       nr.policy_discount_minor, nr.exception_discount_minor,
 		       v.version_no, v.decision_ref, v.contract_party, v.price_source, v.exception_reason,
+		       ca.central_code AS party_code,
 		       pex.decision_ref AS exception_ref
 		FROM `tabReservation Night Rate` nr
 		JOIN `tabReservation` r ON r.name = nr.parent
@@ -65,6 +66,7 @@ def _nights(property: str, date: str) -> list:
 		LEFT JOIN `tabMeal Plan` mp ON mp.name = r.meal_plan
 		LEFT JOIN `tabRate Plan` rp ON rp.name = r.rate_plan
 		LEFT JOIN `tabRate Plan Version` v ON v.name = nr.rate_plan_version
+		LEFT JOIN `tabCorporate Account` ca ON ca.name = v.contract_party
 		LEFT JOIN `tabPrice Exception` pex ON pex.name = r.price_exception
 		  AND pex.status IN ('Approved', 'Used')
 		WHERE r.property = %(p)s AND nr.stay_date = %(d)s
@@ -135,7 +137,11 @@ def stay_lines(property: str, date: str) -> tuple[list, dict, int]:
 		agreed = 0 if kind in ("HU", "COMP") else int(n.agreed_minor or 0)
 		approved = int(n.approved_minor or 0) if status not in ("needs_approval", "rejected") else None
 		occupancy = max(1, int(n.adults or 0) + int(n.children or 0))
-		account = n.contract_party or None
+		# the party as WAFY knows it (its contract_account code); a party with no
+		# code yet is sent as KAMRA names it and counted, for mapping (P-9)
+		account = (n.party_code or n.contract_party) if n.contract_party else None
+		if n.contract_party and not n.party_code:
+			exceptions["UNMAPPED_PARTY"] += 1
 		key = (n.room_type_code or n.room_type, n.entitlement_category, account,
 		       n.plan_code or n.rate_plan or "", int(n.version_no), occupancy,
 		       MEAL_CODES.get(n.meal_code, "RO"), kind, "DU" if n.is_day_use else "STAY",
