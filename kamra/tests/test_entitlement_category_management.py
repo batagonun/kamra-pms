@@ -200,6 +200,10 @@ class CategoryManagementTestCase(EntitlementFixtures):
 		                            "versions": [], "room_type_map": []})
 		self.assertEqual(frappe.db.get_value("Entitlement Category", code, "category_name"), f"UT renamed {code}")
 		self.assertFalse(ec.available(code, self.prop)[0])  # still disabled here
+		# the hotel back to approving its own prices: the tests that follow
+		# run with no hotel under WAFY (ec.central reads every hotel)
+		write_kv(self.prop, "price_authority", "The hotel")
+		clear_cache()
 
 	def test_history_still_reads_after_a_hotel_disables_it(self):
 		code = self.approved_category()
