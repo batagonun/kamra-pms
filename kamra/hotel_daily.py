@@ -522,8 +522,8 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None) -
 	                      "prepared_at": now_datetime(), "snapshot": _store(values)})
 	try:
 		_write(doc)
-	except frappe.DuplicateEntryError:
-		frappe.db.rollback()
+	except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
+		# another run took it a moment ago: the hotel, date and revision are unique
 		return frappe.db.get_value("Hotel Daily", {"daily_key": key}, "name")
 	from kamra.savings import log_action
 	log_action("hotel_daily_prepared", "Hotel Daily", doc.name, property,

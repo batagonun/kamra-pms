@@ -131,7 +131,7 @@ class HotelDailyTestCase(DailyFixtures):
 		                      "daily_no": 99, "revision": 1, "status": "Prepared",
 		                      "daily_key": f"{self.prop}|{self.ci}|1", "number_key": "x"})
 		dup.flags.via_daily = True
-		with self.assertRaises(frappe.DuplicateEntryError):
+		with self.assertRaises((frappe.DuplicateEntryError, frappe.UniqueValidationError)):
 			dup.insert(ignore_permissions=True)
 		with self.assertRaises(frappe.PermissionError):  # who prepared it does not approve it
 			self.as_user(PREP, hd.approve_daily, first)
