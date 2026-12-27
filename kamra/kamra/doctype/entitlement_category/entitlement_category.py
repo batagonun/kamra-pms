@@ -126,8 +126,6 @@ class EntitlementCategory(Document):
 			_audit("entitlement_category_edited", self, before)
 
 	def on_trash(self):
-		# the audit log keeps the category's story after it is deleted
-		self.ignore_linked_doctypes = ("Agent Action Log",)
 		if in_use(self.name):
 			frappe.throw(_("Category {0} is in use: disable it instead. It stays valid in history.")
 			             .format(self.name))

@@ -601,7 +601,10 @@ override_whitelisted_methods = {
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
 
-# ignore_links_on_delete = ["Communication", "ToDo"]
+# The audit log records what was done to a record; it never stops the
+# record from being deleted where its own rules allow (an unused guest
+# category), and its rows stay after the delete.
+ignore_links_on_delete = ["Agent Action Log"]
 
 # Door lock connectors (kamra.door_lock). A vendor app adds its own:
 # kamra_door_lock_adapters = {"acme": "acme_kamra.locks.AcmeAdapter"}
