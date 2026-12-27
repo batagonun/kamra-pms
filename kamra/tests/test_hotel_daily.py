@@ -116,7 +116,12 @@ class HotelDailyTestCase(DailyFixtures):
 		                 [2, 1, 2, 0])
 		self.assertEqual(values["CAT.R.DBL.TRN"][0], 1)
 		# the workbook WAFY imports carries the snapshot field for field
-		book = hd.read_xlsx(hd.to_xlsx(name))
+		content = hd.to_xlsx(name)
+		book = hd.read_xlsx(content)
+		from io import BytesIO
+
+		from openpyxl import load_workbook
+		self.assertEqual(len(load_workbook(BytesIO(content))["اليومية"]._images), 1)  # the QR code at N1
 		mapped = {k: v for k, v in values.items() if not k.startswith("ID.") or k in hd.IN_HASH}
 		self.assertEqual({k: hd.canonical(*v) for k, v in book.items() if k in mapped},
 		                 {k: hd.canonical(*v) for k, v in mapped.items()})

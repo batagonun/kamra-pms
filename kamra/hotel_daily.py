@@ -1214,8 +1214,18 @@ def to_xlsx(name: str) -> bytes:
 		try:
 			import pyqrcode
 			from openpyxl.drawing.image import Image
+			from PIL import Image as PILImage
+			# drawn from the code's matrix: no PNG writer needed beside Pillow
+			matrix = pyqrcode.create(qr, error="M", encoding="utf-8").code
+			n, scale, quiet = len(matrix), 4, 2
+			pic = PILImage.new("1", ((n + 2 * quiet) * scale,) * 2, 1)
+			for y, row in enumerate(matrix):
+				for x, bit in enumerate(row):
+					if bit:
+						pic.paste(0, ((x + quiet) * scale, (y + quiet) * scale,
+						              (x + quiet + 1) * scale, (y + quiet + 1) * scale))
 			buf = io.BytesIO()
-			pyqrcode.create(qr, error="M", encoding="utf-8").png(buf, scale=4, quiet_zone=2)
+			pic.save(buf, format="PNG")
 			buf.seek(0)
 			img = Image(buf)
 			img.width = img.height = 96  # about 25 mm
