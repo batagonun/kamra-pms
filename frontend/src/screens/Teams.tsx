@@ -297,6 +297,7 @@ export default function Teams() {
     }, t("Done."))
   }
 
+  const today = new Date().toISOString().slice(0, 10)
   const stays = teams.flatMap((x) => x.stays.map((s) => ({ ...s, team: x })))
     .filter((s) => !property || s.property === property)
   const current = stays.find((s) => s.name === stay)
@@ -443,7 +444,7 @@ export default function Teams() {
                 <option value="">-</option>
                 {parties.map((p) => <option key={p.name} value={p.name}>{p.company_name}</option>)}</select></label>
             <label className="text-sm">{t("Price category (contract)")}
-              <select className={inputCls} value={contractForm.category} onChange={setF(setContractForm, "category")}>
+              <select className={inputCls} data-testid="contract-category" value={contractForm.category} onChange={setF(setContractForm, "category")}>
                 {cats.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.category_name}</option>)}</select></label>
             <label className="text-sm">{t("Decision or contract reference")}
               <input className={inputCls} data-testid="contract-ref" value={contractForm.decision_ref || ""} onChange={setF(setContractForm, "decision_ref")} /></label>
@@ -678,7 +679,7 @@ export default function Teams() {
                         <div key={m.name} className="mt-1 flex flex-wrap items-center gap-1 text-sm" data-testid="room-member">
                           <span className="flex-1">{m.full_name}</span>
                           <span className="text-xs text-zinc-600">{t(m.status)}</span>
-                          {m.status === "Expected" && (
+                          {m.status === "Expected" && m.arrival_date <= today && (
                             <Button variant="ghost" data-testid={`arrive-${m.name}`}
                               onClick={() => run(() => call("kamra.teams.check_in_member", { member: m.name }), t("Arrived."))}>
                               {t("Arrives")}</Button>)}

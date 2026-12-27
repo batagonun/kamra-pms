@@ -20,6 +20,7 @@ const D = JSON.parse(process.env.KAMRA_E2E_DATES || "{}")
 fs.mkdirSync(SHOTS, { recursive: true })
 
 const browser = await chromium.launch({ headless: true })
+const pages = []
 const steps = []
 const ok = (s) => { steps.push(s); console.log("STEP OK:", s) }
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.jpg`, fullPage: true, type: "jpeg", quality: 70 })
@@ -33,6 +34,7 @@ async function as(user, lang = "en") {
   const r = await ctx.request.post(`${BASE}/api/method/login`, { form: { usr: user, pwd: PASSWORD } })
   if (!r.ok()) throw new Error(`login ${user}: ${r.status()}`)
   const page = await ctx.newPage()
+  pages.push(page)
   page.on("pageerror", (e) => console.log("PAGE ERROR", e.message))
   await page.goto(`${BASE}/kamra/teams`)
   await page.getByTestId("teams-screen").waitFor({ timeout: 60000 })
@@ -74,6 +76,7 @@ try {
   // 3. its contract, prepared here, refused for its preparer, approved by a second person
   await admin.page.getByTestId("contract-add").click()
   await admin.page.getByTestId("contract-party").selectOption({ label: "UI Training Academy" })
+  await admin.page.getByTestId("contract-category").selectOption("TRN")
   await admin.page.getByTestId("contract-ref").fill("UI-CT-2027/2")
   await admin.page.getByTestId("contract-from").fill(D.from)
   await admin.page.getByTestId("contract-to").fill(D.to)
@@ -94,6 +97,7 @@ try {
   // complete it the way the contract says (the approver cannot edit a draft from here: a new one)
   await admin.page.getByTestId("contract-add").click()
   await admin.page.getByTestId("contract-party").selectOption({ label: "UI Training Academy" })
+  await admin.page.getByTestId("contract-category").selectOption("TRN")
   await admin.page.getByTestId("contract-ref").fill("UI-CT-2027/3")
   await admin.page.getByTestId("contract-from").fill(D.from)
   await admin.page.getByTestId("contract-to").fill(D.to)
@@ -173,6 +177,7 @@ try {
   console.log("UI E2E PASSED " + steps.length + " steps")
 } catch (e) {
   console.log("UI E2E FAILED", e.message)
+  for (const [i, pg] of pages.entries()) await shot(pg, `fail-${i}`).catch(() => {})
   process.exitCode = 1
 } finally {
   await browser.close()
