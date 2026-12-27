@@ -113,7 +113,10 @@ class Plan:
 		from kamra.settings import get_setting
 		# promotions (busy-house premium, long stay, early bird, vouchers) on
 		# a policy plan: off unless the hotel's settings allow them
-		self.promotions = bool(get_setting(property, "promotions_on_policy_plans"))
+		# promotions on the categories' own plans are off unless switched on
+		# with the number of the decision that approved them
+		self.promotions = bool(get_setting(property, "promotions_on_policy_plans")) and len(
+			(get_setting(property, "promotions_decision_ref") or "").strip()) >= 3
 
 	def version(self, night: str):
 		"""The approved version for the night, or a refusal."""

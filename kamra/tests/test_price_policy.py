@@ -76,7 +76,7 @@ class PricePolicyTestCase(EntitlementFixtures):
 
 	def tearDown(self):
 		for key in ("entitlement_policy_from", "price_authority", "central_property_code",
-		            "promotions_on_policy_plans"):
+		            "promotions_on_policy_plans", "promotions_decision_ref"):
 			write_kv(self.prop, key, "")
 		clear_cache(self.prop)
 		super().tearDown()
@@ -235,6 +235,9 @@ class PricePolicyTestCase(EntitlementFixtures):
 		with self.assertRaises(frappe.ValidationError):
 			self.q("RPO", voucher_code=v.voucher_code)
 		self.setting("promotions_on_policy_plans", 1)
+		with self.assertRaises(frappe.ValidationError):  # switched on without its decision
+			self.q("RPO", voucher_code=v.voucher_code)
+		self.setting("promotions_decision_ref", "QR-40/2027")
 		self.q("RPO", voucher_code=v.voucher_code)
 
 	# --- a category added or disabled ---------------------------------------

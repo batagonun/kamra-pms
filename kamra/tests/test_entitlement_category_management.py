@@ -158,6 +158,65 @@ class CategoryManagementTestCase(EntitlementFixtures):
 		self.assertEqual(ec.available(code, self.prop), (True, ""))
 		self.assertEqual(ec.available(code, other), (True, ""))
 
+	def test_the_list_of_hotels_and_each_hotel_status_stay_apart(self):
+		code = self.approved_category()
+		other = make_property("UT ECM C " + frappe.generate_hash(length=6))
+		third = make_property("UT ECM D " + frappe.generate_hash(length=6))
+		self.as_user(APP, ec.set_hotel_list, code, [self.prop, other])
+		self.assertFalse(ec.available(code, third)[0])  # not on its list
+		self.as_user(APP, ec.set_hotel_status, code, other, "Disabled", "UT: closed")
+		self.as_user(APP, ec.set_hotel_status, code, other, "Active")
+		self.assertEqual((ec.available(code, self.prop)[0], ec.available(code, other)[0],
+		                  ec.available(code, third)[0]), (True, True, False))
+		self.as_user(APP, ec.set_hotel_list, code, [])  # every hotel again
+		self.assertTrue(ec.available(code, third)[0])
+
+	def test_a_hotel_restricted_user_manages_only_its_own_hotel(self):
+		from kamra.tests.audit_fixtures import ensure_user
+		code = self.approved_category()
+		other = make_property("UT ECM E " + frappe.generate_hash(length=6))
+		local = ensure_user("ecm.local@test.local", ["Hotel Admin"])
+		frappe.get_doc({"doctype": "User Permission", "user": local, "allow": "Property",
+		                "for_value": self.prop}).insert(ignore_permissions=True)
+		self.as_user(local, ec.set_hotel_status, code, self.prop, "Disabled", "UT: here only")
+		with self.assertRaises(frappe.PermissionError):
+			self.as_user(local, ec.set_hotel_status, code, other, "Disabled", "UT: not mine")
+		with self.assertRaises(frappe.PermissionError):
+			self.as_user(local, ec.set_hotel_list, code, [other])
+		with self.assertRaises(frappe.PermissionError):  # reading only: no management
+			self.as_user(REV, ec.set_hotel_status, code, self.prop, "Active")
+		self.assertTrue(ec.available(code, other)[0])
+
+	def test_a_new_catalogue_keeps_each_hotel_status(self):
+		write_kv(self.prop, "price_authority", rv.CENTRAL)
+		write_kv(self.prop, "central_property_code", "H001")
+		clear_cache()
+		code = self.new_code()
+		cat = {"code": code, "name": f"UT {code}", "rule_kind": "base", "rule_parent": None,
+		       "rule_bp": None, "active": True}
+		receive(self.prop, "H001", {"categories": [cat], "versions": [], "room_type_map": []})
+		self.as_user(APP, ec.set_hotel_status, code, self.prop, "Disabled", "UT: not here")
+		receive(self.prop, "H001", {"categories": [dict(cat, name=f"UT renamed {code}")],
+		                            "versions": [], "room_type_map": []})
+		self.assertEqual(frappe.db.get_value("Entitlement Category", code, "category_name"), f"UT renamed {code}")
+		self.assertFalse(ec.available(code, self.prop)[0])  # still disabled here
+
+	def test_history_still_reads_after_a_hotel_disables_it(self):
+		code = self.approved_category()
+		plan = self.plan_for(code)
+		self.plans[code] = plan
+		self.version(code, plan)
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=plan, meal_plan=self.meal, auto_price=1,
+		                       status="Checked In", room=make_room(self.prop, self.rt, "481"))
+		post_room_night(res, CI)
+		self.as_user(APP, ec.set_hotel_status, code, self.prop, "Disabled", "UT: closed")
+		res.reload()
+		res.save(ignore_permissions=True)
+		self.assertEqual({r.entitlement_category for r in res.night_rates}, {code})
+		self.assertEqual({r.category: r.nights for r in rv.category_mix(self.prop, CI, CO)}.get(code), 2)
+		payload = daily_close(self.prop, CI)
+		self.assertIn(code, {ln["category"] for ln in payload["stay_lines"]})
+
 	def test_linked_rate_plans_and_contract_parties_take_no_other(self):
 		code = self.approved_category()
 		plan, other_plan = self.plan_for(code), self.plan_for(code)

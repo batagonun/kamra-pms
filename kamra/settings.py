@@ -133,7 +133,11 @@ MODULES: tuple[Module, ...] = (
 				S("promotions_on_policy_plans", "Promotions on policy plans", "check", 0,
 				  hint="Off: the busy-house premium, long-stay and early-bird discounts and vouchers do not "
 				       "apply to a plan under approved versions; its price is its version's. On: they apply, "
-				       "and each night records them against what the category is due."),
+				       "and each night records them against what the category is due. They apply only "
+				       "with the number of the decision that approved them."),
+				S("promotions_decision_ref", "Decision approving promotions on policy plans", "text", "",
+				  hint="The approved decision's number. Without it the promotions stay off, whatever the "
+				       "switch above says."),
 			)),
 		),
 	),

@@ -60,7 +60,14 @@ def central() -> bool:
 
 
 def available(code: str, property: str) -> tuple[bool, str]:
-	"""Whether a new sale may use the category at this hotel, and why not."""
+	"""Whether a new sale may use the category at this hotel, and why not.
+	Three separate layers, each read on its own:
+	1. the category itself (Approved in the list, centrally or locally);
+	2. its list of hotels: rows with `listed` ticked name the only hotels it
+	   is used at (no ticked row: every hotel);
+	3. this hotel's own local status (Disabled stops it here alone).
+	A hotel's local status never reads as a list of hotels, so disabling and
+	enabling it again at one hotel touches no other hotel."""
 	status = frappe.db.get_value(DOCTYPE, code, "status")
 	if not status:
 		return False, _("Category {0} is not in the category list.").format(code)
@@ -68,13 +75,40 @@ def available(code: str, property: str) -> tuple[bool, str]:
 		return False, _("Category {0} is {1} in the category list: it is not sold.").format(
 			code, _(status))
 	rows = frappe.get_all("Entitlement Category Property", filters={"parent": code,
-	                      "parenttype": DOCTYPE}, fields=["property", "status"])
+	                      "parenttype": DOCTYPE}, fields=["property", "status", "listed"])
+	listed = {r.property for r in rows if r.listed}
+	if listed and property not in listed:
+		return False, _("Category {0} is not used at {1}.").format(code, property)
 	here = next((r for r in rows if r.property == property), None)
 	if here and here.status == "Disabled":
 		return False, _("Category {0} is disabled at {1}.").format(code, property)
-	if not here and any(r.status == "Active" for r in rows):
-		return False, _("Category {0} is not used at {1}.").format(code, property)
 	return True, ""
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm(DOCTYPE, "manage_categories")
+def set_hotel_list(code: str, properties) -> dict:
+	"""The hotels the category is used at (empty: every hotel). A hotel's own
+	local status (set_hotel_status) stays as it is."""
+	properties = frappe.parse_json(properties) if isinstance(properties, str) else list(properties or [])
+	for p in properties:
+		if not frappe.db.exists("Property", p):
+			frappe.throw(_("Hotel {0} not found.").format(p))
+	from kamra.authz import assert_property_access
+	doc = frappe.get_doc(DOCTYPE, code)
+	before = frappe.get_doc(DOCTYPE, code)
+	touched = set(properties) | {r.property for r in doc.properties if r.listed}
+	for p in touched:  # a hotel added to or taken off the list is one the user may manage
+		assert_property_access(p)
+	for r in doc.properties:
+		r.listed = int(r.property in properties)
+	for p in properties:
+		if not any(r.property == p for r in doc.properties):
+			doc.append("properties", {"property": p, "status": "Active", "listed": 1})
+	doc.flags.category_step = True
+	doc.save(ignore_permissions=True)
+	_audit("entitlement_category_hotels_listed", doc, before, reason=", ".join(properties) or _("every hotel"))
+	return snapshot(doc)
 
 
 def check_links(code: str, rate_plan: str | None = None, party: str | None = None) -> None:
@@ -105,7 +139,7 @@ def categories(property: str | None = None) -> dict:
 		row.update({"name": doc.name, "notes": doc.notes, "proposed_by": doc.proposed_by,
 		            "approved_by": doc.approved_by, "status_reason": doc.status_reason,
 		            "in_use": in_use(doc.name),
-		            "properties": [{"property": r.property, "status": r.status, "reason": r.reason,
+		            "properties": [{"property": r.property, "status": r.status, "listed": int(r.listed or 0), "reason": r.reason,
 		                            "changed_by": r.changed_by, "changed_on": str(r.changed_on or "")}
 		                           for r in doc.properties]})
 		if property:
@@ -135,6 +169,9 @@ def save_category(data) -> dict:
 		if f in data:
 			doc.set(f, data[f])
 	if "rate_plans" in data:
+		from kamra.authz import assert_property_access
+		for plan in data["rate_plans"] or []:  # a plan belongs to a hotel the user may manage
+			assert_property_access(frappe.db.get_value("Rate Plan", plan, "property"))
 		doc.set("rate_plans", [{"rate_plan": p} for p in data["rate_plans"] or []])
 	if "contract_parties" in data:
 		doc.set("contract_parties", [{"contract_party": p} for p in data["contract_parties"] or []])

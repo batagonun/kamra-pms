@@ -137,7 +137,8 @@ def snapshot(doc) -> dict:
 	        "default_discount_bp", "status", "source", "eligibility", "requires_proof",
 	        "allows_package_meal_discount", "allows_extras_discount", "sort_order")
 	out = {k: doc.get(k) for k in keep}
-	out["properties"] = [{"property": r.property, "status": r.status} for r in doc.get("properties") or []]
+	out["properties"] = [{"property": r.property, "status": r.status, "listed": int(r.listed or 0)}
+	                     for r in doc.get("properties") or []]
 	out["rate_plans"] = [r.rate_plan for r in doc.get("rate_plans") or []]
 	out["contract_parties"] = [r.contract_party for r in doc.get("contract_parties") or []]
 	return out
