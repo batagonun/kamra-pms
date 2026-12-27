@@ -932,7 +932,7 @@ def layout_l1(catalog: dict) -> dict:
 
 
 def _meta(doc) -> dict:
-	return json.loads(doc.snapshot or "{}").get("__catalog__") or {}  # noqa: the layout's catalogue
+	return json.loads(doc.snapshot or "{}").get("__catalog__") or {}
 
 
 def _shown(values: dict, key: str) -> str:
@@ -1241,7 +1241,7 @@ def read_xlsx(content: bytes) -> dict:
 		key, cell, t = row
 		val = ws[cell].value
 		if t == "minor" and val is not None:
-			val = int(round(float(val) * 100))
+			val = round(float(val) * 100)
 		out[key] = (val, t)
 	return out
 

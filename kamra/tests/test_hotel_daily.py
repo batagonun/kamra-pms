@@ -13,7 +13,7 @@ from frappe.utils import add_days, today
 from kamra import hotel_daily as hd
 from kamra import teams
 from kamra.settings import clear_cache, write_kv
-from kamra.tests.audit_fixtures import ensure_user, make_room
+from kamra.tests.audit_fixtures import ensure_user
 from kamra.tests.test_teams_groups import APPROVER, DESK, PREP, TeamFixtures
 
 NIGHT_AUDITOR = "hd.audit@test.local"
