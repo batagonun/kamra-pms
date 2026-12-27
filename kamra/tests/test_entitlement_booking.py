@@ -200,6 +200,48 @@ class EntitlementBookingTestCase(EntitlementFixtures):
 		got = {r.charge_type: float(r.amount) for r in lines}
 		self.assertEqual((got.get("Room"), got.get("Meal Plan")), (800.0, 160.0))
 
+	def test_a_contract_booking_is_saved_for_its_party(self):
+		"""Independent review, item 1: the desk's booking carries its company
+		into the governed quote."""
+		nile = self._account("Nile Tours")
+		self.approved("TA", contract_party=nile, contract_from="2027-01-01",
+		              contract_to="2027-12-31")
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["TA"],
+		                       meal_plan=self.meal, auto_price=1, company=nile)
+		self.assertEqual({r.entitlement_category for r in res.night_rates}, {"TA"})
+
+	def test_an_extension_keeps_the_booked_nights_meals_and_snapshot(self):
+		"""Independent review, item 5: the nights already booked keep their
+		meals and how they were priced; only the added night is priced now."""
+		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-21/2027")
+		from kamra import api
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                       meal_plan=self.meal, auto_price=1)
+		booked = {str(r.stay_date): (float(r.meal_amount), r.rate_plan_version, r.agreed_minor)
+		          for r in res.night_rates}
+		frappe.db.set_value("Meal Plan", self.meal, "price_per_adult", 150)
+		api.amend_stay(res.name, CI, "2027-03-04", confirm_price=1)
+		res.reload()
+		rows = {str(r.stay_date): r for r in res.night_rates}
+		for night, (meal, version, agreed) in booked.items():
+			self.assertEqual((float(rows[night].meal_amount), rows[night].rate_plan_version,
+			                  rows[night].agreed_minor), (meal, version, agreed))
+		self.assertEqual(float(rows["2027-03-03"].meal_amount), 240.0)  # 300 less 20%
+		self.assertEqual(round(sum(float(r.rate) + float(r.meal_amount) for r in res.night_rates), 2),
+		                 round(float(res.amount_before_tax), 2))
+
+	def test_a_stay_booked_before_the_policy_can_still_be_changed(self):
+		"""Independent review, item 10: a booking made before the plan's first
+		approval is changed on the old prices."""
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                       meal_plan=self.meal, auto_price=1)
+		frappe.db.set_value("Reservation", res.name, "creation", "2026-01-01 10:00:00")
+		self.po_and_rpo()
+		from kamra import api
+		api.amend_stay(res.name, CI, "2027-03-04", confirm_price=1)
+		res.reload()
+		self.assertEqual(len(res.night_rates), 3)
+
 	def _account(self, name):
 		return frappe.get_doc({"doctype": "Corporate Account",
 		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}

@@ -137,6 +137,17 @@ class CriticalAuditTestCase(AuditTestCase):
 		self.assertEqual(flt(cn.amount, 2), 300.0)
 		self.assertEqual(flt(cn.tax_amount, 2), 45.76)
 
+	def test_issue2_a_reversed_rate_takes_nothing_back(self):
+		"""Independent review, item 12: a room at 14% reversed in full leaves
+		only the 0% items, so the credit note takes back no 14% tax."""
+		from decimal import Decimal
+		doc = frappe._dict(charges=[
+			frappe._dict(charge_type="Room", amount=1000, gst_rate=14),
+			frappe._dict(charge_type="Room", amount=-1000, gst_rate=14),
+			frappe._dict(charge_type="Food & Beverage", amount=500, gst_rate=0)])
+		self.assertEqual(ledger.credit_note_split(doc, 100, 2),
+		                 [(Decimal(0), Decimal("100.00"), Decimal("100.00"))])
+
 	def test_issue2_full_credit_takes_back_the_whole_tax(self):
 		out = self.ar_invoice([(1000, 18)])
 		cn = self.credit(out["folio"], 1180)

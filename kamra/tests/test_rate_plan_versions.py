@@ -145,8 +145,14 @@ class RatePlanVersionTestCase(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.version(self.a, "RPO", base_version=po_b.name)  # another hotel
 		po_a = self.approved(self.a, "PO", valid_from="2028-01-01", valid_to="2028-12-31")
-		rpo = self.version(self.a, "RPO", base_version=po_a.name)
+		with self.assertRaises(frappe.ValidationError):
+			self.version(self.a, "RPO", base_version=po_a.name)  # outside the base's dates
+		rpo = self.version(self.a, "RPO", base_version=po_a.name,
+		                   valid_from="2028-01-01", valid_to="2028-12-31")
 		self.assertEqual(rpo.discount_bp, 2000)
+		with self.assertRaises(frappe.ValidationError):
+			self.version(self.a, "RPO", base_version=po_a.name, discount_bp=1500,
+			             valid_from="2028-01-01", valid_to="2028-12-31")  # the category sets 20%
 		with self.assertRaises(frappe.ValidationError):
 			self.version(self.a, "RPO")  # no base
 
@@ -161,6 +167,28 @@ class RatePlanVersionTestCase(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			self.version(self.a, "GAF", base_version=po.name, discount_extras=1,
 			             decision_ref="UT-2")  # GAF has no discount to extend
+
+	def test_a_plain_save_cannot_approve_or_retire(self):
+		doc = self.version(self.a, "PO")
+		doc.status = "Approved"
+		with self.assertRaises(frappe.ValidationError):
+			doc.save(ignore_permissions=True)
+		approved = self.approved(self.a, "PO", valid_from="2029-01-01", valid_to="2029-12-31")
+		approved.status = "Retired"
+		with self.assertRaises(frappe.ValidationError):
+			approved.save(ignore_permissions=True)
+
+	def test_a_proposed_category_is_not_approved(self):
+		party = frappe.get_doc({"doctype": "Corporate Account",
+		                        "company_name": "UT Training " + frappe.generate_hash(length=4)}
+		                       ).insert(ignore_permissions=True).name
+		draft = self.version(self.a, "TA", category="TRN", contract_party=party,
+		                     contract_from="2027-01-01", contract_to="2027-12-31")
+		self.as_user(PREP)
+		rv.submit_for_review(draft.name)
+		self.as_user(REV)
+		with self.assertRaises(frappe.ValidationError):
+			rv.review(draft.name)  # TRN is proposed in the category list
 
 	def test_approved_versions_of_one_scope_do_not_overlap(self):
 		self.approved(self.a, "PO")

@@ -108,6 +108,8 @@ class PlanVersion:
 	contract_from: str | None = None  # ISO dates, inclusive
 	contract_to: str | None = None
 	status: str = "Approved"
+	# a contract category (from the category list); None: by the code (CONTRACT)
+	contract: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -166,7 +168,8 @@ def price_night(version: PlanVersion, versions: dict, tariff_of, night: str,
 		raise PricingRefused("NOT_APPROVED", f"{version.name} is not approved")
 	if version.meal_plan not in MEAL_PLANS or version.usage not in USAGES:
 		raise PricingRefused("UNKNOWN_CODE", f"{version.name}: unknown meal plan or usage")
-	if version.category in CONTRACT:
+	is_contract = version.contract if version.contract is not None else version.category in CONTRACT
+	if is_contract:
 		if not party or party != version.contract_party:
 			raise PricingRefused("CONTRACT_PARTY", f"{version.name} is sold only to {version.contract_party}")
 		if (version.contract_from and night < version.contract_from) or (

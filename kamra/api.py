@@ -7542,6 +7542,11 @@ def set_housekeeping_status(room: str, status: str, expected: str | None = None)
 		frappe.throw(
 			_("Only a housekeeping supervisor can set a room to {0}.").format(status),
 			frappe.PermissionError)
+	if r.housekeeping_status == "Out of Order" and status != "Out of Order" \
+			and not _is_room_supervisor():
+		# leaving Out of Order puts the room back in service (kamra.room_service)
+		frappe.throw(_("Only a housekeeping supervisor can take a room out of Out of Order."),
+		             frappe.PermissionError)
 	_offline_conflict(_("Room {0}").format(room), expected, r.housekeeping_status, status)
 	if status == r.housekeeping_status:
 		return {"ok": True, "room": room, "status": status}
@@ -9145,7 +9150,7 @@ def movable_rooms(reservation: str, check_in_date: str | None = None,
 	types = {r.room_type for r in rooms}
 	free = set()
 	for rt in types:
-		free |= {r.name for r in _available_rooms_raw(res.property, rt, ci, co)}
+		free |= {r.name for r in _available_rooms_raw(res.property, rt, ci, co, assignable=True)}
 	if getdate(ci) <= getdate(nowdate()):
 		# a guest still checked in holds the room until they check out,
 		# whatever their departure date says (as available_rooms ready_now)
@@ -11063,7 +11068,7 @@ def available_rooms(property: str, room_type: str, check_in_date: str,
 		)
 	if rooms is None:
 		rooms = _available_rooms_raw(property, room_type, check_in_date,
-		                             check_out_date)
+		                             check_out_date, assignable=True)
 	if int(ready_now or 0) and getdate(check_in_date) <= getdate(nowdate()):
 		occupied = in_house_rooms(property)
 		rooms = [r for r in (rooms or []) if r["name"] not in occupied]
@@ -11124,7 +11129,10 @@ def in_house_rooms(property: str) -> set[str]:
 
 
 def _available_rooms_raw(property: str, room_type: str, check_in_date: str,
-                         check_out_date: str):
+                         check_out_date: str, assignable: bool = False):
+	"""Rooms of the type free for the dates. A room out of service stays in
+	the count (the channels, the booking engine): it is left out only when
+	a room is being picked for a guest (assignable=True)."""
 	# villa <-> room lockout: a booked whole villa takes its member rooms off
 	# sale and any booked member room takes the villa off sale - the same
 	# query validate_villa_lockout refuses a booking on
@@ -11138,7 +11146,7 @@ def _available_rooms_raw(property: str, room_type: str, check_in_date: str,
 		WHERE r.property = %(property)s
 		  AND r.room_type = %(room_type)s
 		  AND r.housekeeping_status != 'Out of Order'
-		  AND COALESCE(r.service_status, 'In Service') = 'In Service'
+		  AND (%(any_service)s OR COALESCE(r.service_status, 'In Service') = 'In Service')
 		  AND NOT EXISTS (
 			SELECT 1 FROM `tabReservation` b
 			WHERE b.room = r.name
@@ -11162,6 +11170,7 @@ def _available_rooms_raw(property: str, room_type: str, check_in_date: str,
 			"room_type": room_type,
 			"check_in": check_in_date,
 			"check_out": check_out_date,
+			"any_service": 0 if assignable else 1,
 		},
 		as_dict=True,
 	)

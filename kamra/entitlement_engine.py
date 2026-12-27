@@ -71,17 +71,24 @@ def _as_version(row) -> PlanVersion:
 		contract_party=row.contract_party or None,
 		contract_from=str(row.contract_from) if row.contract_from else None,
 		contract_to=str(row.contract_to) if row.contract_to else None,
-		status="Approved" if row.status in ("Approved",) else row.status)
+		status="Approved" if row.status in ("Approved",) else row.status,
+		contract=frappe.db.get_value("Entitlement Category", row.category, "kind") == "Contract")
 
 
-def _covering(rate_plan: str, meal: str, usage: str, night: str):
+def _covering(rate_plan: str, meal: str, usage: str, night: str, party: str | None = None):
+	"""The approved version for the night: the party's own contract first,
+	then a version for no party (the scope approve() keeps from overlapping)."""
 	rows = frappe.get_all(
 		"Rate Plan Version",
 		filters={"rate_plan": rate_plan, "meal_plan_code": meal, "usage": usage,
 		         "status": "Approved", "valid_from": ("<=", night)},
 		or_filters=[["valid_to", "is", "not set"], ["valid_to", ">=", night]],
-		fields=_FIELDS, order_by="version_no desc", limit=2)
-	return rows[0] if rows else None
+		fields=_FIELDS, order_by="version_no desc")
+	for want in ([party] if party else []) + [None]:
+		for r in rows:
+			if (r.contract_party or None) == want:
+				return r
+	return rows[0] if rows else None  # another party's contract: price_night refuses it
 
 
 class Plan:
@@ -105,7 +112,7 @@ class Plan:
 	def version(self, night: str):
 		"""The approved version for the night, or a refusal."""
 		if night not in self.nights:
-			row = _covering(self.rate_plan, self.meal, self.usage, night)
+			row = _covering(self.rate_plan, self.meal, self.usage, night, self.party)
 			if row is None:
 				frappe.throw(
 					_("Rate plan {0} has no approved version for {1} ({2}, {3}). "
@@ -114,12 +121,25 @@ class Plan:
 					title=_("No approved price"))
 			if row.property != self.property:
 				frappe.throw(_("Version {0} belongs to another hotel.").format(row.name))
+			cat_status = frappe.db.get_value("Entitlement Category", row.category, "status")
+			if cat_status != "Approved":
+				frappe.throw(_("Category {0} is {1} in the category list: it is not sold.")
+				             .format(row.category, _(cat_status or "unknown")),
+				             title=_("Category not approved"))
 			self.nights[night] = row
 			base = row.base_version
 			while base and base not in self.parents:
 				parent = frappe.db.get_value("Rate Plan Version", base, _FIELDS, as_dict=True)
 				self.parents[base] = parent
 				base = parent.base_version if parent else None
+			# no derived price without an approved base price for the same night
+			p = row
+			while p and p.base_version:
+				p = self.parents.get(p.base_version)
+				if not p or p.status != "Approved" or str(p.valid_from) > night or (
+						p.valid_to and str(p.valid_to) < night):
+					frappe.throw(_("Version {0} has no approved base price for {1}.")
+					             .format(row.name, night), title=_("No approved price"))
 		return self.nights[night]
 
 	def root_plan(self, night: str) -> str:
@@ -176,10 +196,19 @@ def _parts(t: Tariff) -> dict:
 
 
 def plan_for(property: str, rate_plan: str | None, meal_plan: str | None,
-             day_use: bool, party: str | None) -> Plan | None:
-	"""None for a plan that is not governed: it prices as before."""
+             day_use: bool, party: str | None, booked_on=None) -> Plan | None:
+	"""None for a plan that is not governed: it prices as before. A stay booked
+	before the plan's first approval also prices as before, so a booking made
+	under the old prices can still be changed (its kept nights keep their
+	price either way)."""
 	if not governed(rate_plan):
 		return None
+	if booked_on:
+		first = frappe.db.sql(
+			"""SELECT MIN(approved_on) FROM `tabRate Plan Version`
+			WHERE rate_plan = %s AND status IN ('Approved', 'Retired')""", rate_plan)[0][0]
+		if first and str(booked_on) < str(first)[:10]:
+			return None
 	modifier = frappe.db.get_value("Rate Plan", rate_plan,
 	                               ["modifier_type", "modifier_value"], as_dict=True) or {}
 	if modifier.get("modifier_value") or modifier.get("modifier_type") not in (None, "", "Percent"):

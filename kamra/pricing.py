@@ -1583,7 +1583,8 @@ def quote(
 	# its version, from the prices of the plan the version derives from
 	from kamra.entitlement_engine import minor as _minor
 	from kamra.entitlement_engine import plan_for, split_rate
-	ent = None if agreed_rate else plan_for(property, rate_plan, meal_plan, day_use, company)
+	ent = None if agreed_rate else plan_for(property, rate_plan, meal_plan, day_use, company,
+	                                        booked_on=booked_on)
 	ent_meals: dict = {}
 	# Guests above the room's capacity, at the price agreed on this booking:
 	# gathered per night so each night is taxed at its own rate.

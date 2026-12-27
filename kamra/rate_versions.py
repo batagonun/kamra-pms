@@ -45,6 +45,7 @@ def submit_for_review(version: str) -> dict:
 	if doc.status != "Draft":
 		frappe.throw(_("Only a draft is sent for review."))
 	doc.prepared_by, doc.prepared_on = frappe.session.user, now_datetime()
+	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status, "prepared_by": doc.prepared_by}
 
@@ -58,6 +59,7 @@ def review(version: str) -> dict:
 	if frappe.session.user == doc.prepared_by:
 		frappe.throw(_("The person who prepared a version cannot review it."), frappe.PermissionError)
 	doc.reviewed_by, doc.reviewed_on, doc.status = frappe.session.user, now_datetime(), "Reviewed"
+	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status}
 
@@ -73,6 +75,7 @@ def send_back(version: str, reason: str) -> dict:
 	doc.status, doc.reviewed_by, doc.reviewed_on, doc.prepared_by = "Draft", None, None, None
 	doc.notes = ((doc.notes or "") + f"\nSent back: {reason.strip()}").strip()
 	doc.flags.sent_back = True
+	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status}
 
@@ -94,6 +97,7 @@ def approve(version: str) -> dict:
 		frappe.throw(_("Approved version {0} already covers these dates for this plan.").format(clash))
 	doc.status, doc.approved_by, doc.approved_on = "Approved", user, now_datetime()
 	doc.content_hash = content_hash(doc)
+	doc.flags.version_step = True
 	doc.save(ignore_permissions=True)  # the endpoint's permission is the gate
 	return {"version": doc.name, "status": doc.status, "content_hash": doc.content_hash}
 
@@ -117,6 +121,7 @@ def retire(version: str, valid_to: str | None = None, reason: str = "") -> dict:
 			d.status = "Retired"
 		d.retired_by = frappe.session.user
 		d.notes = ((d.notes or "") + f"\n{'Shortened' if valid_to else 'Retired'}: {reason.strip()}").strip()
+		d.flags.version_step = True
 		d.save(ignore_permissions=True)  # the endpoint's permission is the gate
 		done.append(d.name)
 	return {"versions": done}
@@ -133,18 +138,19 @@ def _derived(name: str) -> list:
 
 
 def overlapping(doc, for_update: bool = False) -> str | None:
-	"""An approved version of the same scope (hotel, category, meal plan,
-	usage, contract party) whose dates meet this one's."""
+	"""An approved version of the same scope (the rate plan, meal plan, usage
+	and contract party) whose dates meet this one's: the engine picks a
+	night's version by that scope (kamra.entitlement_engine)."""
 	rows = frappe.db.sql(
 		"""
 		SELECT name FROM `tabRate Plan Version`
-		WHERE property = %(p)s AND category = %(c)s AND meal_plan_code = %(m)s
+		WHERE property = %(p)s AND rate_plan = %(rp)s AND meal_plan_code = %(m)s
 		  AND `usage` = %(u)s AND IFNULL(contract_party, '') = %(cp)s
 		  AND status = 'Approved' AND name != %(n)s
 		  AND valid_from <= IFNULL(%(to)s, '9999-12-31')
 		  AND IFNULL(valid_to, '9999-12-31') >= %(fr)s
 		""" + (" FOR UPDATE" if for_update else ""),
-		{"p": doc.property, "c": doc.category, "m": doc.meal_plan_code, "u": doc.usage,
+		{"p": doc.property, "rp": doc.rate_plan, "m": doc.meal_plan_code, "u": doc.usage,
 		 "cp": doc.contract_party or "", "n": doc.name, "fr": doc.valid_from,
 		 "to": doc.valid_to})
 	return rows[0][0] if rows else None

@@ -42,7 +42,8 @@ def check_catalog(payload: dict) -> None:
 	categories = {c["code"]: c for c in payload.get("categories") or []}
 	plans = {}
 	for v in payload.get("versions") or []:
-		plans.setdefault(v["plan"], {})[v["version"]] = v
+		# plan codes repeat across hotels (PO-BB in each): a plan is its hotel's
+		plans.setdefault((v.get("property_code"), v["plan"]), {})[v["version"]] = v
 	for v in payload.get("versions") or []:
 		where = f"{v.get('plan')} v{v.get('version')}"
 		a = v.get("approval") or {}
@@ -52,7 +53,8 @@ def check_catalog(payload: dict) -> None:
 		if len(set(people)) != 3:
 			raise ExchangeRejected("E08", f"{where}: prepared, reviewed and approved by "
 			                              "three different people is required")
-		if not (a.get("prepared_at") <= a.get("reviewed_at") <= a.get("approved_at")):
+		stamps = [a.get("prepared_at"), a.get("reviewed_at"), a.get("approved_at")]
+		if not all(stamps) or not (stamps[0] <= stamps[1] <= stamps[2]):
 			raise ExchangeRejected("E08", f"{where}: approval steps are out of order")
 		if v.get("meal_plan") not in MEAL_PLANS:
 			raise ExchangeRejected("E11", f"{where}: meal plan {v.get('meal_plan')!r} "
@@ -74,7 +76,7 @@ def check_catalog(payload: dict) -> None:
 			parent = v.get("parent") or {}
 			if v.get("amounts") or v.get("meals") or v.get("extras"):
 				raise ExchangeRejected("E11", f"{where}: a derived plan carries no prices")
-			base = plans.get(parent.get("plan"), {}).get(parent.get("version"))
+			base = plans.get((v.get("property_code"), parent.get("plan")), {}).get(parent.get("version"))
 			if base is None:
 				raise ExchangeRejected("E06", f"{where}: parent {parent} is not in the catalog")
 			if base.get("property_code") != v.get("property_code"):

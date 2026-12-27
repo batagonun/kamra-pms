@@ -74,3 +74,13 @@ class WafyDailyCloseTestCase(EntitlementFixtures):
 		self.assertEqual(exc["BENEFIT_WITHOUT_APPROVAL"], 1)
 		self.assertEqual(payload["room_status"][0]["capacity"], 3)
 		self.assertEqual(payload["revenue"]["room_discounts"], 20000)
+
+	def test_close_sends_the_package_meal_discount(self):
+		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-20/2027")
+		room = make_room(self.prop, self.rt, "311")
+		make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                 meal_plan=self.meal, auto_price=1, status="Checked In", room=room)
+		payload = daily_close(self.prop, CI)
+		line = next(ln for ln in payload["stay_lines"] if ln["category"] == "RPO")
+		self.assertEqual((line["meal_reference"], line["meal_discount"]), (20000, 4000))
+		self.assertEqual(payload["revenue"]["package_meal_discounts"], 4000)

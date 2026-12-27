@@ -241,6 +241,12 @@ def rooms_out_of_sale(room_type: str, dates: list[str]) -> dict[str, int]:
 	        for d in dates}
 
 
+# how a night was priced under the entitlement policy (Reservation Night Rate)
+_SNAPSHOT_FIELDS = ("entitlement_category", "rate_plan_version", "price_scope",
+                    "reference_minor", "agreed_minor", "approved_minor",
+                    "discount_minor", "price_status", "components")
+
+
 class Reservation(Document):
 	def autoname(self):
 		# RES-<year>-00001, the year being the property's financial year, so
@@ -780,6 +786,12 @@ class Reservation(Document):
 		hand = self.hand_set_prices()
 		if hand:
 			inputs["night_prices"] = hand
+		# a contract plan under approved versions is sold to its party only:
+		# the company goes in for such plans alone, so no other lock key changes
+		if self.get("company") and self.rate_plan:
+			from kamra.entitlement_engine import governed
+			if governed(self.rate_plan):
+				inputs["company"] = self.company
 		# Day-use times only enter the lock key when the stay is same-day:
 		# overnight ETA/ETD is display-only and must not re-price.
 		if cint(self.get("is_day_use")) or (
@@ -1385,10 +1397,23 @@ class Reservation(Document):
 				c["levy_base"] += amount
 				c["levy_tax"] += amount * rate / 100
 
+		# a night kept at its booked price keeps how it was priced too: its
+		# meals and its entitlement snapshot (phase 3), not today's quote's
+		old_rows = {str(r.stay_date): r for r in self.get("night_rates") or []}
 		for row in rows:
 			night = str(row["stay_date"])
 			c = charged.get(night)
 			b = booked.get(night)
+			kept_row = b or (old_rows.get(night) if c else None)
+			if kept_row is not None:
+				for f in _SNAPSHOT_FIELDS:
+					row[f] = kept_row.get(f)
+				if self.meal_plan and abs(flt(kept_row.meal_amount) - flt(row.get("meal_amount"))) >= 0.005:
+					d_meal = flt(kept_row.meal_amount) - flt(row.get("meal_amount"))
+					row["meal_amount"] = flt(kept_row.meal_amount)
+					from kamra.folio import _fnb_gst
+					out["base"] += d_meal
+					out["tax"] += d_meal * flt(_fnb_gst(self.property)) / 100
 			if b:
 				# a booked night is held like a kept charged night, with no folio
 				bb, bg = flt(b.rate), flt(b.gst_rate)

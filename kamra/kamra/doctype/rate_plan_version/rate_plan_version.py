@@ -27,6 +27,8 @@ class RatePlanVersion(Document):
 
 	def validate(self):
 		before = None if self.is_new() else self.get_doc_before_save()
+		self._steps_only_through_the_endpoints(before)
+		self._check_category()
 		if before and before.status in ("Approved", "Retired"):
 			self._only_retirement(before)
 			return
@@ -47,6 +49,34 @@ class RatePlanVersion(Document):
 		self._check_flags()
 		if self.valid_to and str(self.valid_to) < str(self.valid_from):
 			frappe.throw(_("Valid To is before Valid From."))
+
+	def _steps_only_through_the_endpoints(self, before):
+		"""Status, the three people, the hash and the retirement change only
+		through kamra.rate_versions (prepare, review, approve, retire), which
+		check who may and that they are three different people. A plain save,
+		from the form or REST, cannot approve or retire a version."""
+		if self.flags.get("version_step") or not before:
+			return
+		guarded = ("status", "prepared_by", "prepared_on", "reviewed_by", "reviewed_on",
+		           "approved_by", "approved_on", "content_hash", "retired_by", "valid_to")
+		changed = [f for f in guarded if str(self.get(f) or "") != str(before.get(f) or "")]
+		if before.status == "Draft":
+			changed = [f for f in changed if f != "valid_to"]  # a draft's dates are its own
+		if changed:
+			frappe.throw(_("{0} changes only through the version steps (send for review, "
+			               "review, approve, retire).").format(", ".join(changed)))
+
+	def _check_category(self):
+		"""The category's own rules, from the shared list: a disabled or proposed
+		category gets no new or approved version; a contract category needs
+		its party (kamra.entitlement_pricing reads the kind too)."""
+		cat = frappe.db.get_value("Entitlement Category", self.category,
+		                          ["status", "kind"], as_dict=True)
+		if not cat:
+			frappe.throw(_("Unknown category {0}.").format(self.category))
+		if cat.status != "Approved" and self.status in ("Reviewed", "Approved"):
+			frappe.throw(_("Category {0} is {1}: it is approved in the category list before "
+			               "a price version of it is.").format(self.category, _(cat.status)))
 
 	def _only_retirement(self, before):
 		changed = {df.fieldname for df in self.meta.fields
@@ -74,7 +104,8 @@ class RatePlanVersion(Document):
 				             .format(self.category, cat.derived_from))
 			base = frappe.db.get_value(
 				"Rate Plan Version", self.base_version,
-				["property", "category", "meal_plan_code", "usage", "status"], as_dict=True)
+				["property", "category", "meal_plan_code", "usage", "status",
+				 "valid_from", "valid_to"], as_dict=True)
 			if not base:
 				frappe.throw(_("Base version {0} not found.").format(self.base_version))
 			if base.property != self.property:
@@ -86,9 +117,17 @@ class RatePlanVersion(Document):
 				frappe.throw(_("The base version is for another meal plan or usage."))
 			if base.status != "Approved":
 				frappe.throw(_("A plan derives only from an approved version."))
+			# no derived price without a base price: the version lies inside its base's dates
+			if str(self.valid_from) < str(base.valid_from) or (base.valid_to and (
+					not self.valid_to or str(self.valid_to) > str(base.valid_to))):
+				frappe.throw(_("The version runs outside its base version's dates ({0} to {1}).")
+				             .format(base.valid_from, base.valid_to or _("open")))
 			if self.is_new() and not int(self.discount_bp or 0):
-				# the category's discount (RPO 20%); the version's value governs after
 				self.discount_bp = cat.default_discount_bp
+			# the category sets the discount (GAF 0, RPO 20%): a version does not change it
+			if int(self.discount_bp or 0) != int(cat.default_discount_bp or 0):
+				frappe.throw(_("{0} takes {1}% off by the category list; a version cannot set another discount.")
+				             .format(self.category, int(cat.default_discount_bp or 0) / 100))
 		else:
 			if self.base_version:
 				frappe.throw(_("{0} has its own prices: it takes no base version.")

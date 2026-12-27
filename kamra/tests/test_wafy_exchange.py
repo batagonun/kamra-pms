@@ -100,7 +100,8 @@ def test_du_is_not_a_meal_plan():
 def test_a_derived_plan_has_no_prices_and_a_parent_here():
 	assert code(check_catalog, rpo(amounts=[{"room_type": "DBL"}])) == "E11"
 	assert code(check_catalog, rpo(parent={"plan": "PO-BB", "version": 9, "derive_bp": 2000})) == "E06"
-	assert code(check_catalog, rpo(property_code="H002")) == "E11"
+	# a parent is looked up in the same hotel only: another hotel's plan is not found
+	assert code(check_catalog, rpo(property_code="H002")) == "E06"
 
 
 def test_a_disabled_or_unknown_category_is_e06():
@@ -113,3 +114,15 @@ def test_a_contract_plan_needs_its_party():
 	c["versions"].append({**c["versions"][0], "plan": "TA-NILE-BB", "category": "TA",
 	                      "kind": "contract", "account": None})
 	assert code(check_catalog, c) == "E11"
+
+
+def test_a_missing_approval_time_is_e08():
+	late = {**APPROVAL, "reviewed_at": None}
+	assert code(check_catalog, rpo(approval=late)) == "E08"
+
+
+def test_two_hotels_may_use_one_plan_code():
+	c = copy.deepcopy(CATALOG)
+	for v in copy.deepcopy(CATALOG["versions"]):
+		c["versions"].append({**v, "property_code": "H002"})
+	check_catalog(c)

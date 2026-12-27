@@ -1930,11 +1930,12 @@ def credit_note_split(doc, amount, digits: int) -> list[tuple[Decimal, Decimal, 
 	for c in doc.get("charges") or []:
 		if c.get("charge_type") in _NOT_TAXED_BACK:
 			continue
+		# reversals and earlier credits count too (net per rate), so a rate
+		# whose charges were all reversed takes nothing back
 		net = Decimal(str(c.get("amount") or 0))
-		if net <= 0:
-			continue
 		rate = Decimal(str(c.get("gst_rate") or 0))
 		gross_by_rate[rate] = gross_by_rate.get(rate, Decimal(0)) + net * (1 + rate / 100)
+	gross_by_rate = {r: g for r, g in gross_by_rate.items() if g > 0}
 	total = sum(gross_by_rate.values(), Decimal(0))
 	if total <= 0:
 		return [(Decimal(0), amount, amount)]

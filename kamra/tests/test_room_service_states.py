@@ -46,7 +46,7 @@ class RoomServiceStatesTestCase(AuditTestCase):
 
 	def free(self):
 		return {r.name for r in api._available_rooms_raw(
-			PROP, self.rt, self.today, add_days(self.today, 1))}
+			PROP, self.rt, self.today, add_days(self.today, 1), assignable=True)}
 
 	def test_out_of_order_leaves_the_inventory_and_comes_back_dirty(self):
 		rs.apply(self.r1, "Out of Order", "Leaking pipe")
@@ -65,6 +65,9 @@ class RoomServiceStatesTestCase(AuditTestCase):
 		self.assertEqual((s["available_rooms"], s["out_of_service_rooms"]), (3, 1))
 		self.assertEqual(frappe.db.get_value("Room", self.r2, "housekeeping_status"), "Inspected")
 		self.assertNotIn(self.r2, self.free())
+		# the channels and the booking engine still count it (it is in the inventory)
+		self.assertIn(self.r2, {r.name for r in api._available_rooms_raw(
+			PROP, self.rt, self.today, add_days(self.today, 1))})
 		res = make_reservation(PROP, self.rt, self.today, add_days(self.today, 1))
 		with self.assertRaises(RoomNotReady):
 			assert_room_takes_guest(res, self.r2)

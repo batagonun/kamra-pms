@@ -109,7 +109,9 @@ def stay_lines(property: str, date: str) -> tuple[list, dict]:
 		if ref is not None:
 			line["reference_price"] += room_part(ref)
 			line["meal_reference"] += ref["meals"]
-			line["meal_discount"] += int(disc.get("meals", 0) or 0)
+			# the pricing core names a meal's discount "meal:<plan>"
+			line["meal_discount"] += sum(int(v or 0) for k, v in disc.items()
+			                             if k == "meals" or str(k).startswith("meal:"))
 		if agreed is not None:
 			line["agreed_price"] += room_part(agreed)
 			line["approved_price"] += room_part(agreed)
