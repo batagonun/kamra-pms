@@ -19,11 +19,15 @@ def record_night(property: str, business_date: str, audit: str | None = None) ->
 	"""Write the rooms that are not sellable now, for the date being closed.
 	Safe to call twice: a room already written for the date is skipped."""
 	rows = frappe.get_all(
-		"Room", filters={"property": property,
-		                 "housekeeping_status": ("in", list(_NOT_SELLABLE))},
-		fields=["name", "housekeeping_status"])
+		"Room", filters={"property": property},
+		or_filters=[["housekeeping_status", "in", list(_NOT_SELLABLE)],
+		            ["service_status", "in", list(_NOT_SELLABLE)]],
+		fields=["name", "housekeeping_status", "service_status", "service_reason"])
 	made = 0
 	for r in rows:
+		# Out of Order wins over Out of Service (kamra.room_service)
+		r.housekeeping_status = ("Out of Order" if "Out of Order" in
+		                         (r.housekeeping_status, r.service_status) else "Out of Service")
 		key = f"{r.name}:{business_date}"
 		if frappe.db.exists("Room Night Status", key):
 			continue
@@ -31,6 +35,7 @@ def record_night(property: str, business_date: str, audit: str | None = None) ->
 			"doctype": "Room Night Status", "night_key": key, "property": property,
 			"business_date": business_date, "room": r.name,
 			"status": _NOT_SELLABLE[r.housekeeping_status],
+			"reason": r.service_reason,
 			"recorded_by": audit,
 		}).insert(ignore_permissions=True)
 		made += 1
@@ -51,3 +56,12 @@ def out_of_order_on(property: str, date: str) -> set[str]:
 		  AND reason = 'Maintenance' AND from_date <= %(d)s AND to_date > %(d)s
 		""", {"p": property, "d": date})}
 	return recorded | blocked
+
+
+def out_of_service_on(property: str, date: str) -> set[str]:
+	"""Rooms out of service (kept in the inventory, not assigned) on a closed
+	date, as the night audit recorded them."""
+	return set(frappe.get_all(
+		"Room Night Status",
+		filters={"property": property, "business_date": date, "status": "Out of Service"},
+		pluck="room"))

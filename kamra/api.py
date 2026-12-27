@@ -7543,6 +7543,12 @@ def set_housekeeping_status(room: str, status: str, expected: str | None = None)
 	if status == r.housekeeping_status:
 		return {"ok": True, "room": room, "status": status}
 	frappe.db.set_value("Room", room, "housekeeping_status", status)
+	# the technical status follows Out of Order both ways (kamra.room_service)
+	if status == "Out of Order":
+		frappe.db.set_value("Room", room, "service_status", "Out of Order")
+	elif r.housekeeping_status == "Out of Order":
+		frappe.db.set_value("Room", room, {"service_status": "In Service",
+		                                   "service_reason": None, "service_until": None})
 	from kamra.savings import log_action
 	log_action("room_status", "Room", room, r.property,
 	           rationale=f"{r.housekeeping_status or '-'} → {status}")
@@ -11115,6 +11121,7 @@ def _available_rooms_raw(property: str, room_type: str, check_in_date: str,
 		WHERE r.property = %(property)s
 		  AND r.room_type = %(room_type)s
 		  AND r.housekeeping_status != 'Out of Order'
+		  AND COALESCE(r.service_status, 'In Service') = 'In Service'
 		  AND NOT EXISTS (
 			SELECT 1 FROM `tabReservation` b
 			WHERE b.room = r.name

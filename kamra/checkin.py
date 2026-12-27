@@ -482,12 +482,49 @@ def missing_required(steps: list[dict]) -> list[dict]:
 	return hard_missing(steps)
 
 
+class RoomNotReady(frappe.ValidationError):
+	pass
+
+
+def assert_room_takes_guest(res, room: str | None) -> None:
+	"""Phase 3, step 3-4: a room out of order or out of service is never
+	checked into; and a room a day-use guest used today takes an overnight
+	guest only once it is cleaned and inspected (or still holds the day-use
+	guest: then not at all)."""
+	if not room:
+		return
+	from kamra.room_service import service_status
+	status = service_status(room)
+	if status != "In Service":
+		frappe.throw(_("Room {0} is {1}. Choose another room, or put it back in service first.")
+		             .format(frappe.db.get_value("Room", room, "room_number") or room, _(status)),
+		             exc=RoomNotReady, title=_("Room not in service"))
+	if cint(res.get("is_day_use")):
+		return
+	from kamra.business_date import get_business_date
+	today = str(get_business_date(res.property))
+	used = frappe.get_all("Reservation", filters={
+		"room": room, "is_day_use": 1, "name": ("!=", res.name),
+		"check_in_date": today, "status": ("in", ["Checked In", "Checked Out"])},
+		fields=["status"])
+	if not used:
+		return
+	if any(u.status == "Checked In" for u in used):
+		frappe.throw(_("A day-use guest is still in this room. Check them out first."),
+		             exc=RoomNotReady, title=_("Room in day use"))
+	if frappe.db.get_value("Room", room, "housekeeping_status") not in ("Inspected", "Ready"):
+		frappe.throw(_("A day-use guest used this room today. It is cleaned and inspected "
+		               "before an overnight guest checks in."),
+		             exc=RoomNotReady, title=_("Room not inspected after day use"))
+
+
 def assert_ready(res, room: str | None = None) -> None:
 	"""check_in's hard gate: a room must be assigned. Other required steps
 	are soft — check_in goes through and the desk finishes them later.
 	Turned off only by server code (frappe.flags), never by a request."""
 	if frappe.flags.kamra_checkin_steps_off:
 		return
+	assert_room_takes_guest(res, room or res.get("room"))
 	steps, _ctx = evaluate(res, room_override=room)
 	todo = hard_missing(steps)
 	if todo:

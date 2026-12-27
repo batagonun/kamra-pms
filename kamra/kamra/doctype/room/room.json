@@ -15,6 +15,9 @@
   "floor",
   "housekeeping_status",
   "occupancy_status",
+  "service_status",
+  "service_reason",
+  "service_until",
   "notes",
   "sb_features",
   "accessible",
@@ -73,6 +76,31 @@
    "read_only": 1
   },
   {
+   "fieldname": "service_status",
+   "fieldtype": "Select",
+   "label": "Service Status",
+   "options": "In Service\nOut of Order\nOut of Service",
+   "default": "In Service",
+   "in_list_view": 0,
+   "in_standard_filter": 1,
+   "read_only": 1,
+   "description": "Technical status, apart from cleanliness and occupancy. Out of Order leaves the night's inventory; Out of Service stays in the inventory but the room is not assigned or checked into."
+  },
+  {
+   "fieldname": "service_reason",
+   "fieldtype": "Small Text",
+   "label": "Service Reason",
+   "read_only": 1,
+   "depends_on": "eval:doc.service_status!='In Service'"
+  },
+  {
+   "fieldname": "service_until",
+   "fieldtype": "Date",
+   "label": "Service Until",
+   "read_only": 1,
+   "depends_on": "eval:doc.service_status!='In Service'"
+  },
+  {
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
@@ -107,7 +135,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-23 12:00:00.000000",
+ "modified": "2026-12-27 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Room",

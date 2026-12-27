@@ -27,6 +27,30 @@ def _out_of_order(property: str, date: str, open_date: bool) -> int:
 	return len(out_of_order_on(property, str(date)))
 
 
+def _held_rooms(property: str, date: str, open_date: bool) -> dict:
+	"""Rooms in the night's inventory that are not sold to the public, each
+	counted on its own (phase 3, step 3-4): out of service (kept in the
+	available rooms, not assigned), and held by a block for a VIP or for the
+	hotel's own use. None of them changes the available rooms."""
+	if open_date:
+		oos = frappe.db.count("Room", {"property": property, "service_status": "Out of Service",
+		                               "housekeeping_status": ("!=", "Out of Order")})
+	else:
+		from kamra.room_night_history import out_of_service_on
+		oos = len(out_of_service_on(property, date))
+	held = dict(frappe.db.sql(
+		"""
+		SELECT reason, COUNT(DISTINCT room) FROM `tabRoom Block`
+		WHERE property = %(p)s AND block_status = 'Active'
+		  AND reason IN ('VIP Hold', 'House Use')
+		  AND from_date <= %(d)s AND to_date > %(d)s
+		GROUP BY reason
+		""", {"p": property, "d": date}))
+	return {"out_of_service_rooms": oos,
+	        "vip_hold_rooms": int(held.get("VIP Hold") or 0),
+	        "house_use_block_rooms": int(held.get("House Use") or 0)}
+
+
 # What a room night on a folio is, by its stay (hotel statistics as USALI
 # and OPERA count them): a paid overnight room is sold; a complimentary or
 # house-use stay occupies a room but sells none; a day use is not an
@@ -122,6 +146,7 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"house_use_rooms": house,
 		"day_use_rooms": int(row.day_use_rooms or 0),
 		"no_show_rooms": int(row.no_show_rooms or 0),
+		**_held_rooms(property, str(date), in_house),
 		"available_rooms": available,
 		"occupancy_basis": "in_house" if in_house else "posted",
 		"pax": pax,
