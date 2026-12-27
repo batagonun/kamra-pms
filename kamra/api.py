@@ -8439,6 +8439,20 @@ def move_reservation(reservation: str, new_room: str,
 	old_room = doc.room
 	old_type = doc.room_type
 	old_amount = float(doc.amount_after_tax or 0)
+	if new_room != old_room:
+		# phase 3, step 3-4: an in-house guest moves only into a room in
+		# service (and inspected after a day use today); a stay arriving
+		# today or earlier is not given a room out of order or out of service
+		from kamra.business_date import get_business_date
+		from kamra.checkin import RoomNotReady, assert_room_takes_guest
+		from kamra.room_service import service_status
+		if doc.status == "Checked In":
+			assert_room_takes_guest(doc, new_room)
+		elif service_status(new_room) != "In Service" and str(doc.check_in_date) <= str(
+				get_business_date(doc.property)):
+			frappe.throw(_("Room {0} is {1}. Choose another room.").format(
+				frappe.db.get_value("Room", new_room, "room_number") or new_room,
+				_(service_status(new_room))), exc=RoomNotReady, title=_("Room not in service"))
 	new_type = frappe.db.get_value("Room", new_room, "room_type")
 	_require_price_confirmation(
 		_move_price(doc, new_type, rate_mode, agreed_rate), confirm_price, doc.property)

@@ -1,3 +1,4 @@
+test_phase3_front_desk
 test_room_service_states
 test_phase3_critical_fixes
 test_auto_check_in
@@ -18,3 +19,4 @@ test_property_scope
 test_rbac
 test_reservation_capacity
 test_entitlement_booking
+test_move_keeps_price
