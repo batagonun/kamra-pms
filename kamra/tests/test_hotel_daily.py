@@ -110,9 +110,10 @@ class HotelDailyTestCase(DailyFixtures):
 			self.assertNotIn(md.full_name, text)
 			self.assertNotIn(md.id_number, text)
 		self.assertNotIn('"901"', text)
-		# the team: three listed, two arrived, one still expected; tonight billed, not exempt
+		# the team: three listed, two arrived, one still expected; the closed night is
+		# billed for the two who came only (billed from arrival, Batagonun 27 Dec 2026)
 		self.assertEqual([values[f"CT.{k}.ACAD1"][0] for k in ("PRESENT", "EXPECTED", "N_BILLED", "N_EXEMPT")],
-		                 [2, 1, 3, 0])
+		                 [2, 1, 2, 0])
 		self.assertEqual(values["CAT.R.DBL.TRN"][0], 1)
 		# the workbook WAFY imports carries the snapshot field for field
 		book = hd.read_xlsx(hd.to_xlsx(name))

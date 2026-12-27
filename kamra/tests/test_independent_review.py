@@ -91,6 +91,25 @@ class TraineeHistoryTestCase(TeamFixtures):
 
 
 	# Batagonun, 27 Dec 2026: a trainee's bill opens on arrival; not arrived, no bill; late, from arrival
+	def test_03c_the_night_audit_does_not_bill_a_trainee_who_did_not_come(self):
+		from kamra.folio import run_night_audit
+		ci = today()
+		t = self.team()
+		stay = self.stay(t, self.contract(), ci, add_days(ci, 2))
+		m = self.members(t, stay, 2, ci, add_days(ci, 2))
+		room = self.rooms(1, 751)[0]
+		for x in m:
+			self.as_user(DESK, teams.assign_room, x, room)
+		self.as_user(DESK, teams.check_in_member, m[0])
+		res = frappe.db.get_value("Team Member", m[0], "reservation")
+		self.assertEqual(_rows(res)[ci].members, 2)  # before the close, the second may still come
+		frappe.set_user("Administrator")
+		run_night_audit(self.prop, ci)
+		posted = frappe.db.sql("""SELECT SUM(fc.amount) FROM `tabFolio Charge` fc JOIN `tabFolio` f ON f.name = fc.parent
+			WHERE COALESCE(NULLIF(fc.reservation, ''), f.reservation) = %s AND fc.charge_type = 'Room' AND fc.posting_date = %s
+			AND IFNULL(fc.void_reason, '') = ''""", (res, ci))[0][0]
+		self.assertEqual(float(posted or 0), 500.0)  # one trainee, not two
+
 	def test_03b_a_trainee_is_billed_from_arrival(self):
 		ci = today()
 		t = self.team()
