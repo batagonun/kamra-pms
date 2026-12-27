@@ -631,8 +631,9 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 	old = {str(r.stay_date): r for r in res.get("night_rates") or []}
 	rows = []
 	for night in _nights(res.check_in_date, res.check_out_date):
-		if not res.is_new() and night in old and (
-				cint(old[night].posted_minor) or _charge_posted(res.name, "Room", night)):
+		# on the bill already: the night's Room line is the record (posted_minor
+		# carries the expected posting before the audit, so it is not)
+		if not res.is_new() and night in old and _charge_posted(res.name, "Room", night):
 			rows.append(old[night].as_dict())  # on the bill: as it was
 			continue
 		n = sum(1 for m in members if _counts(m, night))

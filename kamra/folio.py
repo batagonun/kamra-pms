@@ -1146,7 +1146,9 @@ def post_room_night(reservation, date, folios=None) -> bool:
 			}, reading)
 			night_posted["meals"] = meal_amount
 
-	if night_posted:
+	# a projection (ProjectedFolios: check-in's deposit, checkout's preview)
+	# writes nothing, so the night's posted layer is not written either
+	if night_posted and not isinstance(folios, ProjectedFolios):
 		_record_posted(reservation, date, night_posted)
 	if own_batch:
 		save_folios(folios)

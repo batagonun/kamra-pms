@@ -347,6 +347,8 @@ class TeamBillingTestCase(TeamFixtures):
 		        "rows": {k: (v.billing_status, float(v.rate), v.posted_minor, v.members) for k, v in night.items()},
 		        "members": teams._room_members(res.name)}
 		self.assertEqual(night[add_days(CI, 1)].billing_status, "CNB", seen)
+		# the posted layer holds what the bill took, and a check-in's projection writes none
+		self.assertEqual((night[str(CI)].posted_minor, night[add_days(CI, 2)].posted_minor), (50_000, 0), seen)
 
 	# acceptance 7 and the reports
 	def test_the_team_reports(self):
