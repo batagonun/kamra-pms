@@ -355,11 +355,6 @@ class PricePolicyTestCase(EntitlementFixtures):
 		self.assertEqual(e.exception.code, "E12")
 
 
-def quote_for(case, plan, ci, co):
-	from kamra.pricing import quote
-	return quote(case.prop, case.rt, ci, co, adults=2, meal_plan=case.meal,
-	             rate_plan=case.plans[plan], check_restrictions=False)
-
 	def test_civ_is_priced_on_its_own_without_a_base(self):
 		"""CIV is an entitlement category of its own: its version has no
 		base, takes no derived discount, and sells at its own approved price."""
@@ -393,3 +388,8 @@ def quote_for(case, plan, ci, co):
 		                     pluck="amount")
 		self.assertEqual([float(a) for a in got], [350.0])
 
+
+def quote_for(case, plan, ci, co):
+	from kamra.pricing import quote
+	return quote(case.prop, case.rt, ci, co, adults=2, meal_plan=case.meal,
+	             rate_plan=case.plans[plan], check_restrictions=False)
