@@ -107,8 +107,11 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 			      check_restrictions=False)
 
 	def test_a_contract_plan_sells_to_its_party_only(self):
-		self.approved("TA", contract_party=self._account("Nile Tours"),
+		nile = self._account("Nile Tours")
+		self.approved("TA", contract_party=nile,
 		              contract_from="2027-01-01", contract_to="2027-12-31")
+		q = self.q("TA", company=nile)
+		self.assertEqual(q["nightly"][0]["entitlement"]["entitlement_category"], "TA")
 		with self.assertRaises(frappe.ValidationError):
 			self.q("TA")
 		other = self._account("Other Agency")
