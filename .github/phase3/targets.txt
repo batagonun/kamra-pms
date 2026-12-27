@@ -1,2 +1,3 @@
 test_entitlement_category_management
 test_price_policy
+test_teams_groups
