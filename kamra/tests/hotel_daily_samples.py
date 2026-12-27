@@ -1,0 +1,194 @@
+"""Three synthetic hotels of different sizes, each with one closed night and
+its hotel daily (WAFY 04.2), written as XLSX, PDF and PNG for the WAFY side's
+import test (acceptance test 10) and for the review. Run on a test site only:
+
+    bench --site <test site> execute kamra.tests.hotel_daily_samples.build --kwargs "{'out': '/tmp/daily'}"
+
+Every name, code and figure is invented. Nothing is sent."""
+
+from __future__ import annotations
+
+import base64
+import os
+
+import frappe
+from frappe.utils import add_days, today
+
+HOTELS = [
+	# code, name, rooms per type, categories sold, what the night holds
+	("HS01", "فندق الواحة (صغير)", {"STD": 8, "DBL": 4}, ["PO", "RPO", "CIV"],
+	 {"paid": {"STD": [("PO", 4), ("RPO", 2)], "DBL": [("CIV", 1)]}, "hu_block": 1, "vip": 1, "ooo": 1}),
+	("HM02", "فندق النخيل (متوسط)", {"STD": 20, "DBL": 15, "STE": 5}, ["PO", "RPO", "GAF", "GRP", "TRN"],
+	 {"paid": {"STD": [("PO", 9), ("RPO", 4), ("GAF", 2)], "DBL": [("GRP", 5)], "STE": [("PO", 2)]},
+	  "team": {"type": "DBL", "members": 8, "cnb": True}, "comp": 1, "hu": 1, "oos": 1, "ooo": 2}),
+	("HL03", "فندق البحر الكبير (كبير)", {"STD": 60, "DBL": 40, "STE": 15, "FAM": 5},
+	 ["PO", "RPO", "GAF", "CIV", "TA", "SPT", "TRN", "MED"],
+	 {"paid": {"STD": [("PO", 25), ("RPO", 10), ("TA", 8), ("MED", 3)], "DBL": [("GAF", 6), ("SPT", 6)],
+	           "STE": [("CIV", 4), ("PO", 3)], "FAM": [("PO", 2)]},
+	  "team": {"type": "DBL", "members": 20, "cnb": False}, "comp": 2, "hu": 1, "hu_nocat": True,
+	  "day_use": {"STD": 3}, "hu_block": 2, "vip": 2, "oos": 2, "ooo": 3, "correct": True}),
+]
+
+
+def _hotel(code, name, types):
+	from kamra.settings import clear_cache, write_kv
+	from kamra.tests.audit_fixtures import make_property, make_room, make_room_type
+	prop = make_property(f"SAMPLE {code}")
+	frappe.db.set_value("Property", prop, "property_name", name)
+	write_kv(prop, "central_property_code", code)
+	clear_cache()
+	rooms = {}
+	n = 100
+	for t, count in types.items():
+		rt = make_room_type(prop, t, base_price=1000, base_occupancy=2, adults_capacity=3 if t == "FAM" else 2)
+		frappe.db.set_value("Room Type", rt, "central_code", t)
+		rooms[t] = (rt, [make_room(prop, rt, str(n + i)) for i in range(count)])
+		n += 100
+	frappe.defaults.set_global_default(f"kamra_catalog_rev:{prop}", "3")
+	return prop, rooms
+
+
+def _stay(prop, rt, room, ci, category, **fields):
+	from kamra.folio import post_room_night
+	from kamra.tests.audit_fixtures import make_reservation
+	res = make_reservation(prop, rt, ci, add_days(ci, 2), status="Checked In", room=room, **fields)
+	res.reload()
+	for row in res.night_rates:
+		row.db_set("entitlement_category", category, update_modified=False)
+	post_room_night(frappe.get_doc("Reservation", res.name), ci)
+	return res.name
+
+
+def _block(prop, room, reason, ci, note=""):
+	frappe.get_doc({"doctype": "Room Block", "property": prop, "room": room, "reason": reason, "note": note,
+	                "from_date": ci, "to_date": add_days(ci, 3), "block_status": "Active"}).db_insert()
+
+
+def _team(prop, rooms, spec, ci):
+	from kamra import teams
+	from kamra.tests.audit_fixtures import ensure_user
+	prep = ensure_user("sample.prep@test.local", ["Revenue Manager", "Front Desk"])
+	appr = ensure_user("sample.approve@test.local", ["Hotel Admin"])
+	frappe.db.set_value("Entitlement Category", "TRN", "status", "Approved")
+	body = frappe.get_doc({"doctype": "Corporate Account", "credit_allowed": 1, "central_code": f"ACD-{prop[-4:]}",
+	                       "company_name": f"أكاديمية التدريب {prop[-4:]}"}).insert(ignore_permissions=True).name
+	as_ = lambda u, fn, *a: (frappe.set_user(u), fn(*a), frappe.set_user("Administrator"))[1]  # nosemgrep
+	rt, room_list = rooms[spec["type"]]
+	t = as_(prep, teams.save_team, {"team_name": f"دورة {prop[-4:]}", "team_type": "Training team",
+	                                "contract_party": body, "category": "TRN", "planned_members": spec["members"]})
+	c = as_(prep, teams.save_contract, {"property": prop, "contract_party": body, "category": "TRN",
+	                                    "valid_from": add_days(ci, -30), "valid_to": add_days(ci, 60),
+	                                    "pricing_basis": "Per person per night", "exemption_scope": "Full package",
+	                                    "night_rule": "Night starting on the holiday", "decision_ref": "SMP-1",
+	                                    "gst_rate": 14,
+	                                    "rates": [{"room_type": rt, "accommodation_rate": 500, "meal_rate": 100}]})
+	as_(appr, teams.approve_contract, c)
+	if spec.get("cnb"):
+		h = as_(prep, teams.save_holiday, {"group_contract": c, "kind": "Official", "date_from": ci, "date_to": ci,
+		                                   "decision_ref": "SMP-H", "reason": "إجازة رسمية"})
+		as_(appr, teams.approve_holiday, h)
+	stay = as_(prep, teams.open_team_stay, t, prop, c, ci, add_days(ci, 3))
+	rows = [{"full_name": f"متدرب {i}", "id_type": "National ID", "id_number": f"29{prop[-4:]}{i:08d}",
+	         "arrival_date": ci, "departure_date": add_days(ci, 3)} for i in range(spec["members"])]
+	members = as_(prep, teams.import_members, t, stay, rows)["added"]
+	free = [r for r in room_list if not frappe.db.exists("Reservation", {"room": r, "status": "Checked In"})]
+	from kamra.folio import post_room_night
+	for i, m in enumerate(members):
+		teams.assign_room(m, free[-(1 + i // 2)])
+		if i < spec["members"] - 2:  # two still expected
+			teams.check_in_member(m)
+	for res in {frappe.db.get_value("Team Member", m, "reservation") for m in members}:
+		if frappe.db.get_value("Reservation", res, "status") == "Checked In":
+			post_room_night(frappe.get_doc("Reservation", res), ci)
+
+
+def _night(prop, rooms, plan, ci):
+	used = {t: 0 for t in rooms}
+
+	def next_room(t):
+		used[t] += 1
+		return rooms[t][1][used[t] - 1]
+
+	for t, lines in plan.get("paid", {}).items():
+		for cat, count in lines:
+			for _i in range(count):
+				_stay(prop, rooms[t][0], next_room(t), ci, cat)
+	for _i in range(plan.get("comp", 0)):
+		_stay(prop, rooms["STD"][0], next_room("STD"), ci, "PO", market_segment="Complimentary")
+	for _i in range(plan.get("hu", 0)):
+		_stay(prop, rooms["STD"][0], next_room("STD"), ci, None if plan.get("hu_nocat") else "PO",
+		      market_segment="House Use")
+	for t, count in plan.get("day_use", {}).items():
+		from kamra.tests.audit_fixtures import make_reservation
+		for _i in range(count):
+			make_reservation(prop, rooms[t][0], ci, add_days(ci, 1), status="Checked In",
+			                 room=next_room(t), is_day_use=1)
+	t_last = list(rooms)[-1]
+	for _i in range(plan.get("hu_block", 0)):
+		_block(prop, next_room("STD"), "House Use", ci)
+	for _i in range(plan.get("vip", 0)):
+		_block(prop, next_room(t_last if t_last != "FAM" else "STE"), "VIP Hold", ci)
+	for _i in range(plan.get("oos", 0)):
+		frappe.db.set_value("Room", next_room("STD"), "service_status", "Out of Service")
+	for i in range(plan.get("ooo", 0)):
+		room = next_room("DBL" if "DBL" in rooms else "STD")
+		_block(prop, room, "Maintenance", ci, note=["إصلاح تكييف", "تسرب مياه", "تجديد حمام"][i % 3])
+	if plan.get("team"):
+		_team(prop, rooms, plan["team"], ci)
+
+
+def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
+	from kamra import hotel_daily as hd
+	from kamra.entitlement_categories import seed_categories
+	from kamra.tests.audit_fixtures import ensure_user
+	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- a test site's sample build
+	seed_categories()
+	if not frappe.db.exists("Entitlement Category", "MED"):
+		frappe.get_doc({"doctype": "Entitlement Category", "code": "MED", "category_name": "الطواقم الطبية",
+		                "kind": "Entitlement", "pricing_rule": "Independent", "status": "Approved"}).insert(ignore_permissions=True)
+	auditor = ensure_user("sample.audit@test.local", ["Hotel Admin", "Front Desk"])
+	approver = ensure_user("sample.gm@test.local", ["Hotel Admin"])
+	os.makedirs(out, exist_ok=True)
+	ci = today()
+	written = []
+	for code, name, types, _cats, plan in HOTELS:
+		prop, rooms = _hotel(code, name, types)
+		_night(prop, rooms, plan, ci)
+		frappe.set_user(auditor)  # nosemgrep: frappe-setuser -- the night auditor's run
+		daily = hd.take_snapshot(prop, ci)
+		frappe.set_user(approver)  # nosemgrep: frappe-setuser -- the general manager approves
+		hd.approve_daily(daily)
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- sample build
+		names = [daily]
+		if plan.get("correct"):
+			v = hd._values(frappe.get_doc("Hotel Daily", daily))
+			frappe.set_user(auditor)  # nosemgrep: frappe-setuser
+			fix = hd.request_correction(daily, {"REV.EXTRAS_NET": int(v["REV.EXTRAS_NET"][0]) + 12000,
+			                                     "REV.GROSS": int(v["REV.GROSS"][0]) + 12000},
+			                            "مبيعات مقهى رُحّلت بعد الإقفال", "DEC-2027-014")
+			frappe.set_user(approver)  # nosemgrep: frappe-setuser
+			hd.approve_daily(fix)
+			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
+			names.append(fix)
+		for n in names:
+			doc = frappe.get_doc("Hotel Daily", n)
+			base = f"{out}/WAFY04_{code}_{doc.business_date}_r{doc.revision}"
+			open(base + ".xlsx", "wb").write(hd.to_xlsx(n))
+			open(base + ".pdf", "wb").write(hd.to_pdf(n))
+			for i, png in enumerate(hd.to_png(n), start=1):
+				open(f"{base}_p{i}.png", "wb").write(png)
+			open(base + ".hash.txt", "w").write(f"ID.HASH {doc.hash}\nID.HASH_N {doc.hash_n}\n")
+			written += [f for f in sorted(os.listdir(out)) if f.startswith(os.path.basename(base))]
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a test site's sample build keeps its data
+	return written
+
+
+def dump(out: str = "/tmp/hotel-daily-samples") -> None:
+	"""Print the files into the log (FILE-BEGIN / FILE / FILE-END), since the
+	runner's artifacts cannot be downloaded from where the review is read."""
+	for f in sorted(os.listdir(out)):
+		data = base64.b64encode(open(f"{out}/{f}", "rb").read()).decode()
+		print(f"FILE-BEGIN {f}")
+		for i in range(0, len(data), 3000):
+			print("FILE " + data[i:i + 3000])
+		print(f"FILE-END {f}")

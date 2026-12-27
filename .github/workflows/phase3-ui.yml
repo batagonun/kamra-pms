@@ -16,6 +16,8 @@ on:
       - "kamra/tests/e2e_teams.py"
       - "frontend/src/screens/Teams.tsx"
       - "kamra/teams.py"
+      - "kamra/hotel_daily.py"
+      - "kamra/tests/hotel_daily_samples.py"
       - ".github/workflows/phase3-ui.yml"
   workflow_dispatch:
 
@@ -55,7 +57,11 @@ jobs:
       - name: Install system deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo apt-get install -qq -y redis-server mariadb-client fonts-noto-core fonts-dejavu-core xfonts-75dpi xfonts-base
+          # the hotel daily's PDF and pictures: wkhtmltopdf as Frappe installs it (Ubuntu 24.04 has no package)
+          curl -sSL -o /tmp/wk.deb https://github.com/wkhtmltopdf/packaging/releases/download/0.12.6.1-3/wkhtmltox_0.12.6.1-3.jammy_amd64.deb
+          sudo apt-get install -qq -y /tmp/wk.deb
+          wkhtmltopdf --version
           sudo service redis-server start
           npm install -g yarn
 
@@ -152,6 +158,12 @@ jobs:
           cd frappe-bench
           bench --site test.localhost execute kamra.tests.e2e_teams.verify | tee ../verify-teams.txt
           grep -q "VERIFY OK" ../verify-teams.txt
+
+      - name: The hotel daily of three sample hotels (WAFY 04.2)
+        run: |
+          cd frappe-bench
+          bench --site test.localhost execute kamra.tests.hotel_daily_samples.build --kwargs "{'out': '/tmp/hotel-daily-samples'}"
+          bench --site test.localhost execute kamra.tests.hotel_daily_samples.dump --kwargs "{'out': '/tmp/hotel-daily-samples'}"
 
       - name: Screenshots into the log (the artifact store is out of reach for the report)
         if: always()
