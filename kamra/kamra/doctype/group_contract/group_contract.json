@@ -1,0 +1,252 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 16:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "contract_no",
+  "property",
+  "contract_party",
+  "category",
+  "status",
+  "cb1",
+  "valid_from",
+  "valid_to",
+  "decision_ref",
+  "sb_price",
+  "pricing_basis",
+  "day_rule",
+  "gst_rate",
+  "rates",
+  "lump_sum_amount",
+  "lump_sum_holiday_rule",
+  "lump_sum_deduction",
+  "sb_holidays",
+  "exemption_scope",
+  "night_rule",
+  "sb_audit",
+  "prepared_by",
+  "approved_by",
+  "approved_on"
+ ],
+ "fields": [
+  {
+   "fieldname": "contract_no",
+   "fieldtype": "Data",
+   "label": "Contract number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Hotel",
+   "options": "Property",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "contract_party",
+   "fieldtype": "Link",
+   "label": "Contracting party",
+   "options": "Corporate Account",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Price category (contract)",
+   "options": "Entitlement Category",
+   "reqd": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nApproved\nEnded",
+   "default": "Draft",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "label": "Valid from",
+   "reqd": 1
+  },
+  {
+   "fieldname": "valid_to",
+   "fieldtype": "Date",
+   "label": "Valid to",
+   "reqd": 1
+  },
+  {
+   "fieldname": "decision_ref",
+   "fieldtype": "Data",
+   "label": "Decision or contract reference"
+  },
+  {
+   "fieldname": "sb_price",
+   "fieldtype": "Section Break",
+   "label": "Price"
+  },
+  {
+   "fieldname": "pricing_basis",
+   "fieldtype": "Select",
+   "label": "Pricing basis",
+   "reqd": 1,
+   "options": "Per person per night\nPer person per day\nPer room per night\nLump sum"
+  },
+  {
+   "fieldname": "day_rule",
+   "fieldtype": "Select",
+   "label": "Days counted (per day)",
+   "options": "\nEvery day present, arrival and departure days both\nEvery day present, arrival day only"
+  },
+  {
+   "fieldname": "gst_rate",
+   "fieldtype": "Percent",
+   "label": "Tax on the contract price"
+  },
+  {
+   "fieldname": "rates",
+   "fieldtype": "Table",
+   "label": "Prices",
+   "options": "Group Contract Rate"
+  },
+  {
+   "fieldname": "lump_sum_amount",
+   "fieldtype": "Currency",
+   "label": "Lump sum for the period"
+  },
+  {
+   "fieldname": "lump_sum_holiday_rule",
+   "fieldtype": "Select",
+   "label": "How holidays come off the lump sum",
+   "options": "\nFixed deduction per exempt night\nFixed deduction per exempt person-night\nNo deduction"
+  },
+  {
+   "fieldname": "lump_sum_deduction",
+   "fieldtype": "Currency",
+   "label": "Deduction per exempt night or person-night"
+  },
+  {
+   "fieldname": "sb_holidays",
+   "fieldtype": "Section Break",
+   "label": "Contractual holidays"
+  },
+  {
+   "fieldname": "exemption_scope",
+   "fieldtype": "Select",
+   "label": "What a holiday exempts",
+   "options": "\nAccommodation only\nFull package"
+  },
+  {
+   "fieldname": "night_rule",
+   "fieldtype": "Select",
+   "label": "Which night a holiday exempts",
+   "options": "\nNight starting on the holiday\nNight ending on the holiday"
+  },
+  {
+   "fieldname": "sb_audit",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "prepared_by",
+   "fieldtype": "Link",
+   "label": "Prepared by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved on",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Group Contract",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Kamra Agent",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Housekeeping Supervisor",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "format:GC-{YYYY}-{####}",
+ "title_field": "contract_party"
+}

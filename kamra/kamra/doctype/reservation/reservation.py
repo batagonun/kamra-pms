@@ -1026,10 +1026,20 @@ class Reservation(Document):
 		return [r for r in self.get("night_rates") or []
 		        if first <= getdate(r.stay_date) < last]
 
+	def contract_priced(self) -> bool:
+		"""A room of a team stay: its team contract prices every night
+		(kamra.teams), never the rate plans or the whole-price rules."""
+		if self.flags.get("team_priced"):
+			return True
+		from kamra.teams import contract_priced
+		return contract_priced(self)
+
 	def follow_new_dates(self):
 		"""Put new dates on a whole-price booking (whole_price_change). A save
 		that brings its own total or its own night rows (a channel's modify, an
 		amount changed by hand) is left as it is."""
+		if self.contract_priced():
+			return
 		before = self.get_doc_before_save()
 		if not before or before.get("auto_price") \
 				or abs(flt(before.amount_after_tax) - flt(self.amount_after_tax)) >= 0.005 \
@@ -1058,6 +1068,8 @@ class Reservation(Document):
 		desk) keeps its price when the levy exemption changes. With the levy
 		inside the rates, each night still to be billed is split again from
 		what the guest pays for it, with the levy or without."""
+		if self.contract_priced():
+			return
 		before = self.get_doc_before_save()
 		if (not before or self.get("auto_price") or not self.room_type
 				or cint(before.get("levy_exempt")) == cint(self.get("levy_exempt"))

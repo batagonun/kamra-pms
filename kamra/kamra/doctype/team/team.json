@@ -1,0 +1,202 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 16:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "team_code",
+  "team_name",
+  "team_type",
+  "status",
+  "cb1",
+  "contract_party",
+  "affiliated_body",
+  "category",
+  "program",
+  "sb_leader",
+  "leader_name",
+  "leader_phone",
+  "leader_email",
+  "cb2",
+  "planned_members",
+  "notes",
+  "status_reason"
+ ],
+ "fields": [
+  {
+   "fieldname": "team_code",
+   "fieldtype": "Data",
+   "label": "Team code",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "team_name",
+   "fieldtype": "Data",
+   "label": "Team name",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "team_type",
+   "fieldtype": "Select",
+   "label": "Kind of team",
+   "options": "Training team\nSports team\nTour group\nCamp\nOfficial delegation\nConference\nOther contract group",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Active\nDisabled",
+   "default": "Active",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "contract_party",
+   "fieldtype": "Link",
+   "label": "Contracting party",
+   "options": "Corporate Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "affiliated_body",
+   "fieldtype": "Data",
+   "label": "Body the team belongs to"
+  },
+  {
+   "fieldname": "category",
+   "fieldtype": "Link",
+   "label": "Price category (contract)",
+   "options": "Entitlement Category",
+   "reqd": 1
+  },
+  {
+   "fieldname": "program",
+   "fieldtype": "Data",
+   "label": "Programme or activity"
+  },
+  {
+   "fieldname": "sb_leader",
+   "fieldtype": "Section Break",
+   "label": "Leader"
+  },
+  {
+   "fieldname": "leader_name",
+   "fieldtype": "Data",
+   "label": "Leader"
+  },
+  {
+   "fieldname": "leader_phone",
+   "fieldtype": "Data",
+   "label": "Leader's phone",
+   "options": "Phone"
+  },
+  {
+   "fieldname": "leader_email",
+   "fieldtype": "Data",
+   "label": "Leader's email",
+   "options": "Email"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break",
+   "label": ""
+  },
+  {
+   "fieldname": "planned_members",
+   "fieldtype": "Int",
+   "label": "Planned members"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "status_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for the last status change",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Team",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Kamra Agent",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 0,
+   "export": 0
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Housekeeping Supervisor",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "track_changes": 1,
+ "autoname": "field:team_code",
+ "title_field": "team_name"
+}

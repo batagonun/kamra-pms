@@ -1,0 +1,53 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 16:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "room_type",
+  "meal_plan_code",
+  "accommodation_rate",
+  "meal_rate"
+ ],
+ "fields": [
+  {
+   "fieldname": "room_type",
+   "fieldtype": "Link",
+   "label": "Room type",
+   "options": "Room Type",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "meal_plan_code",
+   "fieldtype": "Data",
+   "label": "Meal plan",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "accommodation_rate",
+   "fieldtype": "Currency",
+   "label": "Accommodation price",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "meal_rate",
+   "fieldtype": "Currency",
+   "label": "Meals price",
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-27 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Group Contract Rate",
+ "owner": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "permissions": []
+}

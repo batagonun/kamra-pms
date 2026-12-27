@@ -55,14 +55,32 @@ def _held_rooms(property: str, date: str, open_date: bool) -> dict:
 # and OPERA count them): a paid overnight room is sold; a complimentary or
 # house-use stay occupies a room but sells none; a day use is not an
 # overnight room; a no-show never slept. Their money is room revenue of
-# its own kind, outside ADR.
+# its own kind, outside ADR. A team's contractual night that is not billed
+# (CNB, kamra.teams) occupies its room and sells none: its own count.
+_NIGHT_ROW = """LEFT JOIN `tabReservation Night Rate` nr ON nr.parent = r.name
+		  AND nr.parenttype = 'Reservation' AND nr.stay_date = fc.posting_date
+		  AND fc.charge_type = 'Room'"""
 _STAY_KIND = """(CASE
 	WHEN r.name IS NULL THEN 'paid'
 	WHEN r.status = 'No Show' THEN 'no_show'
 	WHEN IFNULL(r.is_day_use, 0) = 1 THEN 'day_use'
+	WHEN nr.billing_status = 'CNB' THEN 'cnb'
 	WHEN r.market_segment = 'Complimentary' THEN 'comp'
 	WHEN r.market_segment = 'House Use' THEN 'house_use'
 	ELSE 'paid' END)"""
+
+
+def _contract_exempt(property: str, date) -> float:
+	"""What the teams' contracts exempt on the night (CNB), in pounds: the
+	value kept on the night next to its price, never revenue."""
+	return int(frappe.db.sql(
+		"""
+		SELECT COALESCE(SUM(nr.exempt_minor), 0)
+		FROM `tabReservation Night Rate` nr
+		JOIN `tabReservation` r ON r.name = nr.parent AND nr.parenttype = 'Reservation'
+		WHERE r.property = %(p)s AND nr.stay_date = %(d)s AND nr.billing_status = 'CNB'
+		  AND r.status IN ('Confirmed', 'Checked In', 'Checked Out')
+		""", {"p": property, "d": str(date)})[0][0] or 0) / 100
 
 
 def _day_stats(property: str, date: str, total_rooms: int) -> dict:
@@ -80,6 +98,7 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		  """ + rooms("house_use") + """ AS house_use_rooms,
 		  """ + rooms("day_use") + """ AS day_use_rooms,
 		  """ + rooms("no_show") + """ AS no_show_rooms,
+		  """ + rooms("cnb") + """ AS cnb_rooms,
 		  COALESCE(SUM(CASE WHEN fc.charge_type IN ('Room', 'Rate Adjustment')
 		        AND """ + _STAY_KIND + """ = 'paid'
 		        THEN fc.amount ELSE 0 END), 0) AS room_revenue,
@@ -105,12 +124,14 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
 		LEFT JOIN `tabReservation` r ON r.name = """ + stay + """
+		""" + _NIGHT_ROW + """
 		WHERE f.property = %(p)s AND fc.posting_date = %(d)s
 		""",
 		{"p": property, "d": date}, as_dict=True)[0]
 	sold = int(row.rooms_sold or 0)
 	comp = int(row.comp_rooms or 0)
 	house = int(row.house_use_rooms or 0)
+	cnb = int(row.cnb_rooms or 0)
 	rev = float(row.room_revenue or 0)
 	other_room = float(row.other_room_revenue or 0)
 	fnb = float(row.fnb_revenue or 0)
@@ -133,7 +154,7 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 	# overnight room.
 	from kamra.business_date import get_business_date
 	in_house = getdate(date) >= getdate(get_business_date(property))
-	occupied = sold + comp + house
+	occupied = sold + comp + house + cnb
 	if in_house:
 		occupied = int(frappe.db.sql(
 			"""
@@ -158,6 +179,9 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"house_use_rooms": house,
 		"day_use_rooms": int(row.day_use_rooms or 0),
 		"no_show_rooms": int(row.no_show_rooms or 0),
+		# a team's contractual night not billed: occupied, not sold (kamra.teams)
+		"cnb_rooms": cnb,
+		"contract_exempt_value": _contract_exempt(property, date),
 		**held,
 		"available_rooms": available,
 		"rooms_held_from_sale": held_from_sale,
@@ -169,6 +193,7 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		# the occupancy split (physical = paid + complimentary + house use)
 		"comp_occupancy_pct": round(100 * comp / available, 1) if available else 0,
 		"house_use_occupancy_pct": round(100 * house / available, 1) if available else 0,
+		"cnb_occupancy_pct": round(100 * cnb / available, 1) if available else 0,
 		"room_revenue": rev,
 		# day use, no-show and complimentary / house-use room charges
 		"other_room_revenue": other_room,
@@ -438,7 +463,8 @@ def _sum_days(days: list[dict], total_rooms: int) -> dict:
 	        "adr": round(tot["room_revenue"] / tot["rooms_sold"], 0) if tot["rooms_sold"] else 0,
 	        "revpar": round(tot["room_revenue"] / avail, 0) if avail else 0,
 	        "revpax": round(tot["total_revenue"] / tot["pax"], 0) if tot["pax"] else 0,
-	        "allowances": sum(d["allowances"] for d in days)}
+	        "allowances": sum(d["allowances"] for d in days),
+	        "cnb_rooms": sum(d.get("cnb_rooms", 0) for d in days)}
 
 
 def range_stats(property: str, start, end, total_rooms: int) -> dict:
@@ -460,6 +486,7 @@ def range_stats(property: str, start, end, total_rooms: int) -> dict:
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
 		LEFT JOIN `tabReservation` r ON r.name = COALESCE(fc.reservation, f.reservation)
+		""" + _NIGHT_ROW + """
 		WHERE f.property = %(p)s AND fc.posting_date BETWEEN %(s)s AND %(e)s
 		""",
 		{"p": property, "s": str(start), "e": str(end)}, as_dict=True)[0]

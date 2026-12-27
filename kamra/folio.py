@@ -531,7 +531,12 @@ def _payer(reservation, charge_type: str, is_alcohol: int = 0) -> str | None:
 		if group:
 			g = frappe.db.get_value(
 				"Group Booking", group,
-				["company", "master_reservation", "master_pays"], as_dict=True)
+				["company", "master_reservation", "master_pays", "group_contract"], as_dict=True)
+			if g.group_contract:
+				# a team's contract: the party pays the stay as sold (room,
+				# package meals, their levies and corrections); a trainee's
+				# own purchases stay on the trainee's own bill
+				return "group" if charge_type in _ROOM_CHARGES else None
 			if g.company and _company_pays(
 					g.company, charge_type, reservation.get("property")):
 				return "group"
@@ -1070,6 +1075,10 @@ def post_room_night(reservation, date, folios=None) -> bool:
 			gst_rate = _nightly_gst(reservation, date)
 			desc = (f"Room {room_no} · {reservation.room_type.split('-')[-1]}"
 			        + (" · day use" if getattr(reservation, "is_day_use", 0) else ""))
+			locked = locked_night(reservation, date)
+			if locked is not None and locked.get("billing_status") == "CNB":
+				# a contractual holiday: the room is occupied, the night not billed
+				desc += " · contractual night, not billed (CNB)"
 		_append_charge(folios, reservation, "Room", {
 			"posting_date": date,
 			"charge_type": "Room",

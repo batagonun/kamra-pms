@@ -26,6 +26,9 @@
   "posted_minor",
   "discount_minor",
   "price_status",
+  "billing_status",
+  "members",
+  "exempt_minor",
   "components"
  ],
  "fields": [
@@ -159,7 +162,7 @@
    "fieldname": "price_status",
    "fieldtype": "Select",
    "label": "Price Status",
-   "options": "\nreference\nwithin_limit\nneeds_approval\napproved_exception\nrejected",
+   "options": "\nreference\nwithin_limit\nneeds_approval\napproved_exception\nrejected\ncontract",
    "read_only": 1
   },
   {
@@ -167,13 +170,30 @@
    "fieldtype": "Small Text",
    "label": "Components (JSON)",
    "read_only": 1
+  },
+  {
+   "fieldname": "billing_status",
+   "fieldtype": "Select",
+   "options": "\nBillable\nCNB",
+   "label": "Billing status (contract)",
+   "description": "CNB: contractual night, not billable. The stay and the occupancy stay; the night is not billed."
+  },
+  {
+   "fieldname": "members",
+   "fieldtype": "Int",
+   "label": "Team members that night"
+  },
+  {
+   "fieldname": "exempt_minor",
+   "fieldtype": "Int",
+   "label": "Exempted by the contract (piasters)"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-27 09:00:00.000000",
+ "modified": "2026-12-27 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation Night Rate",

@@ -72,6 +72,10 @@ def guard(res) -> None:
 	"""Called from Reservation.validate, after the booking is priced."""
 	if not res.property or res.status == "Cancelled" or not under_policy(res):
 		return
+	# a team's room: its approved team contract is the price (kamra.teams)
+	from kamra.teams import contract_priced
+	if res.flags.get("team_priced") or contract_priced(res):
+		return
 	rows = _stay_rows(res)
 	free = (res.get("market_segment") or "") in FREE_SEGMENTS
 	needs = []

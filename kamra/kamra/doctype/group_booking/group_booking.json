@@ -24,6 +24,11 @@
   "deposit_due",
   "released_on",
   "event",
+  "sb_team",
+  "team",
+  "group_contract",
+  "planned_members",
+  "contract_posted_minor",
   "sb_blocks",
   "blocks"
  ],
@@ -53,7 +58,7 @@
    "fieldname": "group_type",
    "fieldtype": "Select",
    "label": "Group Type",
-   "options": "\nCorporate\nWedding\nEvent\nTour\nOther"
+   "options": "\nCorporate\nWedding\nEvent\nTour\nOther\nTraining team\nSports team\nTour group\nCamp\nOfficial delegation\nConference\nOther contract group"
   },
   {
    "description": "The room whose guest pays for the group (the group bill is anchored to it)",
@@ -142,12 +147,41 @@
    "fieldtype": "Table",
    "label": "Blocked Rooms",
    "options": "Group Room Block"
+  },
+  {
+   "fieldname": "sb_team",
+   "fieldtype": "Section Break",
+   "label": "Team and contract"
+  },
+  {
+   "fieldname": "team",
+   "fieldtype": "Link",
+   "options": "Team",
+   "label": "Team",
+   "search_index": 1
+  },
+  {
+   "fieldname": "group_contract",
+   "fieldtype": "Link",
+   "options": "Group Contract",
+   "label": "Contract"
+  },
+  {
+   "fieldname": "planned_members",
+   "fieldtype": "Int",
+   "label": "Planned members"
+  },
+  {
+   "fieldname": "contract_posted_minor",
+   "fieldtype": "Int",
+   "label": "Contract balance posted (piasters)",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-06 12:00:00.000000",
+ "modified": "2026-12-27 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Group Booking",
