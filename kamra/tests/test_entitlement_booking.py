@@ -22,7 +22,9 @@ PREP, REV, APP = "eb.prep@test.local", "eb.review@test.local", "eb.approve@test.
 CI, CO = "2027-03-01", "2027-03-03"
 
 
-class EntitlementBookingTestCase(IntegrationTestCase):
+class EntitlementFixtures(IntegrationTestCase):
+	"""A hotel with PO, RPO, TA and an older plan; no tests of its own."""
+
 	def setUp(self):
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test fixture
 		seed_categories()
@@ -64,6 +66,8 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 		return quote(self.prop, self.rt, CI, CO, adults=adults, meal_plan=self.meal,
 		             rate_plan=self.plans[plan], check_restrictions=False, **kw)
 
+
+class EntitlementBookingTestCase(EntitlementFixtures):
 	def test_po_prices_from_its_own_plan_with_a_snapshot(self):
 		self.po_and_rpo()
 		q = self.q("PO")

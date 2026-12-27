@@ -1,0 +1,466 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://batagonun.local/wafy-kamra/0.4/daily_close.schema.json",
+  "title": "إغلاق ليلي من KAMRA إلى WAFY",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "stay_lines",
+    "room_status",
+    "revenue",
+    "benefits",
+    "exceptions"
+  ],
+  "properties": {
+    "stay_lines": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "room_type",
+          "category",
+          "plan",
+          "plan_version",
+          "occupancy",
+          "rooms",
+          "adults",
+          "children",
+          "meal_plan",
+          "kind",
+          "reference_price",
+          "agreed_price",
+          "posted_amount",
+          "data_state",
+          "usage",
+          "approved_price",
+          "price_status"
+        ],
+        "properties": {
+          "room_type": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,15}$",
+            "description": "كود فئة من القاموس الموحد، مثل PO وGAF وRPO وCIV وGRP وTA وSPT وTRN"
+          },
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plan": {
+            "type": "string"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "occupancy": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "rooms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "adults": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "children": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meal_plan": {
+            "enum": [
+              "RO",
+              "BB",
+              "HB",
+              "FB"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "STAY",
+              "HU",
+              "COMP"
+            ],
+            "description": "المعاملة: STAY مدفوع، HU استخدام داخلي، COMP مجانية. DU في usage وليس هنا"
+          },
+          "reference_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "agreed_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "meal_reference": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "meal_discount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "posted_amount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "data_state": {
+            "enum": [
+              "actual",
+              "estimated",
+              "missing",
+              "imported",
+              "corrected"
+            ]
+          },
+          "usage": {
+            "enum": [
+              "STAY",
+              "DU"
+            ],
+            "description": "نوع الاستخدام: STAY مبيت، DU استخدام نهاري"
+          },
+          "approved_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "السعر المعتمد بالقرش. null ما دام يحتاج موافقة"
+          },
+          "price_status": {
+            "enum": [
+              "reference",
+              "within_limit",
+              "needs_approval",
+              "approved_exception",
+              "rejected"
+            ]
+          },
+          "approval_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extra_discount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "price_status": {
+                  "enum": [
+                    "needs_approval",
+                    "rejected"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "approved_price": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "price_status": {
+                  "const": "approved_exception"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "approved_price": {
+                  "type": "integer"
+                },
+                "approval_ref": {
+                  "type": "string",
+                  "minLength": 3
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "room_status": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "room_type",
+          "ooo",
+          "oos",
+          "vip_hold"
+        ],
+        "properties": {
+          "room_type": {
+            "type": "string"
+          },
+          "capacity": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "ooo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "oos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "null حتى تُضاف حالة OOS في KAMRA"
+          },
+          "vip_hold": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "revenue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "room_net",
+        "du_net",
+        "meals_net",
+        "extras_net",
+        "room_discounts",
+        "package_meal_discounts",
+        "adjustments",
+        "refunds",
+        "service",
+        "tax",
+        "cash",
+        "card",
+        "credit",
+        "outstanding"
+      ],
+      "properties": {
+        "room_net": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "du_net": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "meals_net": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "extras_net": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "room_discounts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "package_meal_discounts": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "adjustments": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "refunds": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "service": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "tax": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "cash": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "card": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "credit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        },
+        "outstanding": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+        }
+      }
+    },
+    "benefits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "room_type",
+          "rooms",
+          "reference_value",
+          "approval_ref"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "HU",
+              "COMP"
+            ]
+          },
+          "room_type": {
+            "type": "string"
+          },
+          "rooms": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reference_value": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "مبلغ صحيح بالقرش. null = غير متاح، وليس صفرًا"
+          },
+          "approval_ref": {
+            "type": "string",
+            "minLength": 2
+          }
+        }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  },
+  "not": {
+    "anyOf": [
+      {
+        "required": [
+          "guests"
+        ]
+      },
+      {
+        "required": [
+          "guest_names"
+        ]
+      },
+      {
+        "required": [
+          "passport"
+        ]
+      }
+    ]
+  },
+  "description": "لا بيانات شخصية للنزلاء في أي حقل (كود الرفض E09)"
+}

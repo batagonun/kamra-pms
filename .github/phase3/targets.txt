@@ -1,1 +1,3 @@
+test_wafy_daily_close
 test_entitlement_booking
+test_wafy_exchange
