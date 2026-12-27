@@ -122,6 +122,11 @@ jobs:
           assert {"PO", "GAF", "RPO", "CIV", "GRP", "TA", "SPT", "TRN", "FOR"} <= set(cats), cats
           print("upgrade checks passed: booking price kept, service status from housekeeping, categories seeded")
           PY
+          # a team's stay on the migrated site: the required example (20 x 30 x 500, 6 nights exempt)
+          bench --site test.localhost execute kamra.tests.e2e_teams.seed | tee ../teams.txt
+          grep -q '"member_nights": 600, "billed_member_nights": 480, "exempt_member_nights": 120' ../teams.txt
+          grep -q '"reference_minor": 30000000, "exempt_minor": 6000000, "due_minor": 24000000' ../teams.txt
+          echo "teams on the migrated site: the required example reads 600 / 480 / 120 and 300,000 / 60,000 / 240,000"
 
       - name: Roll back to develop and check the site still works
         run: |
@@ -136,11 +141,15 @@ jobs:
             'doc.flags.ignore_version = True' \
             'doc.save(ignore_permissions=True)' \
             'print("MIG_ROLLBACK", doc.name, float(doc.amount_after_tax), [float(x.rate) for x in doc.night_rates])' \
+            'g = frappe.get_all("Group Booking", filters={"group_name": "UI Signals course"}, pluck="name")' \
+            'print("MIG_TEAM_STAY", len(g), frappe.db.count("Reservation", {"group_booking": g[0]}) if g else 0)' \
             | bench --site test.localhost console | tee ../rollback.txt
           python3 - <<'PY'
           import re
           b = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", open("../before.txt").read()).groups()
           r = re.search(r"MIG_ROLLBACK (\S+) ([\d.]+) (\[.*\])", open("../rollback.txt").read()).groups()
           assert b == r, ("rollback changed the booking", b, r)
+          t = re.search(r"MIG_TEAM_STAY (\d+) (\d+)", open("../rollback.txt").read()).groups()
+          assert t == ("1", "10"), ("the team's stay is not readable on develop", t)
           print("rollback checks passed: develop runs on the migrated site, the booking is as before")
           PY
