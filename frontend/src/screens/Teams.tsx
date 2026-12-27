@@ -628,6 +628,15 @@ export default function Teams() {
                     </div>
                   ))}
                 </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Button variant="outline" disabled={busy || billing.due_minor === billing.posted_minor}
+                    data-testid="billing-post-balance"
+                    onClick={() => run(() => call("kamra.teams.post_contract_balance", { group_booking: stay }),
+                      t("The contract balance is on the team's bill."))}>
+                    {t("Post the contract balance")}</Button>
+                  <span className="text-xs text-zinc-600">
+                    {t("For a lump sum or a per-day price: what the room nights did not post, once.")}</span>
+                </div>
                 <p className="mt-2 text-xs text-zinc-600" data-testid="billing-exempt-dates">
                   {t("Exempt nights")}: {billing.exempt_dates.join("، ") || "-"}
                 </p>
@@ -642,6 +651,17 @@ export default function Teams() {
               <textarea className={inputCls + " h-24 font-mono"} data-testid="members-paste" value={paste} onChange={(e) => setPaste(e.target.value)} />
               <div className="flex flex-wrap items-center gap-2">
                 <Button onClick={importRows} disabled={busy || !paste.trim()} data-testid="members-import">{t("Add the trainees")}</Button>
+                <Button variant="ghost" data-testid="members-template" onClick={async () => {
+                  try {
+                    const f = await call<{ filename: string; content: string }>("kamra.teams.member_template")
+                    const a = document.createElement("a")
+                    a.href = "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + f.content
+                    a.download = f.filename
+                    a.click()
+                  } catch (e) {
+                    setErr(serverError(e))
+                  }
+                }}>{t("Download the sheet")}</Button>
                 <label className="text-sm">{t("Or import the sheet")}
                   <input type="file" accept=".xlsx" className="ms-2 text-sm" onChange={(e) => e.target.files?.[0] && sheet(e.target.files[0])} /></label>
               </div>

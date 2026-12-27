@@ -8616,5 +8616,9 @@
   "Exceptional": "استثنائية",
   "Departed": "غادر",
   "Replaced": "استُبدل",
-  "Team code": "رمز الفريق"
+  "Team code": "رمز الفريق",
+  "The contract balance is on the team's bill.": "رُحّل رصيد العقد على فاتورة الفريق.",
+  "Post the contract balance": "ترحيل رصيد العقد",
+  "For a lump sum or a per-day price: what the room nights did not post, once.": "للمبلغ المقطوع أو السعر اليومي: ما لم ترحّله ليالي الغرف، مرة واحدة.",
+  "Download the sheet": "تنزيل نموذج Excel"
 }
