@@ -75,7 +75,7 @@ jobs:
       - name: Install system deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo apt-get install -qq -y redis-server mariadb-client wkhtmltopdf fonts-noto-core fonts-dejavu-core
           sudo service redis-server start
           npm install -g yarn
 

@@ -192,10 +192,14 @@ class DailyFiguresTestCase(TeamFixtures):
 		self.as_user(DESK, teams.check_in_member, m[0])
 		post_room_night(frappe.get_doc("Reservation", frappe.db.get_value("Team Member", m[0], "reservation")), ci)
 		r = revenue(self.prop, ci, [], 0)
-		self.assertEqual((r["room_net"], r["meals_net"], r["extras_net"]), (50_000, 10_000, 0))
-		self.assertEqual(r["room_net"] + r["meals_net"] + r["extras_net"] + r["du_net"], 60_000)
+		# the package's meals once, in meals and not in the extras; the contract's
+		# price includes the tax, so the meals' net and their tax make the 100
+		self.assertEqual((r["room_net"], r["extras_net"]), (50_000, 0))
+		self.assertEqual(r["meals_net"] + r["tax"], 10_000)
+		self.assertEqual(r["room_net"] + r["meals_net"] + r["extras_net"] + r["du_net"] + r["tax"], 60_000)
 		day = _day_stats(self.prop, ci, 1)
-		self.assertEqual(day["total_revenue"], 600.0)
+		self.assertAlmostEqual(day["total_revenue"], (r["room_net"] + r["meals_net"]) / 100, places=2)
+		self.assertAlmostEqual(day["fnb_revenue"], r["meals_net"] / 100, places=2)
 
 	# acceptance 8: a whole day of contractual nights not billed, without room revenue
 	def test_08_a_full_cnb_day_is_accepted_and_shown(self):

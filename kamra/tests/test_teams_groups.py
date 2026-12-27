@@ -311,10 +311,13 @@ class TeamBillingTestCase(TeamFixtures):
 		self.assertEqual((night[add_days(CI, 1)].billing_status, night[add_days(CI, 1)].rate,
 		                  night[add_days(CI, 1)].exempt_minor), ("CNB", 0, 80_000))
 		group = frappe.db.get_value("Folio", {"group_booking": stay}, "name") or teams.group_folio(stay)
-		charges = frappe.get_all("Folio Charge", filters={"parent": group}, fields=["charge_type", "amount", "posting_date"])
-		room = sum(float(x.amount) for x in charges if x.charge_type == "Room")
-		meals = sum(float(x.amount) for x in charges if x.charge_type == "Meal Plan")
-		self.assertEqual((room, meals), (2 * 2 * 400.0, 3 * 2 * 100.0))
+		charges = frappe.get_all("Folio Charge", filters={"parent": group},
+		                         fields=["charge_type", "amount", "gst_amount", "posting_date"])
+		# the contract's prices include service and tax (Batagonun, 27 Dec 2026): what the
+		# bill charges for each line, its tax included, is the contract's price
+		room = sum(float(x.amount) + float(x.gst_amount or 0) for x in charges if x.charge_type == "Room")
+		meals = sum(float(x.amount) + float(x.gst_amount or 0) for x in charges if x.charge_type == "Meal Plan")
+		self.assertEqual((round(room, 2), round(meals, 2)), (2 * 2 * 400.0, 3 * 2 * 100.0))
 		# nothing of the contract on the trainees' own bills
 		own = teams.member_folio(m[0])
 		self.assertFalse(frappe.get_all("Folio Charge", filters={"parent": own}))

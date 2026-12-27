@@ -1,0 +1,271 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 21:00:00.000000",
+ "modified": "2026-12-27 21:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "module": "Kamra",
+ "name": "Hotel Daily",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "business_date",
+ "sort_order": "DESC",
+ "states": [],
+ "links": [],
+ "track_changes": 1,
+ "autoname": "format:HD-{YYYY}-{#####}",
+ "title_field": "daily_key",
+ "field_order": [
+  "property",
+  "business_date",
+  "daily_no",
+  "revision",
+  "status",
+  "spec_rev",
+  "daily_key",
+  "number_key",
+  "cb1",
+  "closed_at",
+  "audit",
+  "issued_at",
+  "hash",
+  "hash_n",
+  "sb_ap",
+  "prepared_by",
+  "prepared_role",
+  "prepared_at",
+  "approved_by",
+  "approved_role",
+  "approved_at",
+  "cb2",
+  "supersedes",
+  "superseded_by",
+  "correction_ref",
+  "correction_reason",
+  "correction_fields",
+  "sb_values",
+  "snapshot"
+ ],
+ "fields": [
+  {
+   "fieldname": "property",
+   "fieldtype": "Link",
+   "label": "Hotel",
+   "options": "Property",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "business_date",
+   "fieldtype": "Date",
+   "label": "Business date",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "daily_no",
+   "fieldtype": "Int",
+   "label": "Daily number",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Revision",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Prepared\nApproved\nSuperseded\nRejected",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "spec_rev",
+   "fieldtype": "Data",
+   "label": "Spec revision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "daily_key",
+   "fieldtype": "Data",
+   "label": "Hotel, date and revision",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "number_key",
+   "fieldtype": "Data",
+   "label": "Hotel, number and revision",
+   "read_only": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "closed_at",
+   "fieldtype": "Datetime",
+   "label": "Night audit closed (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "audit",
+   "fieldtype": "Link",
+   "label": "Night audit",
+   "options": "Night Audit Run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "issued_at",
+   "fieldtype": "Datetime",
+   "label": "Issued (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hash",
+   "fieldtype": "Data",
+   "label": "Fingerprint",
+   "read_only": 1
+  },
+  {
+   "fieldname": "hash_n",
+   "fieldtype": "Data",
+   "label": "Fingerprint of the figures",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_ap",
+   "fieldtype": "Section Break",
+   "label": "Prepared and approved"
+  },
+  {
+   "fieldname": "prepared_by",
+   "fieldtype": "Link",
+   "label": "Prepared by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prepared_role",
+   "fieldtype": "Data",
+   "label": "Prepared as",
+   "read_only": 1
+  },
+  {
+   "fieldname": "prepared_at",
+   "fieldtype": "Datetime",
+   "label": "Prepared (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved by",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_role",
+   "fieldtype": "Data",
+   "label": "Approved as",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_at",
+   "fieldtype": "Datetime",
+   "label": "Approved (UTC)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "supersedes",
+   "fieldtype": "Link",
+   "label": "Corrects",
+   "options": "Hotel Daily",
+   "read_only": 1
+  },
+  {
+   "fieldname": "superseded_by",
+   "fieldtype": "Link",
+   "label": "Corrected by",
+   "options": "Hotel Daily",
+   "read_only": 1
+  },
+  {
+   "fieldname": "correction_ref",
+   "fieldtype": "Data",
+   "label": "Correction decision",
+   "read_only": 1
+  },
+  {
+   "fieldname": "correction_reason",
+   "fieldtype": "Small Text",
+   "label": "Correction reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "correction_fields",
+   "fieldtype": "Small Text",
+   "label": "Fields corrected",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_values",
+   "fieldtype": "Section Break",
+   "label": "Snapshot"
+  },
+  {
+   "fieldname": "snapshot",
+   "fieldtype": "Long Text",
+   "label": "Values (JSON)",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "report": 1,
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "export": 1
+  },
+  {
+   "role": "Hotel Admin",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Front Desk",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Revenue Manager",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Finance",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Kamra Agent",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

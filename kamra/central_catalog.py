@@ -80,12 +80,18 @@ def receive(property: str, code: str, payload: dict) -> dict:
 	"""The catalogue's versions for this hotel, as Received versions."""
 	from kamra.price_book import CatalogRefused, book_hash, canonical, from_catalog
 	room_map = {}
+	if payload.get("catalog_version") not in (None, ""):
+		# the catalogue's version the hotel daily names (WAFY 04, ID.CATALOG_REV)
+		frappe.defaults.set_global_default(f"kamra_catalog_rev:{property}", str(payload["catalog_version"]))
 	for m in payload.get("room_type_map") or []:
 		if m["property_code"] != code:
 			continue
 		rt = frappe.db.get_value("Room Type", {"property": property, "room_type_code": m["kamra"]}, "name")
 		if rt:
 			room_map[m["wafy"]] = rt
+			# the hotel daily (WAFY 04) sends the room type under WAFY's code
+			if frappe.db.get_value("Room Type", rt, "central_code") != m["wafy"]:
+				frappe.db.set_value("Room Type", rt, "central_code", m["wafy"], update_modified=False)
 	# the categories first: a version names one, and WAFY approves them
 	from kamra.entitlement_categories import sync_categories
 	categories = sync_categories(payload.get("categories") or [])

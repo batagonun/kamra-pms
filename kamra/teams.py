@@ -1383,6 +1383,45 @@ def request_contract_adjustment(group_booking: str, reason: str) -> str:
 	return doc.name
 
 
+def _settle_lines(doc, posting) -> None:
+	"""The settlement's credit lines on the team's bill, one set per night it
+	settles, each against the room booking and night it corrects (the way
+	KAMRA posts any later change to a charged night: folio.post_rate_lines).
+	At the contract's price, service and tax included, as the night was
+	billed: the room's net with the contract's tax, its service line, and the
+	package meals' net with the hotel's food tax when the holiday exempts the
+	whole package."""
+	from kamra.folio import _fnb_gst, post_rate_lines
+	c = frappe.get_doc("Group Contract", doc.group_contract)
+	full = c.exemption_scope == "Full package"
+	prop = frappe.get_cached_doc("Property", doc.property)
+	from kamra.pricing import levy_is_percent, levy_is_taxed
+	pct = flt(prop.get("room_levy_percent")) if levy_is_percent(prop) else 0
+	folio = group_folio(doc.group_booking)
+	by_res: dict = {}
+	for key in json.loads(doc.nights or "[]"):
+		res_name, night = key.split("|")
+		row = frappe.db.get_value("Reservation Night Rate", {"parent": res_name, "parenttype": "Reservation",
+		                                                     "stay_date": night}, ["components"], as_dict=True)
+		gross = (json.loads((row or {}).get("components") or "{}") or {}).get("contract") or {}
+		res = frappe.get_doc("Reservation", res_name)
+		room_net = _inclusive_net(res, flt(gross.get("room")), "room", c.gst_rate)
+		lines = by_res.setdefault(res_name, [])
+		label = _("Contract {0}: holiday approved after billing, settlement {1}").format(c.name, doc.name)
+		lines.append({"folio": folio, "night": night, "description": label, "amount": -room_net,
+		              "gst_rate": flt(c.gst_rate)})
+		levy = round(room_net * pct / 100, 6) if pct and not res.get("levy_exempt") else 0
+		if levy:
+			lines.append({"folio": folio, "night": night, "description": label, "charge_type": "Room Levy",
+			              "amount": -levy, "gst_rate": flt(c.gst_rate) if levy_is_taxed(doc.property) else 0})
+		if full and flt(gross.get("meals")):
+			lines.append({"folio": folio, "night": night, "description": label + " (meals)",
+			              "amount": -_inclusive_net(res, flt(gross.get("meals")), "meals", c.gst_rate),
+			              "gst_rate": _fnb_gst(doc.property)})
+	for res_name, lines in by_res.items():
+		post_rate_lines(frappe.get_doc("Reservation", res_name), lines)
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Folio", "bill")
 def approve_contract_adjustment(name: str) -> dict:
@@ -1391,15 +1430,9 @@ def approve_contract_adjustment(name: str) -> dict:
 	_approver(doc.prepared_by)
 	if doc.status != "Draft":
 		frappe.throw(_("Settlement {0} is {1}.").format(name, doc.status))
-	from kamra.api import _post_folio_charge
 	posting = _business_date(doc.property)
 	key = f"contract-adjustment:{name}"
-	tax = flt(frappe.db.get_value("Group Contract", doc.group_contract, "gst_rate"))
-	# a credit at the contract's price, its tax included, as the nights were billed
-	_post_folio_charge(group_folio(doc.group_booking), "Rate Adjustment",
-	                   _("Contract {0}: holiday approved after billing, settlement {1}").format(doc.group_contract, name),
-	                   round(cint(doc.amount_minor) / 100 / (1 + tax / 100), 6), gst_rate=tax,
-	                   posting_date=posting, rate_is_final=True, key=key)
+	_settle_lines(doc, posting)
 	doc.status, doc.approved_by, doc.approved_on = "Approved", frappe.session.user, now_datetime()
 	doc.posting_date, doc.charge_key = posting, key
 	_write(doc)
@@ -1434,15 +1467,19 @@ def post_contract_balance(group_booking: str) -> dict:
 	diff = b["due_minor"] - b["net_posted_minor"]
 	if not diff:
 		return {"posted_minor": 0, **b}
-	from kamra.api import _post_folio_charge
+	from kamra.folio import post_rate_lines
 	folio = group_folio(group_booking)
 	tax = flt(frappe.db.get_value("Group Contract", b["contract"], "gst_rate"))
+	res = frappe.get_all("Reservation", filters={"group_booking": group_booking,
+	                                              "status": ("not in", ("Cancelled", "No Show"))},
+	                     pluck="name", order_by="check_in_date asc", limit=1)
+	if not res:
+		frappe.throw(_("The team's stay has no room yet."))
 	# the difference is at the contract's price, tax included: the line carries its net
-	_post_folio_charge(folio, "Rate Adjustment",
-	                   _("Contract {0}: balance due by the contract").format(b["contract"]),
-	                   round(diff / 100 / (1 + tax / 100), 6), gst_rate=tax,
-	                   posting_date=_business_date(gb.property), rate_is_final=True,
-	                   key=f"contract-balance:{group_booking}:{b['due_minor']}:{b['net_posted_minor']}")
+	post_rate_lines(frappe.get_doc("Reservation", res[0]), [{
+		"folio": folio, "night": _business_date(gb.property),
+		"description": _("Contract {0}: balance due by the contract").format(b["contract"]),
+		"amount": round(diff / 100 / (1 + tax / 100), 6), "gst_rate": tax}])
 	frappe.db.set_value("Group Booking", group_booking, "contract_posted_minor",
 	                    cint(gb.contract_posted_minor) + diff, update_modified=False)
 	log_action("contract_balance_posted", "Group Booking", group_booking, gb.property,

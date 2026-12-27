@@ -2548,6 +2548,14 @@ def run_night_audit(property: str, business_date: str | None = None,
 		write_kpi_snapshot(property, business_date)
 	except Exception:
 		frappe.log_error(title=f"KPI snapshot failed: {property} {business_date}")
+	# the hotel daily for the central office (WAFY 04): the closed night's fixed
+	# snapshot, waiting for its approval. Never fails the audit; a missed one is
+	# taken later from the daily screen (hotel_daily.prepare_daily).
+	try:
+		from kamra.hotel_daily import take_snapshot
+		take_snapshot(property, business_date, audit.name)
+	except Exception:
+		frappe.log_error(title=f"Hotel daily snapshot failed: {property} {business_date}")
 	# reports scheduled "After night audit" go out once this commits
 	frappe.enqueue("kamra.custom_reports.send_after_night_audit",
 	               property=property, business_date=business_date,

@@ -10,6 +10,7 @@
  "field_order": [
   "property",
   "room_type_code",
+  "central_code",
   "column_break_a",
   "room_type_name",
   "listing_slug",
@@ -79,6 +80,12 @@
    "fieldtype": "Data",
    "label": "Room Type Code",
    "reqd": 1
+  },
+  {
+   "fieldname": "central_code",
+   "fieldtype": "Data",
+   "label": "Code in WAFY",
+   "description": "The room type's code in WAFY's catalogue, set when the catalogue is received. The hotel daily sends this code; a room type without it goes as unmapped."
   },
   {
    "fieldname": "column_break_a",
@@ -415,7 +422,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-12 12:00:00.000000",
+ "modified": "2026-12-27 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Room Type",
