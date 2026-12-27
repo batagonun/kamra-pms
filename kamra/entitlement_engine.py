@@ -1,0 +1,201 @@
+"""The booking engine's side of the entitlement pricing (phase 3, step 3-3).
+
+A rate plan is *governed* once any version of it has been approved (Rate
+Plan Version). From then on every night sold on it must fall inside an
+approved version for its meal plan and usage, and is priced by that
+version (kamra.entitlement_pricing):
+
+- a base version (PO, CIV, a contract) prices from its own plan's prices,
+  as the engine always did;
+- a derived version (GAF, RPO) prices from its parent's plan for the same
+  night, and takes its discount off the accommodation, the package meals
+  when the version says so (ACC_PKG), and the extra bed and child charges
+  when the version says so. Never off an infant.
+
+A plan with no approved version is not governed and prices exactly as
+before, so bookings and plans that predate the policy are untouched.
+
+Each night keeps a snapshot of how it was priced (category, version, scope,
+reference / agreed / approved price and the discount, in piasters), which
+apply_quote writes on the night-rate rows."""
+
+from __future__ import annotations
+
+import json
+from decimal import ROUND_HALF_UP, Decimal
+
+import frappe
+from frappe import _
+
+from kamra.entitlement_pricing import (
+	PlanVersion,
+	PricingRefused,
+	Tariff,
+	price_night,
+)
+
+# KAMRA's meal plan codes and the contract's (0.4)
+MEAL_CODES = {None: "RO", "": "RO", "EP": "RO", "CP": "BB", "MAP": "HB", "AP": "FB"}
+
+_FIELDS = ["name", "property", "rate_plan", "category", "meal_plan_code", "usage",
+           "status", "valid_from", "valid_to", "base_version", "discount_bp",
+           "discount_package_meals", "discount_extras", "contract_party",
+           "contract_from", "contract_to", "version_no", "decision_ref"]
+
+
+def minor(amount) -> int:
+	"""Pounds to piasters, half away from zero."""
+	d = Decimal(str(amount)) * 100
+	sign = -1 if d < 0 else 1
+	return sign * int(abs(d).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def governed(rate_plan: str | None) -> bool:
+	return bool(rate_plan) and bool(frappe.db.exists(
+		"Rate Plan Version",
+		{"rate_plan": rate_plan, "status": ("in", ["Approved", "Retired"])}))
+
+
+def meal_code(meal_plan: str | None) -> str:
+	code = frappe.db.get_value("Meal Plan", meal_plan, "code") if meal_plan else None
+	return MEAL_CODES.get(code, "RO")
+
+
+def _as_version(row) -> PlanVersion:
+	return PlanVersion(
+		name=row.name, category=row.category, property=row.property,
+		meal_plan=row.meal_plan_code, usage=row.usage,
+		base_version=row.base_version or None, discount_bp=int(row.discount_bp or 0),
+		discount_package_meals=bool(row.discount_package_meals),
+		discount_extras=bool(row.discount_extras),
+		contract_party=row.contract_party or None,
+		contract_from=str(row.contract_from) if row.contract_from else None,
+		contract_to=str(row.contract_to) if row.contract_to else None,
+		status="Approved" if row.status in ("Approved",) else row.status)
+
+
+def _covering(rate_plan: str, meal: str, usage: str, night: str):
+	rows = frappe.get_all(
+		"Rate Plan Version",
+		filters={"rate_plan": rate_plan, "meal_plan_code": meal, "usage": usage,
+		         "status": "Approved", "valid_from": ("<=", night)},
+		or_filters=[["valid_to", "is", "not set"], ["valid_to", ">=", night]],
+		fields=_FIELDS, order_by="version_no desc", limit=2)
+	return rows[0] if rows else None
+
+
+class Plan:
+	"""The approved versions a stay on `rate_plan` sells under, night by night."""
+
+	def __init__(self, property: str, rate_plan: str, meal_plan: str | None,
+	             day_use: bool, party: str | None):
+		self.property, self.rate_plan, self.party = property, rate_plan, party
+		self.meal = meal_code(meal_plan)
+		self.usage = "DU" if day_use else "STAY"
+		self.nights: dict[str, object] = {}
+		self.parents: dict[str, object] = {}
+
+	def version(self, night: str):
+		"""The approved version for the night, or a refusal."""
+		if night not in self.nights:
+			row = _covering(self.rate_plan, self.meal, self.usage, night)
+			if row is None:
+				frappe.throw(
+					_("Rate plan {0} has no approved version for {1} ({2}, {3}). "
+					  "A night on a governed plan is sold only under an approved version.")
+					.format(self.rate_plan, night, self.meal, self.usage),
+					title=_("No approved price"))
+			if row.property != self.property:
+				frappe.throw(_("Version {0} belongs to another hotel.").format(row.name))
+			self.nights[night] = row
+			base = row.base_version
+			while base and base not in self.parents:
+				parent = frappe.db.get_value("Rate Plan Version", base, _FIELDS, as_dict=True)
+				self.parents[base] = parent
+				base = parent.base_version if parent else None
+		return self.nights[night]
+
+	def root_plan(self, night: str) -> str:
+		"""The rate plan whose own prices the night is priced from."""
+		row = self.version(night)
+		while row.base_version:
+			row = self.parents[row.base_version]
+		return row.rate_plan
+
+	def price(self, night: str, accommodation: int, extra_bed: int, child: int,
+	          meals: int) -> dict:
+		"""The night under its version, from the root plan's components (in
+		piasters). Returns the agreed components and the snapshot."""
+		row = self.version(night)
+		versions = {k: _as_version(v) for k, v in self.parents.items() if v}
+		versions[row.name] = _as_version(row)
+		tariff = Tariff(accommodation=accommodation, meals={"PKG": meals} if meals else {},
+		                extra_bed=extra_bed, child=child)
+		try:
+			# a parent's own price is the reference: the root of the chain
+			p = price_night(versions[row.name], versions, lambda _v, _n: tariff, night,
+			                party=self.party)
+		except PricingRefused as e:
+			frappe.throw(_("Version {0}: {1}").format(row.name, str(e)),
+			             title=_("Price refused ({0})").format(e.contract_code or e.reason))
+		ref = _sum(p.reference)
+		agreed = _sum(p.agreed)
+		snap = {
+			"entitlement_category": row.category,
+			"rate_plan_version": row.name,
+			"price_scope": p.scope,
+			"reference_minor": ref,
+			"agreed_minor": agreed,
+			"approved_minor": agreed,
+			"discount_minor": ref - agreed,
+			"price_status": "within_limit" if ref != agreed else "reference",
+			"components": json.dumps({
+				"reference": _parts(p.reference), "agreed": _parts(p.agreed),
+				"discount": p.discount, "decision_ref": row.decision_ref or None,
+				"base_version": p.base_version, "discount_extras": p.discount_extras},
+				sort_keys=True),
+		}
+		return {"room": p.agreed.accommodation + p.agreed.extra_bed + p.agreed.child,
+		        "meals": sum(p.agreed.meals.values()), "snapshot": snap}
+
+
+def _sum(t: Tariff) -> int:
+	return t.accommodation + sum(t.meals.values()) + t.extra_bed + t.child + t.infant
+
+
+def _parts(t: Tariff) -> dict:
+	return {"accommodation": t.accommodation, "meals": sum(t.meals.values()),
+	        "extra_bed": t.extra_bed, "child": t.child, "infant": t.infant}
+
+
+def plan_for(property: str, rate_plan: str | None, meal_plan: str | None,
+             day_use: bool, party: str | None) -> Plan | None:
+	"""None for a plan that is not governed: it prices as before."""
+	if not governed(rate_plan):
+		return None
+	modifier = frappe.db.get_value("Rate Plan", rate_plan,
+	                               ["modifier_type", "modifier_value"], as_dict=True) or {}
+	if modifier.get("modifier_value") or modifier.get("modifier_type") not in (None, "", "Percent"):
+		frappe.throw(_("Rate plan {0} is governed by approved versions, so it cannot "
+		               "also carry its own modifier. Its discount is in its version.")
+		             .format(rate_plan), title=_("Two discounts on one plan"))
+	return Plan(property, rate_plan, meal_plan, day_use, party)
+
+
+def split_rate(season, rt, adults: int, children: int, date, rate: Decimal,
+               small_ok: bool = True) -> tuple[int, int, int]:
+	"""The night's room price (as shown, before the engine backs tax out) as
+	(accommodation, extra bed, child) in piasters: the card's own split for
+	this party, scaled to the price the engine reached (demand, long stay,
+	early bird), the last piaster on the accommodation."""
+	from kamra.pricing import seasoned_rate
+	base_adults = min(int(adults or 1), int(rt.get("base_occupancy") or 2))
+	full = seasoned_rate(season, rt, adults, children, date, allow_small_group=small_ok)
+	no_child = seasoned_rate(season, rt, adults, 0, date, allow_small_group=small_ok)
+	room = seasoned_rate(season, rt, base_adults, 0, date, allow_small_group=small_ok)
+	total = minor(rate)
+	if not full or full <= 0:
+		return total, 0, 0
+	child = max(0, minor(rate * (full - no_child) / full))
+	bed = max(0, minor(rate * (no_child - room) / full))
+	return total - child - bed, bed, child

@@ -1205,10 +1205,14 @@ class Reservation(Document):
 				"stay_date": n["date"],
 				"rate": rate,
 				"gst_rate": float(n.get("gst_rate") or 0),
-				"meal_amount": meal,
+				# a governed plan's version sets the night's meals (ACC_PKG)
+				"meal_amount": round(float(n["meal_net"]), 6)
+				if self.meal_plan and "meal_net" in n else meal,
 				"demand_premium_pct": float(n.get("demand_premium_pct") or 0),
 				# what the desk typed for the night (0: Kamra priced it)
 				"hand_price": float(n.get("typed_price") or 0),
+				# how the night was priced under the entitlement policy
+				**(n.get("entitlement") or {}),
 			})
 		return rows
 

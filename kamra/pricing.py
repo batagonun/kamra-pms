@@ -1579,6 +1579,12 @@ def quote(
 	room_tax = Decimal(0)
 	# a plan with its own nightly prices reads its own seasons, not the room type's
 	own_plan = None if agreed_rate else own_price_plan(rate_plan)
+	# a plan governed by approved versions (phase 3): each night is priced by
+	# its version, from the prices of the plan the version derives from
+	from kamra.entitlement_engine import minor as _minor
+	from kamra.entitlement_engine import plan_for, split_rate
+	ent = None if agreed_rate else plan_for(property, rate_plan, meal_plan, day_use, company)
+	ent_meals: dict = {}
 	# Guests above the room's capacity, at the price agreed on this booking:
 	# gathered per night so each night is taxed at its own rate.
 	night_over_cap = _dec(over_capacity_charge)
@@ -1609,6 +1615,8 @@ def quote(
 
 	raw_pkg = active_holiday_package(property, check_in_date, check_out_date, room_type)
 	pkg = None if (agreed_rate or override_package) else raw_pkg
+	if ent:
+		pkg = None  # a governed plan's nights are its versions' prices
 
 	# Nights the desk priced by hand. Anything that would also move the room
 	# price is refused rather than quietly dropped or stacked on the typed
@@ -1724,7 +1732,8 @@ def quote(
 		# a day-use stay bills one "night" on the check-in date
 		for i in range(max(nights, 1)):
 			date = add_days(check_in_date, i)
-			season = active_season(property, date, room_type, own_plan)
+			season = active_season(property, date, room_type,
+			                       own_price_plan(ent.root_plan(str(date))) if ent else own_plan)
 			rate = seasoned_rate(season, rt, adults, children, date,
 			                     allow_small_group=small_ok)
 			# demand pricing: when the house fills past a hurdle tier, the
@@ -1769,6 +1778,17 @@ def quote(
 					window_rule = won
 				los_floor += floor * share
 				rate = off
+			snap = None
+			if ent and hand is None:
+				acc, bed, child = split_rate(season, rt, adults, children, date, rate, small_ok)
+				meal_shown = Decimal(0)
+				if meal_plan:
+					meal_shown = meal_night_net(property, frappe.get_cached_doc("Meal Plan", meal_plan),
+					                            adults, children, reading)
+				got = ent.price(str(date), acc, bed, child, _minor(meal_shown))
+				rate = Decimal(got["room"]) / Decimal(100)
+				ent_meals[str(date)] = Decimal(got["meals"]) / Decimal(100)
+				snap = got["snapshot"]
 			# The agreed amount for extra beds counts toward the slab even though
 			# it bills as its own line: GST reads what the unit fetches for the
 			# day, not the occupancy its rate card started from. A room at 7,000
@@ -1786,14 +1806,16 @@ def quote(
 			                "demand_premium_pct": tier["premium_pct"] if tier else 0,
 			                "occupancy": occ_cache[str(date)],
 			                **({"hand_set": True, "typed_price": float(hand)}
-			                   if hand is not None else {})})
+			                   if hand is not None else {}),
+			                **({"entitlement": snap, "meal_net": float(ent_meals[str(date)])}
+			                   if snap else {})})
 			room_total += rate
 			room_tax += rate * gst / Decimal(100)
 
 	# Hourly / block day-use: replace the one nightly rate with hours/blocks
 	# from the planned slot. Overnight stays and Nightly day-use plans are
 	# untouched. An agreed desk rate still wins.
-	if day_use and not agreed_rate:
+	if day_use and not agreed_rate and not ent:
 		from kamra.day_use import quote_day_use_amount
 		# Gross nightly (before tax back-out) as the Full-day overstay stand-in.
 		nightly_gross = room_displayed_rate(
@@ -1826,7 +1848,7 @@ def quote(
 	else:
 		rate_plan_applied = False
 
-	if rate_plan and not agreed_rate and not rate_plan_applied:
+	if rate_plan and not agreed_rate and not rate_plan_applied and not ent:
 		old_room_total = room_total
 		room_total = max(apply_rate_plan(rate_plan, room_total), los_floor)
 		if old_room_total:
@@ -1843,6 +1865,9 @@ def quote(
 		mp = frappe.get_doc("Meal Plan", meal_plan)
 		meal_total = billable_nights * meal_night_net(property, mp, adults, children,
 		                                              reading)
+		if ent and ent_meals:
+			# the versions' meals, night by night (ACC_PKG takes its discount here)
+			meal_total = sum(ent_meals.values(), Decimal(0))
 	meal_tax = meal_total * _dec(FNB_GST) / Decimal(100)
 
 	subtotal = room_total + meal_total

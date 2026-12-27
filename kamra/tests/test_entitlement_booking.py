@@ -1,0 +1,153 @@
+"""The booking engine under approved rate plan versions (phase 3, step 3-3).
+
+A plan with an approved version is governed: each night is priced by the
+version that covers it; RPO takes 20% off the accommodation only, unless
+its version, with a decision number, also takes it off the package meals
+or the extra bed and child; a night no approved version covers is refused;
+a contract plan sells only to its party; a plan with no approved version
+prices exactly as before. Each night keeps its price snapshot in piasters.
+Synthetic data only."""
+
+from __future__ import annotations
+
+import frappe
+from frappe.tests import IntegrationTestCase
+
+from kamra import rate_versions as rv
+from kamra.entitlement_categories import seed_categories
+from kamra.pricing import quote
+from kamra.tests.audit_fixtures import ensure_user, make_property, make_reservation, make_room_type
+
+PREP, REV, APP = "eb.prep@test.local", "eb.review@test.local", "eb.approve@test.local"
+CI, CO = "2027-03-01", "2027-03-03"
+
+
+class EntitlementBookingTestCase(IntegrationTestCase):
+	def setUp(self):
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test fixture
+		seed_categories()
+		ensure_user(PREP, ["Revenue Manager"])
+		ensure_user(REV, ["Finance"])
+		ensure_user(APP, ["Hotel Admin"])
+		self.prop = make_property("UT EB " + frappe.generate_hash(length=6))
+		self.rt = make_room_type(self.prop, "DBL", base_price=1000, base_occupancy=2,
+		                         extra_adult_price=300, adults_capacity=3)
+		self.meal = frappe.get_doc({"doctype": "Meal Plan", "property": self.prop,
+		                            "code": "CP", "label": "Breakfast",
+		                            "price_per_adult": 100}).insert(ignore_permissions=True).name
+		self.plans = {c: frappe.get_doc({
+			"doctype": "Rate Plan", "property": self.prop, "rate_plan_name": f"{c} BB",
+			"code": f"{c}-BB", "modifier_type": "Percent", "modifier_value": 0,
+		}).insert(ignore_permissions=True).name for c in ("PO", "RPO", "TA", "OLD")}
+
+	def tearDown(self):
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- test fixture teardown
+
+	def approved(self, cat, **kw):
+		doc = frappe.get_doc({"doctype": "Rate Plan Version", "property": self.prop,
+		                      "rate_plan": self.plans[cat], "category": cat,
+		                      "meal_plan_code": "BB", "usage": "STAY",
+		                      "valid_from": "2027-01-01", "valid_to": "2027-12-31", **kw}
+		                     ).insert(ignore_permissions=True)
+		for user, step in ((PREP, rv.submit_for_review), (REV, rv.review), (APP, rv.approve)):
+			frappe.set_user(user)  # nosemgrep: frappe-setuser -- the step's own person
+			step(doc.name)
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- fixture
+		return doc.name
+
+	def po_and_rpo(self, **rpo):
+		po = self.approved("PO")
+		self.approved("RPO", base_version=po, discount_bp=2000, **rpo)
+		return po
+
+	def q(self, plan, adults=2, **kw):
+		return quote(self.prop, self.rt, CI, CO, adults=adults, meal_plan=self.meal,
+		             rate_plan=self.plans[plan], check_restrictions=False, **kw)
+
+	def test_po_prices_from_its_own_plan_with_a_snapshot(self):
+		self.po_and_rpo()
+		q = self.q("PO")
+		self.assertEqual([n["rate"] for n in q["nightly"]], [1000.0, 1000.0])
+		snap = q["nightly"][0]["entitlement"]
+		self.assertEqual((snap["entitlement_category"], snap["reference_minor"],
+		                  snap["agreed_minor"], snap["discount_minor"]),
+		                 ("PO", 120000, 120000, 0))  # room 1,000 + breakfast 200
+
+	def test_rpo_takes_20_percent_off_the_accommodation_only(self):
+		self.po_and_rpo()
+		q = self.q("RPO")
+		self.assertEqual([n["rate"] for n in q["nightly"]], [800.0, 800.0])
+		self.assertEqual(q["meal_total"], 400.0)  # breakfast at its full price
+		snap = q["nightly"][0]["entitlement"]
+		self.assertEqual((snap["entitlement_category"], snap["price_scope"],
+		                  snap["discount_minor"], snap["price_status"]),
+		                 ("RPO", "ACC", 20000, "within_limit"))
+
+	def test_acc_pkg_takes_it_off_the_package_meals_too(self):
+		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-12/2027")
+		q = self.q("RPO")
+		self.assertEqual([n["rate"] for n in q["nightly"]], [800.0, 800.0])
+		self.assertEqual(q["meal_total"], 320.0)
+		self.assertEqual(q["nightly"][0]["entitlement"]["price_scope"], "ACC_PKG")
+
+	def test_the_extra_bed_keeps_its_price_unless_the_version_says(self):
+		self.po_and_rpo()
+		self.assertEqual(self.q("RPO", adults=3)["nightly"][0]["rate"], 1100.0)  # 800 + 300
+
+	def test_the_extra_bed_discount_needs_its_decision(self):
+		po = self.approved("PO")
+		self.approved("RPO", base_version=po, discount_bp=2000, discount_extras=1,
+		              decision_ref="QR-13/2027")
+		self.assertEqual(self.q("RPO", adults=3)["nightly"][0]["rate"], 1040.0)  # 800 + 240
+
+	def test_a_night_without_an_approved_version_is_refused(self):
+		self.po_and_rpo()
+		with self.assertRaises(frappe.ValidationError):
+			quote(self.prop, self.rt, "2027-12-31", "2028-01-02", rate_plan=self.plans["RPO"],
+			      check_restrictions=False)
+
+	def test_a_contract_plan_sells_to_its_party_only(self):
+		self.approved("TA", contract_party=self._account("Nile Tours"),
+		              contract_from="2027-01-01", contract_to="2027-12-31")
+		with self.assertRaises(frappe.ValidationError):
+			self.q("TA")
+		other = self._account("Other Agency")
+		with self.assertRaises(frappe.ValidationError):
+			self.q("TA", company=other)
+
+	def test_a_plan_without_versions_prices_as_before(self):
+		self.po_and_rpo()
+		q = self.q("OLD")
+		self.assertEqual([n["rate"] for n in q["nightly"]], [1000.0, 1000.0])
+		self.assertNotIn("entitlement", q["nightly"][0])
+
+	def test_a_governed_plan_cannot_carry_its_own_modifier(self):
+		self.po_and_rpo()
+		frappe.db.set_value("Rate Plan", self.plans["RPO"], "modifier_value", -10)
+		with self.assertRaises(frappe.ValidationError):
+			self.q("RPO")
+
+	def test_the_booking_keeps_each_nights_snapshot(self):
+		po = self.po_and_rpo()
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                       meal_plan=self.meal, auto_price=1)
+		rows = sorted(res.night_rates, key=lambda r: str(r.stay_date))
+		self.assertEqual([float(r.rate) for r in rows], [800.0, 800.0])
+		r = rows[0]
+		self.assertEqual((r.entitlement_category, r.price_scope, r.reference_minor,
+		                  r.agreed_minor, r.discount_minor, r.price_status),
+		                 ("RPO", "ACC", 120000, 100000, 20000, "within_limit"))
+		self.assertTrue(r.rate_plan_version)
+		self.assertEqual(frappe.db.get_value("Rate Plan Version", r.rate_plan_version,
+		                                     "base_version"), po)
+		# a retired version does not reprice a booking already made
+		rv.retire(po, reason="UT")
+		res.reload()
+		res.save(ignore_permissions=True)
+		self.assertEqual([float(x.rate) for x in sorted(res.night_rates, key=lambda x: str(x.stay_date))],
+		                 [800.0, 800.0])
+
+	def _account(self, name):
+		return frappe.get_doc({"doctype": "Corporate Account",
+		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}
+		                      ).insert(ignore_permissions=True).name

@@ -126,7 +126,7 @@
    "fieldname": "price_status",
    "fieldtype": "Select",
    "label": "Price Status",
-   "options": "\napproved\nneeds_approval",
+   "options": "\nreference\nwithin_limit\nneeds_approval\napproved_exception\nrejected",
    "read_only": 1
   },
   {
@@ -140,7 +140,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-12-26 23:30:00.000000",
+ "modified": "2026-12-27 01:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Reservation Night Rate",
