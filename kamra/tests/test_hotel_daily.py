@@ -42,6 +42,24 @@ class SpecExamplesTestCase(TeamFixtures):
 		# 1,000.00 with 12% service, then 14% tax on the net and the service
 		self.assertEqual(hd.split_inclusive(100_000, 12, 14), {"net": 78_321, "service": 9_399, "tax": 12_280})
 
+	def test_layout_l1_matches_wafys_reference_cell_for_cell(self):
+		"""Spec 04.4, 10.2: KAMRA's own generator, run on the example
+		catalogue, gives WAFY's reference layout field for field, merge for
+		merge, label for label, with the same sheet settings."""
+		import json
+		import os
+		ref = json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", "wafy04_l1_reference.json"),
+		                     encoding="utf-8"))
+		cat = {"types": [("DBL", "مزدوج"), ("TRP", "ثلاثي")],
+		       "cats": [("GAF", "ل.ق.م GAF", "other"), ("GRP", "مجموعات GRP", "contract"), ("PO", "ض.ش PO", "other"),
+		                ("RPO", "ض.ش.م RPO", "other"), ("TRN", "فرق تدريبية TRN", "contract")],
+		       "accounts": [("G07", "مجموعة اختبار"), ("T01", "جهة تدريب اختبار")]}
+		mine = hd.layout_l1(cat)
+		for key in ("layout", "last_row", "columns", "sheet"):
+			self.assertEqual(mine[key], ref[key], key)
+		for key in ("identity", "fields", "labels", "merges"):
+			self.assertEqual(sorted(map(json.dumps, mine[key])), sorted(map(json.dumps, ref[key])), key)
+
 
 class DailyFixtures(TeamFixtures):
 	def setUp(self):
@@ -114,7 +132,7 @@ class HotelDailyTestCase(DailyFixtures):
 		self.assertTrue({"RM.OCC.DBL", "CAT.R.DBL.TRN", "REV.STAY_NET"} <= set(seen))
 		# the printed QR code: version Q1, the identity and both fingerprints
 		self.assertEqual(hd.qr_payload(doc), ";".join([
-			"WAFY04Q1", "H=H0UT", f"D={self.ci}", f"N={doc.daily_no}", "R=1", "S=04.2",
+			"WAFY04Q1", "H=H0UT", f"D={self.ci}", f"N={doc.daily_no}", "R=1", "S=04.4",
 			f"HN={doc.hash_n}", f"HF={doc.hash}"]))
 		self.assertTrue(all("data-qr=" in p for p in pages))
 		self.assertEqual(values["ID.DAILY_CODE"][0], f"{self.ci[:4]}/{doc.daily_no:06d}")

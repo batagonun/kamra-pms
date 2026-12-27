@@ -113,6 +113,41 @@ class TraineeHistoryTestCase(TeamFixtures):
 
 
 class ContractPricingTestCase(TeamFixtures):
+	# Batagonun, 27 Dec 2026: a training team's contract prices the person in
+	# the room, by room type, and by how many share the room where it says so
+	def test_13_a_trainee_is_priced_by_the_persons_listed_in_the_room(self):
+		ci = today()
+		t = self.team()
+		c = self.contract(rates=[{"room_type": self.rt, "occupancy": 2, "accommodation_rate": 400, "meal_rate": 0},
+		                         {"room_type": self.rt, "occupancy": 1, "accommodation_rate": 600, "meal_rate": 0}])
+		stay = self.stay(t, c, ci, add_days(ci, 2))
+		m = self.members(t, stay, 2, ci, add_days(ci, 2))
+		room = self.rooms(1, 741)[0]
+		for x in m:
+			self.as_user(DESK, teams.assign_room, x, room)
+		self.as_user(DESK, teams.check_in_member, m[0])
+		res = frappe.db.get_value("Team Member", m[0], "reservation")
+		frappe.db.set_value("Property", self.prop, "business_date", add_days(ci, 1))  # the first night closed
+		teams._sync(res)
+		rows = _rows(res)
+		# two listed, one came: the one present pays the two-person price, the absent one nothing
+		self.assertEqual((rows[ci].members, float(rows[ci].rate)), (1, 400.0))
+		# tonight the second is still expected: two at the two-person price
+		self.assertEqual((rows[add_days(ci, 1)].members, float(rows[add_days(ci, 1)].rate)), (2, 800.0))
+		self.assertEqual(teams.member_billing(m[0])["due_minor"], 2 * 40_000)
+		self.assertEqual(teams.contract_billing(stay)["due_minor"], 120_000)
+
+	def test_13b_two_prices_for_the_same_type_and_persons_are_refused(self):
+		name = self.as_user(PREP, teams.save_contract, {
+			"property": self.prop, "contract_party": self.body, "category": "TRN",
+			"valid_from": "2026-12-01", "valid_to": "2027-12-31", "pricing_basis": "Per person per night",
+			"exemption_scope": "Full package", "night_rule": "Night starting on the holiday",
+			"decision_ref": "UT-CT-2", "rates": [
+				{"room_type": self.rt, "occupancy": 2, "accommodation_rate": 400, "meal_rate": 0},
+				{"room_type": self.rt, "occupancy": 2, "accommodation_rate": 450, "meal_rate": 0}]})
+		with self.assertRaises(frappe.ValidationError):
+			self.as_user(APPROVER, teams.approve_contract, name)
+
 	# acceptance 4: no contract price for the room type, no price at all
 	def test_04_no_contract_price_for_the_room_type_is_refused(self):
 		sgl = make_room_type(self.prop, "SGL", base_price=800, base_occupancy=1, adults_capacity=1)

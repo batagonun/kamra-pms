@@ -310,10 +310,39 @@ def build(property: str, date: str, daily_no: int, revision: int, closed_at) -> 
 		put(f"EX.OOO.{c}.{n}.UNTIL", until, "date")
 	for i, (kind, local, why) in enumerate(unmapped, start=1):
 		put(f"EX.UNMAPPED.{i}.KIND", kind, "code")
-		put(f"EX.UNMAPPED.{i}.LOCAL", local, "code")
+		put(f"EX.UNMAPPED.{i}.LOCAL_CODE", local, "text")
 		put(f"EX.UNMAPPED.{i}.REASON", why, "text")
 	put("EX.NOTE", None, "text")
+	v["__catalog__"] = (_catalog(property, types, v, n_by_type, len(unmapped)), "meta")
 	return v
+
+
+def _catalog(property, types, v, ooo_rows, unmapped_rows) -> dict:
+	"""What layout L1 is drawn from: the hotel's room types, the categories
+	and the contract parties, each by its WAFY code, sorted by code."""
+	cats, accounts = {}, {}
+	for name in frappe.get_all("Entitlement Category", filters={"status": "Approved"}, pluck="name"):
+		doc = frappe.get_doc("Entitlement Category", name)
+		listed = any(r.property == property and int(r.listed or 0) for r in doc.properties)
+		used = any(k.startswith("CAT.R.") and k.split(".")[3] == doc.code for k in v)
+		if listed or used:
+			label = f"{(doc.abbr or doc.category_name or '').strip()} {doc.code}".strip()
+			cats[doc.code] = (doc.code, label, "contract" if doc.kind == "Contract" else "other")
+	for k in v:  # a category on the night that the catalogue does not know
+		if k.startswith("CAT.R.") and k.split(".")[3] not in cats and k.split(".")[3] != "NOCAT":
+			c = k.split(".")[3]
+			cats[c] = (c, c, "other")
+	for k, (val, _t) in v.items():
+		if k.startswith("CT.CAT."):
+			acct = k.split(".", 2)[2]
+			name = frappe.db.get_value("Corporate Account", {"central_code": acct}, "company_name")
+			accounts[acct] = (acct, name or acct)
+	shown = [t for t in types.values() if f"RM.PHY.{t.code}" in v]
+	adj = sum(1 for k in v if k.startswith("EX.ADJ.") and k.endswith(".NIGHT"))
+	return {"types": sorted({(t.code, t.label) for t in shown}), "cats": sorted(cats.values()),
+	        "accounts": sorted(accounts.values()), "ooo": dict(ooo_rows), "adj": adj, "price": 0,
+	        "unmapped": unmapped_rows, "mapped": sorted(t.code for t in shown if t.mapped),
+	        "local": {t.code: t.local for t in shown}}
 
 
 def _contracts(property, date, stays, put, unmapped) -> None:
@@ -362,7 +391,7 @@ def _contracts(property, date, stays, put, unmapped) -> None:
 	for acct in sorted(per):
 		category, contract, _c = info[acct]
 		put(f"CT.CAT.{acct}", category, "code")
-		put(f"CT.CONTRACT.{acct}", contract, "code")
+		put(f"CT.CONTRACT.{acct}", contract, "text")
 		for k in ("ROOMS", "CONTRACTED", "EXPECTED", "PRESENT", "N_ACTUAL", "N_BILLED", "N_EXEMPT",
 		          "CUM_ACTUAL", "CUM_BILLED", "CUM_EXEMPT"):
 			put(f"CT.{k}.{acct}", per[acct][k], "int")
@@ -435,14 +464,14 @@ def _revenue(property, date, stays, put) -> None:
 			per_night = round(cint(a.amount_minor) / max(len(json.loads(a.nights or "[]")), 1))
 			put(f"EX.ADJ.{n}.NIGHT", night, "date")
 			put(f"EX.ADJ.{n}.AMOUNT", per_night, "minor")
-			put(f"EX.ADJ.{n}.REF", a.name, "code")
+			put(f"EX.ADJ.{n}.REF", a.name, "text")
 
 
 def totals(values: dict) -> dict:
 	"""The check rows (spec 8.8), recomputed from the values."""
 	out = defaultdict(int)
 	for k, (val, t) in values.items():
-		if t not in ("int", "minor") or val is None:
+		if t not in ("int", "minor") or val is None or k.startswith("TOT."):
 			continue
 		parts = k.split(".")
 		if parts[0] == "RM":
@@ -452,6 +481,29 @@ def totals(values: dict) -> dict:
 	if "REV.GROSS" in values:
 		out["TOT.REV.GROSS"] = int(values["REV.GROSS"][0] or 0)
 	return dict(out)
+
+
+FILLED = ("RM.", "CAT.", "USE.", "CT.", "TOT.")
+
+
+def complete(values: dict, catalog: dict) -> dict:
+	"""Every field of layout L1 for the catalogue, so the fingerprint covers
+	the same fields as WAFY's map (spec 9.1): a count KAMRA knows and found
+	none of is 0; an empty row of a list, a note or an approval not given
+	yet is unknown (null). The totals are recomputed from the values."""
+	out = dict(values)
+	lay = layout_l1(catalog)
+	fields = {k: kind for k, _c, kind in lay["fields"]}
+	for k, kind in fields.items():
+		if k not in out:
+			out[k] = (0 if kind == "int" and k.startswith(FILLED) else None, kind)
+	for k, val in totals(out).items():
+		if k in fields:
+			out[k] = (val, "int")
+	extra = sorted(k for k in out if k not in fields and not k.startswith("ID."))
+	if extra:  # never dropped: the catalogue missed them, so the daily says so
+		frappe.log_error(title="Hotel daily fields outside layout L1", message=", ".join(extra))
+	return out
 
 
 def checks(values: dict) -> list[str]:
@@ -490,11 +542,14 @@ def _write(doc):
 
 
 def _values(doc) -> dict:
-	return {k: tuple(x) for k, x in json.loads(doc.snapshot or "{}").items()}
+	return {k: tuple(x) for k, x in json.loads(doc.snapshot or "{}").items() if not k.startswith("__")}
 
 
-def _store(values: dict) -> str:
-	return json.dumps({k: [val, t] for k, (val, t) in values.items()}, ensure_ascii=False)
+def _store(values: dict, catalog: dict | None = None) -> str:
+	out = {k: [val, t] for k, (val, t) in values.items() if not k.startswith("__")}
+	if catalog is not None:
+		out["__catalog__"] = catalog
+	return json.dumps(out, ensure_ascii=False)
 
 
 def take_snapshot(property: str, business_date: str, audit: str | None = None) -> str:
@@ -515,11 +570,13 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None) -
 		closed = frappe.db.get_value("Night Audit Run", audit, "modified") or closed
 	user = frappe.session.user
 	values = build(property, business_date, no, 1, closed)
+	catalog = values.pop("__catalog__")[0]
+	values = complete(values, catalog)
 	doc = frappe.get_doc({"doctype": "Hotel Daily", "property": property, "business_date": business_date,
 	                      "daily_no": no, "revision": 1, "status": "Prepared", "spec_rev": SPEC_REV,
 	                      "daily_key": key, "number_key": f"{property}|{no}|1", "audit": audit,
 	                      "closed_at": closed, "prepared_by": user, "prepared_role": _role(user),
-	                      "prepared_at": now_datetime(), "snapshot": _store(values)})
+	                      "prepared_at": now_datetime(), "snapshot": _store(values, catalog)})
 	try:
 		_write(doc)
 	except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
@@ -583,7 +640,7 @@ def approve_daily(name: str) -> dict:
 		values["AP.CORRECTION_REF"] = (doc.correction_ref, "text")
 		values["AP.CORRECTION_FIELDS"] = (doc.correction_fields, "text")
 	values["ID.ISSUED_AT"] = (_utc(at), "time")
-	doc.snapshot = _store(values)
+	doc.snapshot = _store(values, _meta(doc))
 	doc.hash, doc.hash_n = fingerprint(values), fingerprint(values, figures_only=True)
 	doc.status, doc.approved_by, doc.approved_role, doc.approved_at = "Approved", user, _role(user), at
 	doc.issued_at = at
@@ -622,6 +679,8 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 			changed.append(key)
 	if not changed:
 		frappe.throw(_("Nothing changes."))
+	if _meta(doc):
+		values = complete(values, _meta(doc))
 	rev = cint(doc.revision) + 1
 	values["ID.REVISION"] = (rev, "int")
 	if frappe.db.exists("Hotel Daily", {"daily_key": f"{doc.property}|{doc.business_date}|{rev}"}):
@@ -636,7 +695,7 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	                      "prepared_at": now_datetime(), "supersedes": doc.name,
 	                      "correction_ref": f"{decision_ref.strip()}: {reason.strip()}"[:140],
 	                      "correction_reason": reason.strip(),
-	                      "correction_fields": ", ".join(sorted(changed)), "snapshot": _store(values)})
+	                      "correction_fields": ", ".join(sorted(changed)), "snapshot": _store(values, _meta(doc))})
 	_write(new)
 	from kamra.savings import log_action
 	log_action("hotel_daily_correction", "Hotel Daily", new.name, doc.property, rationale=reason,
@@ -657,64 +716,223 @@ def dailies(property: str, from_date: str | None = None, to_date: str | None = N
 	                              "prepared_by", "approved_by", "supersedes", "correction_fields"], limit=200)
 
 
+# ------------------------------------------------------------ layout L1
+
+COLS = "ABCDEFGHIJKLM"
+SEC = ["١. الطاقة وحالات الغرف", "٢. الغرف والأفراد لكل فئة", "٣. منها: H.U والمجانية وCNB",
+       "٤. الإقامات التعاقدية", "٥. الإيرادات", "٦. الخروج من الخدمة",
+       "٧. التسويات والاستثناءات السعرية والأكواد غير المربوطة", "٨. الملاحظات", "٩. الإعداد والاعتماد"]
+RM_COLS = [("PHY", "الفعلية PHY"), ("OOO", "خارج الخدمة OOO"), ("CAP", "الطاقة CAP"), ("OCC", "المشغول OCC"),
+           ("OOS", "OOS"), ("HUB", "حجب H.U HUB"), ("VIP", "VIP"), ("VAC", "الشاغرة VAC"), ("DU", "Day Use"),
+           ("DU_A", "DU بالغون"), ("DU_C", "DU أطفال")]
+REV_ROWS = [("STAY_NET", "صافي الإقامة"), ("MEALS_NET", "صافي وجبات الباقة"), ("EXTRAS_NET", "الإضافات خارج الباقة"),
+            ("DU_NET", "صافي Day Use"), ("SERVICE", "الخدمة"), ("TAX", "الضريبة"), ("GROSS", "الإجمالي الشامل"),
+            ("DISC_STATUTORY_STAY", "الخصم النظامي على الإقامة"), ("DISC_STATUTORY_MEALS", "الخصم النظامي على الوجبات"),
+            ("DISC_EXCEPTION", "الخصم الاستثنائي المعتمد"), ("EXEMPT_VALUE", "قيمة الإعفاءات التعاقدية CNB")]
+AP_ROWS = [("PREPARED_ROLE", "وظيفة المعد", "text"), ("PREPARED_USER", "كود المعد", "code"),
+           ("PREPARED_AT", "وقت الإعداد", "time"), ("APPROVED_ROLE", "وظيفة المعتمد", "text"),
+           ("APPROVED_USER", "كود المعتمد", "code"), ("APPROVED_AT", "وقت الاعتماد", "time"),
+           ("CORRECTION_REF", "رقم طلب التصحيح", "text"), ("CORRECTION_FIELDS", "الحقول المصححة", "text")]
+SHEET = {"name": "اليومية", "rtl": True, "col_width": {"A": 9, "B": 20, "C:M": 9}, "row_height_pt": 18,
+         "font": "Arial", "value_pt": 11, "header_pt": 10, "header_fill": "D9D9D9", "border": "thin black",
+         "paper": "A4", "orientation": "landscape", "fit_width": 1, "print_title_rows": "1:3",
+         "footer_center": "صفحة &P من &N", "qr_anchor": "N1", "qr_min_mm": 25}
+CAT_SLICE = 11
+
+
+def layout_l1(catalog: dict) -> dict:
+	"""The fixed layout L1 of the daily sheet (WAFY 04.4, section 10.2), a
+	function of the catalogue alone, written from the spec's text: every
+	field's cell and kind, the merged ranges, the fixed labels and the sheet's
+	settings. The WAFY side generates the same from the same catalogue, so the
+	blank template and KAMRA's file match cell for cell.
+
+	catalog: types [(code, name)], cats [(code, label, kind)] (NOCAT not
+	included), accounts [(code, name)], ooo {type: rows}, adj, price, unmapped
+	(rows used, at least the minimum)."""
+	fields, merges, labels, identity = [], [], [], []
+	cell = lambda c, r: f"{COLS[c]}{r}"
+
+	def lab(c, r, text):
+		labels.append([cell(c, r), text])
+
+	def fld(key, c, r, kind):
+		fields.append([key, cell(c, r), kind])
+
+	def merge(c1, r1, c2, r2):
+		merges.append(f"{cell(c1, r1)}:{cell(c2, r2)}")
+
+	types = sorted(catalog.get("types") or [], key=lambda x: x[0])
+	cats = sorted(catalog.get("cats") or [], key=lambda x: x[0]) + [("NOCAT", "بلا فئة NOCAT", "none")]
+	contract = [c for c in cats if c[2] == "contract"]
+	accounts = sorted(catalog.get("accounts") or [], key=lambda x: x[0])
+	# identity, rows 1 to 3
+	lab(0, 1, "يومية الإقامة الموحدة WAFY 04"); merge(0, 1, 12, 1)
+	lab(0, 2, "الفندق"); identity.append(["ID.HOTEL", "B2"])
+	identity.append(["ID.HOTEL_NAME", "C2"]); merge(2, 2, 4, 2)
+	lab(5, 2, "تاريخ العمل"); identity.append(["ID.BUSINESS_DATE", "G2"]); merge(6, 2, 7, 2)
+	lab(8, 2, "رقم اليومية"); identity.append(["ID.DAILY_CODE", "J2"]); merge(9, 2, 10, 2)
+	lab(11, 2, "المراجعة"); identity.append(["ID.REVISION", "M2"])
+	lab(0, 3, "الإصدار"); identity.append(["ID.VERSION", "B3"]); identity.append(["ID.SPEC_REV", "C3"])
+	lab(3, 3, "إقفال التدقيق"); identity.append(["ID.CLOSED_AT", "E3"]); merge(4, 3, 6, 3)
+	lab(7, 3, "الكتالوج"); identity.append(["ID.CATALOG_REV", "I3"])
+	lab(9, 3, "البصمة"); identity.append(["ID.HASH_N16", "K3"]); merge(10, 3, 12, 3)
+	r = 5
+
+	def title(i):
+		nonlocal r
+		lab(0, r, SEC[i]); merge(0, r, 12, r)
+		r += 1
+
+	# 1. rooms
+	title(0)
+	lab(0, r, "الكود"); lab(1, r, "نوع الغرفة")
+	for j, (_k, text) in enumerate(RM_COLS):
+		lab(2 + j, r, text)
+	r += 1
+	for code, name in types:
+		lab(0, r, code); lab(1, r, name)
+		for j, (k, _t) in enumerate(RM_COLS):
+			fld(f"RM.{k}.{code}", 2 + j, r, "int")
+		r += 1
+	lab(1, r, "المجموع")
+	for j, (k, _t) in enumerate(RM_COLS):
+		fld(f"TOT.RM.{k}", 2 + j, r, "int")
+	r += 2
+	# 2. categories, in slices of eleven
+	title(1)
+	for i in range(0, len(cats), CAT_SLICE):
+		part = cats[i:i + CAT_SLICE]
+		lab(0, r, "الكود"); lab(1, r, "البيان")
+		for j, (code, label, _k) in enumerate(part):
+			lab(2 + j, r, label)
+		r += 1
+		for t, _n in types:
+			for kind, word in (("R", "غرف"), ("A", "بالغون"), ("C", "أطفال")):
+				lab(0, r, t); lab(1, r, word)
+				for j, (code, _l, _k) in enumerate(part):
+					fld(f"CAT.{kind}.{t}.{code}", 2 + j, r, "int")
+				r += 1
+		lab(1, r, "مجموع الغرف")
+		for j, (code, _l, _k) in enumerate(part):
+			fld(f"TOT.CAT.R.{code}", 2 + j, r, "int")
+		r += 1
+	r += 1
+	# 3. of which: house use and complimentary on NOCAT, CNB on the contract categories
+	title(2)
+	for j, text in enumerate(["كود النوع", "الفئة", "H.U غرف", "H.U بالغون", "H.U أطفال", "مجانية غرف",
+	                          "مجانية بالغون", "مجانية أطفال", "CNB غرف", "CNB بالغون", "CNB أطفال"]):
+		lab(j, r, text)
+	r += 1
+	for t, _n in types:
+		lab(0, r, t); lab(1, r, "بلا فئة NOCAT")
+		for j, (state, part) in enumerate((("HU", "RAC"), ("COMP", "RAC"))):
+			for q, x in enumerate(part):
+				fld(f"USE.{x}.{t}.NOCAT.{state}", 2 + 3 * j + q, r, "int")
+		r += 1
+		for code, label, _k in contract:
+			lab(0, r, t); lab(1, r, label)
+			for q, x in enumerate("RAC"):
+				fld(f"USE.{x}.{t}.{code}.CNB", 8 + q, r, "int")
+			r += 1
+	r += 1
+	# 4. contract stays, two rows a party
+	title(3)
+	for j, text in enumerate(["كود الجهة", "الاسم", "الفئة", "رقم العقد", "الغرف", "المتعاقد", "المتوقع", "الموجود",
+	                          "ليالٍ فعلية", "مفوترة", "معفاة", "مجمع فعلي", "مجمع مفوتر"]):
+		lab(j, r, text)
+	r += 1
+	for j, text in enumerate(["الوجبات", "مجمع معفى", "فطور مفوتر", "غداء مفوتر", "عشاء مفوتر", "غير مقسم مفوتر",
+	                          "فطور معفى", "غداء معفى", "عشاء معفى", "غير مقسم معفى"]):
+		lab(1 + j, r, text)
+	r += 1
+	ct1 = [("CAT", "code"), ("CONTRACT", "text"), ("ROOMS", "int"), ("CONTRACTED", "int"), ("EXPECTED", "int"),
+	       ("PRESENT", "int"), ("N_ACTUAL", "int"), ("N_BILLED", "int"), ("N_EXEMPT", "int"),
+	       ("CUM_ACTUAL", "int"), ("CUM_BILLED", "int")]
+	for code, name in accounts:
+		lab(0, r, code); lab(1, r, name)
+		for j, (k, kind) in enumerate(ct1):
+			fld(f"CT.{k}.{code}", 2 + j, r, kind)
+		r += 1
+		lab(0, r, code); lab(1, r, "الوجبات")
+		fld(f"CT.CUM_EXEMPT.{code}", 2, r, "int")
+		for j, (kind, meal) in enumerate([(k, m) for k in ("BILLED", "EXEMPT") for m in "BLDX"]):
+			fld(f"CT.MEALS_{kind}.{code}.{meal}", 3 + j, r, "int")
+		r += 1
+	r += 1
+	# 5. revenue
+	title(4)
+	for c1, text in ((0, "البند"), (2, "المبلغ بالجنيه"), (4, "الأساس")):
+		lab(c1, r, text); merge(c1, r, c1 + 1, r)
+	r += 1
+	for k, text in REV_ROWS:
+		lab(0, r, text); merge(0, r, 1, r)
+		fld(f"REV.{k}", 2, r, "minor"); merge(2, r, 3, r)
+		fld(f"REV.BASIS.{k}", 4, r, "code"); merge(4, r, 5, r)
+		r += 1
+	r += 1
+	# 6. out of order
+	title(5)
+	lab(0, r, "كود النوع"); lab(1, r, "السبب"); merge(1, r, 5, r); lab(6, r, "الغرف")
+	lab(7, r, "منذ"); merge(7, r, 8, r); lab(9, r, "العودة المتوقعة"); merge(9, r, 10, r)
+	r += 1
+	for t, _n in types:
+		for n in range(1, max(2, catalog.get("ooo", {}).get(t, 0)) + 1):
+			lab(0, r, t)
+			fld(f"EX.OOO.{t}.{n}.REASON", 1, r, "text"); merge(1, r, 5, r)
+			fld(f"EX.OOO.{t}.{n}.ROOMS", 6, r, "int")
+			fld(f"EX.OOO.{t}.{n}.SINCE", 7, r, "date"); merge(7, r, 8, r)
+			fld(f"EX.OOO.{t}.{n}.UNTIL", 9, r, "date"); merge(9, r, 10, r)
+			r += 1
+	r += 1
+	# 7. settlements, price exceptions, unmapped codes
+	title(6)
+	lab(0, r, "ADJ"); lab(1, r, "الليلة الأصلية"); merge(1, r, 2, r); lab(3, r, "المبلغ بالجنيه"); merge(3, r, 4, r)
+	lab(5, r, "رقم التسوية"); merge(5, r, 7, r)
+	r += 1
+	for n in range(1, max(3, catalog.get("adj", 0)) + 1):
+		lab(0, r, str(n))
+		fld(f"EX.ADJ.{n}.NIGHT", 1, r, "date"); merge(1, r, 2, r)
+		fld(f"EX.ADJ.{n}.AMOUNT", 3, r, "minor"); merge(3, r, 4, r)
+		fld(f"EX.ADJ.{n}.REF", 5, r, "text"); merge(5, r, 7, r)
+		r += 1
+	lab(0, r, "PRICE"); lab(1, r, "الفئة"); lab(2, r, "الجهة"); lab(3, r, "الغرف"); lab(4, r, "رقم القرار")
+	merge(4, r, 6, r)
+	r += 1
+	for n in range(1, max(3, catalog.get("price", 0)) + 1):
+		lab(0, r, str(n))
+		fld(f"EX.PRICE.{n}.CAT", 1, r, "code"); fld(f"EX.PRICE.{n}.ACCT", 2, r, "code")
+		fld(f"EX.PRICE.{n}.ROOMS", 3, r, "int"); fld(f"EX.PRICE.{n}.REF", 4, r, "text"); merge(4, r, 6, r)
+		r += 1
+	lab(0, r, "UNMAPPED"); lab(1, r, "النوع"); lab(2, r, "الكود المحلي"); merge(2, r, 3, r)
+	lab(4, r, "السبب"); merge(4, r, 7, r)
+	r += 1
+	for n in range(1, max(3, catalog.get("unmapped", 0)) + 1):
+		lab(0, r, str(n))
+		fld(f"EX.UNMAPPED.{n}.KIND", 1, r, "code")
+		fld(f"EX.UNMAPPED.{n}.LOCAL_CODE", 2, r, "text"); merge(2, r, 3, r)
+		fld(f"EX.UNMAPPED.{n}.REASON", 4, r, "text"); merge(4, r, 7, r)
+		r += 1
+	r += 1
+	# 8. notes
+	title(7)
+	fld("EX.NOTE", 0, r, "text"); merge(0, r, 12, r + 2)
+	r += 4
+	# 9. preparation and approval
+	title(8)
+	for k, text, kind in AP_ROWS:
+		lab(0, r, text); merge(0, r, 1, r)
+		fld(f"AP.{k}", 2, r, kind); merge(2, r, 7, r)
+		r += 1
+	return {"layout": "L1", "last_row": r - 1, "columns": 13, "identity": identity, "fields": fields,
+	        "merges": merges, "labels": labels, "sheet": SHEET}
+
+
 # ------------------------------------------------------------ the outputs
 
-AR = {
-	"title": "اليومية الفندقية المرسلة للإدارة المركزية",
-	"hotel": "الفندق", "date": "تاريخ العمل", "report": "تاريخ اليومية", "no": "رقم اليومية",
-	"rev": "المراجعة", "model": "النموذج", "closed": "إقفال التدقيق (UTC)", "catalog": "إصدار الكتالوج",
-	"page": "صفحة", "of": "من", "print": "البصمة",
-	"rooms": "1. الطاقة وحالات الغرف", "cats": "2. الغرف والأفراد لكل فئة",
-	"ct": "3. الإقامات التعاقدية (بلا أسماء)", "rev_t": "4. الإيرادات (جنيه)", "ex": "5. الاستثناءات والملاحظات",
-	"ap": "6. الإعداد والاعتماد", "draft": "مسودة لم تُعتمد",
-}
-RM_COLS = [("PHY", "الفعلية"), ("OOO", "خارج الخدمة"), ("CAP", "الطاقة"), ("OCC", "المشغول"), ("OOS", "خارج البيع"),
-           ("HUB", "حجب H.U"), ("VIP", "VIP"), ("VAC", "الشاغرة"), ("DU", "Day Use"), ("DU_A", "DU بالغون"),
-           ("DU_C", "DU أطفال")]
-CAT_COLS = [("R", "غرف"), ("A", "بالغون"), ("C", "أطفال")]
-USE_KINDS = [("HU", "H.U"), ("COMP", "مجاني"), ("CNB", "CNB")]
-CT_COLS = [("CAT", "الفئة"), ("CONTRACT", "العقد"), ("ROOMS", "غرف"), ("CONTRACTED", "متعاقد"),
-           ("EXPECTED", "متوقع"), ("PRESENT", "موجود"), ("N_ACTUAL", "ليال فعلية"), ("N_BILLED", "مفوترة"),
-           ("N_EXEMPT", "معفاة")]
-REV_ROWS = [("STAY_NET", "صافي الإقامة"), ("MEALS_NET", "صافي وجبات الباقة"), ("EXTRAS_NET", "الإضافات"),
-            ("DU_NET", "Day Use"), ("SERVICE", "الخدمة"), ("TAX", "الضريبة"), ("GROSS", "الإجمالي الشامل"),
-            ("DISC_STATUTORY_STAY", "خصم نظامي على الإقامة"), ("DISC_STATUTORY_MEALS", "خصم نظامي على الوجبات"),
-            ("DISC_EXCEPTION", "خصم استثنائي معتمد"), ("EXEMPT_VALUE", "قيمة إعفاءات CNB")]
-ROWS_PER_PAGE = 22
 
-
-def _layout(values: dict) -> list[tuple[str, list[str], list[list]]]:
-	"""The printed sections: (title, column headings, rows); each cell is
-	(text, field id or None). The same cells feed the XLSX, the PDF, the PNG
-	and the print preview, so every output shows the same numbers."""
-	types = sorted({k.split(".", 2)[2] for k in values if k.startswith("RM.PHY.")})
-	sections = []
-	rows = [[(t, None)] + [(None, f"RM.{c}.{t}") for c, _l in RM_COLS] for t in types]
-	sections.append((AR["rooms"], ["النوع"] + [f"{lab} {c}" for c, lab in RM_COLS], rows))
-	cats = sorted({tuple(k.split(".")[2:4]) for k in values if k.startswith("CAT.R.")})
-	rows = []
-	for t, cc in cats:
-		row = [(t, None), (cc, None)] + [(None, f"CAT.{c}.{t}.{cc}") for c, _l in CAT_COLS]
-		for kind, _l in USE_KINDS:
-			row += [(None, f"USE.R.{t}.{cc}.{kind}") if f"USE.R.{t}.{cc}.{kind}" in values else ("0", None)]
-		rows.append(row)
-	sections.append((AR["cats"], ["النوع", "الفئة"] + [lab for _c, lab in CAT_COLS] +
-	                 [f"منها {lab}" for _k, lab in USE_KINDS], rows))
-	accts = sorted({k.split(".", 2)[2] for k in values if k.startswith("CT.CAT.")})
-	rows = [[(a, None)] + [(None, f"CT.{c}.{a}") for c, _l in CT_COLS] for a in accts]
-	if rows:
-		sections.append((AR["ct"], ["الجهة"] + [lab for _c, lab in CT_COLS], rows))
-	rows = [[(lab, None), (None, f"REV.{k}"), (None, f"REV.BASIS.{k}") if f"REV.BASIS.{k}" in values else ("", None)]
-	        for k, lab in REV_ROWS if f"REV.{k}" in values]
-	sections.append((AR["rev_t"], ["البند", "القيمة", "الأساس"], rows))
-	ex = []
-	for k in sorted(values):
-		if k.startswith("EX.") and values[k][0] not in (None, ""):
-			ex.append([(k, None), (None, k)])
-	sections.append((AR["ex"], ["المعرف", "القيمة"], ex or [[("—", None), ("لا شيء", None)]]))
-	ap = [[(k, None), (None, k)] for k in sorted(values) if k.startswith("AP.")]
-	sections.append((AR["ap"], ["المعرف", "القيمة"], ap or [[(AR["draft"], None), ("", None)]]))
-	return sections
+def _meta(doc) -> dict:
+	return json.loads(doc.snapshot or "{}").get("__catalog__") or {}  # noqa: the layout's catalogue
 
 
 def _shown(values: dict, key: str) -> str:
@@ -722,28 +940,29 @@ def _shown(values: dict, key: str) -> str:
 	if val is None or val == "":
 		return "—"
 	if t == "minor":
-		return f"{int(val) / 100:,.2f}"
+		return f"{int(val) / 100:.2f}"
 	return str(val)
 
 
-def _identity(doc, values) -> list[tuple[str, str]]:
-	g = lambda k: _shown(values, k)
-	return [(AR["hotel"], f"{g('ID.HOTEL')} {g('ID.HOTEL_NAME')}"), (AR["date"], g("ID.BUSINESS_DATE")),
-	        (AR["report"], g("ID.REPORT_DATE")), (AR["no"], f"{g('ID.DAILY_NO')} ({g('ID.DAILY_CODE')})"),
-	        (AR["rev"], g("ID.REVISION")),
-	        (AR["model"], f"{g('ID.VERSION')} / {g('ID.SPEC_REV')}"), (AR["closed"], g("ID.CLOSED_AT")),
-	        (AR["catalog"], g("ID.CATALOG_REV"))]
+def _short(doc) -> str:
+	h = (doc.hash_n or "")[:16]
+	return " ".join(h[i:i + 4] for i in range(0, 16, 4)) if h else "—"
+
+
+def _id_value(doc, values, key):
+	if key == "ID.HASH_N16":
+		return _short(doc) if doc.hash_n else None
+	return values.get(key, (None,))[0]
 
 
 QR_VERSION = "Q1"
 
 
 def qr_payload(doc) -> str | None:
-	"""What the printed QR code carries (version Q1, fixed for WAFY's future
-	reader): the daily's identity and both fingerprints, in this order, ASCII
-	only. Nothing else: the figures are read from the page and checked against
-	the fingerprint of the figures."""
-	if not doc.hash:
+	"""What the printed QR code carries (version Q1, WAFY 04.4 section 10.1):
+	the daily's identity and both fingerprints, in this order, ASCII only.
+	Only on an approved daily."""
+	if not doc.hash or doc.status not in ("Approved", "Superseded"):
 		return None
 	v = _values(doc)
 	g = lambda k: str(v.get(k, (None,))[0] or "")
@@ -752,80 +971,102 @@ def qr_payload(doc) -> str | None:
 	                 f"HN={doc.hash_n}", f"HF={doc.hash}"])
 
 
-def _qr(doc) -> str:
-	payload = qr_payload(doc)
-	if not payload:
-		return ""
-	from kamra.eta import qr_svg_data_uri
-	return f'<img class="qr" alt="QR" data-qr="{html.escape(payload)}" src="{qr_svg_data_uri(payload)}">'
+def _grid(doc):
+	"""The sheet as a grid of cells: {cell: (text, field id, kind)} and the
+	merges, from layout L1 and the snapshot alone."""
+	values = _values(doc)
+	lay = layout_l1(_meta(doc))
+	grid = {}
+	for c, text in lay["labels"]:
+		grid[c] = (text, None, "label")
+	for key, c in lay["identity"]:
+		val = _id_value(doc, values, key)
+		grid[c] = ("—" if val in (None, "") else str(val), key, "id")
+	for key, c, kind in lay["fields"]:
+		grid[c] = (_shown(values, key), key, kind)
+	return lay, grid, values
 
 
-def _short(doc) -> str:
-	h = (doc.hash_n or "")[:16]
-	return " ".join(h[i:i + 4] for i in range(0, 16, 4)) if h else AR["draft"]
+def _split(ref: str):
+	col = "".join(ch for ch in ref if ch.isalpha())
+	return COLS.index(col), int(ref[len(col):])
 
 
 def pages(name: str) -> list[str]:
-	"""The printed pages as HTML, from the snapshot alone: A4 landscape, right
-	to left, black on white, grey only for headings, each page repeating the
-	daily's identity, its number of pages and the short fingerprint."""
+	"""The printed pages as HTML, drawn from layout L1 and the snapshot alone:
+	A4 landscape, right to left, black on white, grey only for headings; rows
+	1 to 3 (the identity) repeated on every page with the page number, the
+	short fingerprint and, on an approved daily, the QR code."""
 	doc = frappe.get_doc("Hotel Daily", name)
-	values = _values(doc)
+	lay, grid, _values_ = _grid(doc)
+	spans, covered = {}, set()
+	for m in lay["merges"]:
+		a, b = m.split(":")
+		(c1, r1), (c2, r2) = _split(a), _split(b)
+		spans[(c1, r1)] = (c2 - c1 + 1, r2 - r1 + 1)
+		for c in range(c1, c2 + 1):
+			for r in range(r1, r2 + 1):
+				if (c, r) != (c1, r1):
+					covered.add((c, r))
+	heads = {1} | {_split(c)[1] for c, t in lay["labels"] if t in SEC}
+
+	def row_html(r):
+		cells = []
+		for c in range(13):
+			if (c, r) in covered:
+				continue
+			cs, rs = spans.get((c, r), (1, 1))
+			text, key, kind = grid.get(f"{COLS[c]}{r}", ("", None, None))
+			cls = "h" if (kind == "label" and r in heads) else ("l" if kind == "label" else "v")
+			attr = f' colspan="{cs}"' if cs > 1 else ""
+			attr += f' rowspan="{rs}"' if rs > 1 else ""
+			if key:
+				attr += f' data-id="{html.escape(key)}"'
+			cells.append(f'<td class="{cls}"{attr}>{html.escape(text or "")}</td>')
+		return "<tr>" + "".join(cells) + "</tr>"
+
+	body_rows = list(range(4, lay["last_row"] + 1))
+	per_page = 30
 	chunks = []
-	for title, heads, rows in _layout(values):
-		for i in range(0, max(len(rows), 1), ROWS_PER_PAGE):
-			chunks.append((title, heads, rows[i:i + ROWS_PER_PAGE]))
-	pages_out, page, used = [], [], 0
-	for chunk in chunks:
-		need = len(chunk[2]) + 3
-		if page and used + need > ROWS_PER_PAGE + 4:
-			pages_out.append(page)
-			page, used = [], 0
-		page.append(chunk)
-		used += need
-	if page:
-		pages_out.append(page)
-	total = len(pages_out)
-	ident = _identity(doc, values)
+	i = 0
+	while i < len(body_rows):
+		end = min(i + per_page, len(body_rows))
+		# never cut a merged block (the notes) across pages
+		while end < len(body_rows) and any((c, body_rows[end]) in covered for c in range(13)):
+			end += 1
+		chunks.append(body_rows[i:end])
+		i = end
+	qr = qr_payload(doc)
+	img = ""
+	if qr:
+		from kamra.eta import qr_svg_data_uri
+		img = f'<img class="qr" alt="QR" data-qr="{html.escape(qr)}" src="{qr_svg_data_uri(qr)}">'
 	out = []
-	for n, page in enumerate(pages_out, start=1):
-		head = "".join(f"<td><b>{html.escape(a)}</b><br>{html.escape(b)}</td>" for a, b in ident)
-		body = []
-		for title, heads, rows in page:
-			th = "".join(f"<th>{html.escape(h)}</th>" for h in heads)
-			tr = []
-			for row in rows:
-				cells = []
-				for text, key in row:
-					if key:
-						cells.append(f'<td class="n" data-id="{html.escape(key)}">{html.escape(_shown(values, key))}</td>')
-					else:
-						cells.append(f"<td>{html.escape(text or '')}</td>")
-				tr.append("<tr>" + "".join(cells) + "</tr>")
-			body.append(f"<h2>{html.escape(title)}</h2><table><thead><tr>{th}</tr></thead>"
-			            f"<tbody>{''.join(tr)}</tbody></table>")
+	colw = [9, 20] + [9] * 11
+	cols = "".join(f'<col style="width:{w / sum(colw) * 100:.2f}%">' for w in colw)
+	for n, rows in enumerate(chunks, start=1):
+		top = "".join(row_html(r) for r in (1, 2, 3))
+		body = "".join(row_html(r) for r in rows)
 		out.append(f"""<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <style>
-@page {{ size: A4 landscape; margin: 9mm; }}
-body {{ font-family: "Noto Naskh Arabic", "Amiri", "Tahoma", "Arial", sans-serif; color: #000; background: #fff;
+@page {{ size: A4 landscape; margin: 8mm; }}
+body {{ font-family: "Arial", "Noto Naskh Arabic", "Tahoma", sans-serif; color: #000; background: #fff;
   margin: 0; width: 279mm; font-size: 11pt; }}
-h1 {{ font-size: 14pt; margin: 0 0 2mm 0; }}
-h2 {{ font-size: 11.5pt; margin: 3mm 0 1mm 0; background: #d9d9d9; padding: 1mm 2mm; }}
-table {{ border-collapse: collapse; width: 100%; }}
-td, th {{ border: 0.6pt solid #000; padding: 1mm 1.5mm; text-align: center; vertical-align: middle; }}
-th {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; }}
-td.n {{ font-family: "DejaVu Sans Mono", "Consolas", monospace; font-size: 11pt; direction: ltr; }}
-.ident td {{ font-size: 9.5pt; }}
-.fp {{ font-family: "DejaVu Sans Mono", "Consolas", monospace; direction: ltr; font-size: 12pt; letter-spacing: 1pt; }}
-table.top td.t {{ border: none; text-align: right; }}
-table.top td.q {{ text-align: left; width: 28mm; }}
-img.qr {{ width: 24mm; height: 24mm; }}
+table.g {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
+table.g td {{ border: 0.6pt solid #000; height: 6.3mm; padding: 0 1mm; text-align: center; vertical-align: middle;
+  overflow: hidden; white-space: nowrap; }}
+td.h {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; text-align: right; }}
+td.l {{ font-size: 10pt; font-weight: bold; }}
+td.v {{ font-size: 11pt; }}
+table.top {{ width: 100%; border-collapse: collapse; }}
+table.top td {{ border: none; vertical-align: top; }}
+img.qr {{ width: 25mm; height: 25mm; }}
+.pg {{ font-size: 10pt; text-align: center; margin-top: 2mm; }}
 </style></head><body>
-<table class="top"><tr><td class="t"><h1>{AR['title']}</h1></td>
-<td class="t">{AR['print']}: <span class="fp" data-id="ID.HASH_N.SHORT">{html.escape(_short(doc))}</span>
- &nbsp; {AR['page']} {n} {AR['of']} {total}</td><td class="t q">{_qr(doc)}</td></tr></table>
-<table class="ident"><tr>{head}</tr></table>
-{''.join(body)}
+<table class="top"><tr><td><table class="g">{cols}{top}</table></td>
+<td style="width:28mm; text-align:left">{img}</td></tr></table>
+<table class="g">{cols}{body}</table>
+<div class="pg">صفحة {n} من {len(chunks)}</div>
 </body></html>""")
 	return out
 
@@ -874,82 +1115,77 @@ def to_png(name: str) -> list[bytes]:
 
 
 def to_xlsx(name: str) -> bytes:
-	"""The workbook WAFY imports (spec 7): the daily sheet first, right to
-	left, plain values only; the checks sheet with formulas for the sender;
-	instructions; and the hidden identity, map and catalogue sheets."""
+	"""The workbook WAFY imports (spec 7 and layout L1): the daily sheet
+	first, right to left, plain values only, every field in its L1 cell; the
+	checks sheet with formulas for the sender; instructions; and the hidden
+	identity, map and catalogue sheets."""
 	from openpyxl import Workbook
 	from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
-	from openpyxl.utils import get_column_letter
 	doc = frappe.get_doc("Hotel Daily", name)
-	values = _values(doc)
+	lay, grid, values = _grid(doc)
 	wb = Workbook()
 	ws = wb.active
-	ws.title = "اليومية"
+	ws.title = SHEET["name"]
 	ws.sheet_view.rightToLeft = True
 	thin = Side(style="thin", color="000000")
 	box = Border(left=thin, right=thin, top=thin, bottom=thin)
-	grey = PatternFill("solid", fgColor="D9D9D9")
-	bold = Font(bold=True)
-	cell_of = {}
-	r = 1
-	ws.cell(r, 1, AR["title"]).font = Font(bold=True, size=14)
-	ws.cell(r, 6, f"{AR['print']}: {_short(doc)}")
-	r += 1
-	for i, (a, b) in enumerate(_identity(doc, values)):
-		c = ws.cell(r, 1 + i, f"{a}: {b}")
+	grey = PatternFill("solid", fgColor=SHEET["header_fill"])
+	ws.column_dimensions["A"].width = 9
+	ws.column_dimensions["B"].width = 20
+	for c in COLS[2:]:
+		ws.column_dimensions[c].width = 9
+	for r in range(1, lay["last_row"] + 1):
+		ws.row_dimensions[r].height = SHEET["row_height_pt"]
+	titles = {f"A{_split(c)[1]}" for c, t in lay["labels"] if t in SEC}
+	for ref, (text, key, kind) in grid.items():
+		c = ws[ref]
+		if kind == "label":
+			c.value = text
+			c.font = Font(name="Arial", size=SHEET["header_pt"], bold=True)
+			if ref in titles or ref.startswith("A1"):
+				c.fill = grey
+		else:
+			val = _id_value(doc, values, key) if kind == "id" else values.get(key, (None, kind))[0]
+			if val is not None and kind in ("int",):
+				c.value = int(val)
+			elif val is not None and kind == "minor":
+				c.value = round(int(val) / 100, 2)
+				c.number_format = "0.00"
+			elif val is not None:
+				c.value = str(val)
+			c.font = Font(name="Arial", size=SHEET["value_pt"])
 		c.border = box
-	r += 2
-	for title, heads, rows in _layout(values):
-		ws.cell(r, 1, title).font = bold
-		ws.cell(r, 1).fill = grey
-		r += 1
-		for j, h in enumerate(heads, start=1):
-			c = ws.cell(r, j, h)
-			c.font, c.fill, c.border = bold, grey, box
-			c.alignment = Alignment(horizontal="center", wrap_text=True)
-		r += 1
-		for row in rows:
-			for j, (text, key) in enumerate(row, start=1):
-				c = ws.cell(r, j)
-				c.border = box
-				if key:
-					val, t = values.get(key, (None, "int"))
-					if val is not None and t in ("int", "minor"):
-						c.value = int(val)
-					elif val is not None:
-						c.value = str(val)
-					cell_of[key] = f"{get_column_letter(j)}{r}"
-				else:
-					c.value = text
-			r += 1
-		r += 1
-	for j in range(1, 16):
-		ws.column_dimensions[get_column_letter(j)].width = 14
-	# keys the layout does not print (identity, totals) still get a cell, beside the sheet
-	extra_col = 18
-	r2 = 1
-	ws.cell(r2, extra_col, "المعرف").font = bold
-	ws.cell(r2, extra_col + 1, "القيمة").font = bold
-	for key in values:
-		if key in cell_of:
-			continue
-		r2 += 1
-		val, t = values[key]
-		ws.cell(r2, extra_col, key)
-		c = ws.cell(r2, extra_col + 1, int(val) if (val is not None and t in ("int", "minor")) else val)
-		cell_of[key] = f"{get_column_letter(extra_col + 1)}{r2}"
-	tot = totals(values)
-	for key, val in tot.items():
-		r2 += 1
-		ws.cell(r2, extra_col, key)
-		ws.cell(r2, extra_col + 1, val)
-		cell_of[key] = f"{get_column_letter(extra_col + 1)}{r2}"
+		c.alignment = Alignment(horizontal="center", vertical="center")
+	for r in titles:
+		ws[r].fill = grey
+	for m in lay["merges"]:
+		ws.merge_cells(m)
+	ws.print_title_rows = SHEET["print_title_rows"]
+	ws.page_setup.orientation = "landscape"
+	ws.page_setup.paperSize = ws.PAPERSIZE_A4
+	ws.page_setup.fitToWidth = 1
+	ws.page_setup.fitToHeight = 0
+	ws.sheet_properties.pageSetUpPr.fitToPage = True
+	ws.oddFooter.center.text = SHEET["footer_center"]
+	qr = qr_payload(doc)
+	if qr:
+		try:
+			import pyqrcode
+			from openpyxl.drawing.image import Image
+			buf = io.BytesIO()
+			pyqrcode.create(qr, error="M", encoding="utf-8").png(buf, scale=4, quiet_zone=2)
+			buf.seek(0)
+			img = Image(buf)
+			img.width = img.height = 96  # about 25 mm
+			ws.add_image(img, SHEET["qr_anchor"])
+		except Exception:
+			frappe.log_error(title=f"Hotel daily QR image failed: {name}")
 	# the sender's checks: formulas, never read by WAFY
+	cell_of = {k: c for k, c, _t in lay["fields"]}
 	chk = wb.create_sheet("مراجعة")
 	chk.sheet_view.rightToLeft = True
 	chk.append(["الشرط", "النتيجة"])
-	types = sorted({k.split(".", 2)[2] for k in values if k.startswith("RM.PHY.")})
-	for t in types:
+	for t, _n in sorted(_meta(doc).get("types") or []):
 		ref = lambda x: f"'اليومية'!{cell_of[f'RM.{x}.{t}']}"
 		chk.append([f"{t}: الفعلية = الطاقة + خارج الخدمة", f"={ref('PHY')}={ref('CAP')}+{ref('OOO')}"])
 		chk.append([f"{t}: الطاقة = المشغول + خارج البيع + الحجب + VIP + الشاغرة",
@@ -957,32 +1193,36 @@ def to_xlsx(name: str) -> bytes:
 	ins = wb.create_sheet("تعليمات")
 	ins.sheet_view.rightToLeft = True
 	for line in ("هذه اليومية صادرة من KAMRA من لقطة إقفال التدقيق الليلي، ولا تُعدل يدويًا.",
-	             "الخانة الفارغة مجهولة، والصفر صفر.",
+	             "الخانة الفارغة مجهولة، والصفر صفر. المبالغ بالجنيه بكسرين.",
 	             "أي تصحيح بعد الإقفال يصدر مراجعة جديدة معتمدة برقم أعلى، والأصل محفوظ.",
 	             "لا تحمل اليومية أسماء نزلاء أو متدربين ولا أرقام هوية ولا أرقام غرف."):
 		ins.append([line])
 	idw = wb.create_sheet("_id")
-	for key in sorted(k for k in values if k.startswith("ID.")):
-		idw.append([key, _shown(values, key) if values[key][0] is not None else None])
+	for key in ("ID.FORMAT", "ID.VERSION", "ID.SPEC_REV", "ID.HOTEL", "ID.HOTEL_NAME", "ID.BUSINESS_DATE",
+	            "ID.REPORT_DATE", "ID.DAILY_NO", "ID.DAILY_CODE", "ID.REVISION", "ID.CATALOG_REV", "ID.CLOSED_AT",
+	            "ID.ISSUED_AT", "ID.SOURCE"):
+		val = values.get(key, (None,))[0]
+		idw.append([key, None if val is None else str(val)])
+	idw.append(["ID.PAGES", str(len(pages(name)))])
 	idw.append(["ID.HASH", doc.hash])
 	idw.append(["ID.HASH_N", doc.hash_n])
-	idw.append(["ID.PAGES", len(pages(name))])
+	idw.append(["ID.LAYOUT", lay["layout"]])
 	idw.sheet_state = "veryHidden"
 	mp = wb.create_sheet("_map")
 	mp.append(["id", "cell", "type"])
-	for key, (val, t) in values.items():
-		if key.startswith("ID.") and key not in IN_HASH:
-			continue
-		mp.append([key, cell_of[key], t])
+	for key, c, kind in lay["fields"]:
+		mp.append([key, c, kind])
 	mp.sheet_state = "veryHidden"
 	cat = wb.create_sheet("_catalog")
 	cat.append(["kind", "wafy", "kamra", "detail"])
-	for rt in _type_codes(doc.property).values():
-		cat.append(["room_type", rt.code if rt.mapped else None, rt.local, rt.label])
-	for k in sorted({k.split(".")[3] for k in values if k.startswith("CAT.R.")}):
-		cat.append(["category", k, k, None])
-	for k in sorted({k.split(".", 2)[2] for k in values if k.startswith("CT.CAT.")}):
-		cat.append(["account", k, k, None])
+	meta = _meta(doc)
+	for code, name_ in meta.get("types") or []:
+		local = (meta.get("local") or {}).get(code, code)
+		cat.append(["room_type", code if code in (meta.get("mapped") or []) else None, local, name_])
+	for code, label, kind in meta.get("cats") or []:
+		cat.append(["category", code, code, f"{label} ({kind})"])
+	for code, name_ in meta.get("accounts") or []:
+		cat.append(["account", code, code, name_])
 	cat.append(["catalog_rev", values.get("ID.CATALOG_REV", (None,))[0], None, None])
 	cat.sheet_state = "veryHidden"
 	buf = io.BytesIO()
@@ -999,7 +1239,10 @@ def read_xlsx(content: bytes) -> dict:
 	out = {}
 	for row in wb["_map"].iter_rows(min_row=2, values_only=True):
 		key, cell, t = row
-		out[key] = (ws[cell].value, t)
+		val = ws[cell].value
+		if t == "minor" and val is not None:
+			val = int(round(float(val) * 100))
+		out[key] = (val, t)
 	return out
 
 

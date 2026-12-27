@@ -6,6 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "room_type",
+  "occupancy",
   "meal_plan_code",
   "accommodation_rate",
   "meal_rate"
@@ -17,6 +18,13 @@
    "label": "Room type",
    "options": "Room Type",
    "in_list_view": 1
+  },
+  {
+   "fieldname": "occupancy",
+   "fieldtype": "Int",
+   "label": "Persons in room",
+   "in_list_view": 1,
+   "description": "Blank: this price is for each person whatever the number sharing the room. Set it only when the contract prices the person by how many share the room."
   },
   {
    "fieldname": "meal_plan_code",

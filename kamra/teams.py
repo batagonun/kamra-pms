@@ -234,7 +234,8 @@ def save_contract(data) -> str:
 	if "rates" in d:
 		doc.set("rates", [])
 		for r in d.get("rates") or []:
-			doc.append("rates", {"room_type": r.get("room_type"), "meal_plan_code": r.get("meal_plan_code"),
+			doc.append("rates", {"room_type": r.get("room_type"), "occupancy": cint(r.get("occupancy")) or None,
+			                     "meal_plan_code": r.get("meal_plan_code"),
 			                     "accommodation_rate": flt(r.get("accommodation_rate")),
 			                     "meal_rate": flt(r.get("meal_rate"))})
 	if getdate(doc.valid_to) < getdate(doc.valid_from):
@@ -251,7 +252,8 @@ def _contract_snapshot(doc) -> dict:
 	return {"pricing_basis": doc.pricing_basis, "exemption_scope": doc.exemption_scope,
 	        "night_rule": doc.night_rule, "lump_sum_amount": flt(doc.lump_sum_amount),
 	        "lump_sum_holiday_rule": doc.lump_sum_holiday_rule, "day_rule": doc.day_rule,
-	        "rates": [{"room_type": r.room_type, "meal_plan_code": r.meal_plan_code,
+	        "rates": [{"room_type": r.room_type, "occupancy": cint(r.occupancy) or None,
+	                   "meal_plan_code": r.meal_plan_code,
 	                   "accommodation_rate": flt(r.accommodation_rate), "meal_rate": flt(r.meal_rate)}
 	                  for r in doc.rates]}
 
@@ -270,6 +272,15 @@ def missing_terms(doc) -> list[str]:
 	if basis in ("Per person per night", "Per person per day", "Per room per night"):
 		if not any(flt(r.accommodation_rate) > 0 or flt(r.meal_rate) > 0 for r in doc.rates):
 			out.append(_("the contract prices"))
+	seen = set()
+	for r in doc.rates:
+		key = (r.room_type or "", cint(r.occupancy))
+		if key in seen:
+			out.append(_("one price only for each room type and number of persons (two rows say {0})").format(
+				" / ".join(str(x) for x in key if x) or _("every room type")))
+		seen.add(key)
+		if cint(r.occupancy) and basis not in ("Per person per night", "Per person per day"):
+			out.append(_("a price by the number of persons only on a per-person contract"))
 	if basis == "Per person per day" and not doc.day_rule:
 		out.append(_("which days a per-day price counts"))
 	if basis == "Lump sum":
@@ -320,7 +331,8 @@ def contracts(property: str | None = None) -> list:
 		if allowed is not None and r.property not in allowed:
 			continue
 		doc = frappe.get_doc("Group Contract", r.name)
-		r.rates = [{"room_type": x.room_type, "accommodation_rate": flt(x.accommodation_rate),
+		r.rates = [{"room_type": x.room_type, "occupancy": cint(x.occupancy) or None,
+		            "accommodation_rate": flt(x.accommodation_rate),
 		            "meal_rate": flt(x.meal_rate), "meal_plan_code": x.meal_plan_code} for x in doc.rates]
 		r.missing = missing_terms(doc) if doc.status == "Draft" else []
 		r.holidays = frappe.get_all("Contract Holiday", filters={"group_contract": r.name}, fields=[
@@ -665,23 +677,55 @@ def _check_room(m, room: str, ignore: str | None = None) -> None:
 			             title=_("Room full"))
 
 
-def _rate_row(contract, room_type: str | None):
+def _rate_row(contract, room_type: str | None, persons: int | None = None):
 	"""The contract's price for the room type: its own row, or the row the
 	contract gives for every room type. Never another type's price (review of
-	27 Dec 2026, 2.3): a room type the contract does not price is refused."""
+	27 Dec 2026, 2.3): a room type the contract does not price is refused.
+
+	A training team's contract prices the person in the room (Batagonun, 27
+	Dec 2026). Where the contract also prices by how many share the room, the
+	row for that number is taken; persons is the number listed in the room
+	that night, so a trainee who has not come does not change the others'
+	price. persons None only asks whether the type is priced at all."""
 	if contract.pricing_basis == "Lump sum":
 		return frappe._dict(accommodation_rate=0, meal_rate=0)
 	rows = contract.rates or []
-	for r in rows:
-		if r.room_type and r.room_type == room_type:
-			return r
-	for r in rows:
-		if not r.room_type:
-			return r
+	order = [(room_type, persons), (room_type, 0), ("", persons), ("", 0)] if persons else []
+	for want_type, want_occ in order:
+		for r in rows:
+			if (r.room_type or "") == (want_type or "") and cint(r.occupancy) == want_occ:
+				if want_type or not r.room_type:
+					return r
+	if persons is None:
+		for r in rows:
+			if r.room_type and r.room_type == room_type:
+				return r
+		for r in rows:
+			if not r.room_type:
+				return r
+	code = frappe.db.get_value("Room Type", room_type, "room_type_code") or room_type
+	if persons and any(cint(r.occupancy) for r in rows):
+		frappe.throw(_("Contract {0} has no price for {1} persons in room type {2}. Add it to a new contract, "
+		               "or change the rooming.").format(contract.name, persons, code), title=_("No contract price"))
 	frappe.throw(_("Contract {0} has no price for room type {1}. Add it to a new contract, or put the "
-	               "trainee in a room type the contract prices.").format(
-		contract.name, frappe.db.get_value("Room Type", room_type, "room_type_code") or room_type),
+	               "trainee in a room type the contract prices.").format(contract.name, code),
 		title=_("No contract price"))
+
+
+def _by_persons(contract) -> bool:
+	return any(cint(r.occupancy) for r in contract.rates or [])
+
+
+def _listed_in(reservation: str | None, night) -> int | None:
+	"""How many trainees the rooming list puts in the room that night."""
+	if not reservation:
+		return None
+	return sum(1 for m in _room_members(reservation) if m.status != "Cancelled" and _counts(m, night, planned=True)) or None
+
+
+def _night_price(contract, room_type, reservation, night):
+	persons = _listed_in(reservation, night) if _by_persons(contract) else None
+	return _rate_row(contract, room_type, persons)
 
 
 def _meal_plan(contract, property: str) -> str | None:
@@ -728,6 +772,7 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 	exempt = exempt_nights(contract, gb.team, res.check_in_date, res.check_out_date)
 	rate = _rate_row(contract, res.room_type)
 	acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
+	by_persons = _by_persons(contract)
 	full = contract.exemption_scope == "Full package"
 	old = {str(r.stay_date): r for r in res.get("night_rates") or []}
 	rows = []
@@ -739,6 +784,10 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 			continue
 		n = sum(1 for m in members if _counts(m, night))
 		basis = contract.pricing_basis
+		if by_persons and basis != "Lump sum":
+			listed_now = sum(1 for m in members if _counts(m, night, planned=True))
+			rate = _rate_row(contract, res.room_type, listed_now or None)
+			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 		# a room priced as a room: whether it is billed does not depend on a
 		# trainee's arrival until management decides it (open question, 27 Dec)
 		listed = sum(1 for m in members if _counts(m, night, planned=True)) if basis == "Per room per night" else n
@@ -1291,7 +1340,7 @@ def contract_billing(group_booking: str) -> dict:
 			if res and basis != "Per room per night":
 				per_res.setdefault(res, set()).add(n)
 			if basis in ("Per person per night", "Per room per night"):
-				rate = _rate_row(c, rt) if res else _rate_row(c, frappe.db.get_value(
+				rate = _night_price(c, rt, res, n) if res else _rate_row(c, frappe.db.get_value(
 					"Room", m.room, "room_type") if m.room else None) if basis != "Lump sum" else None
 				acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 				if basis == "Per person per night":
@@ -1301,9 +1350,9 @@ def contract_billing(group_booking: str) -> dict:
 					ref += meal
 					ex += (meal if full else 0) if n in exempt else 0
 		if basis == "Per person per day":
-			rt = _night_room(m, nights[0])[1] if nights else (
-				frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
-			rate = _rate_row(c, rt)
+			first = _night_room(m, nights[0]) if nights else (None, None)
+			rt = first[1] or (frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
+			rate = _night_price(c, rt, first[0], nights[0]) if nights else _rate_row(c, rt)
 			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 			last = getdate(m.departure_date)
 			if c.day_rule == "Every day present, arrival day only":
@@ -1370,9 +1419,10 @@ def member_billing(member: str) -> dict:
 	nights = [n for n in _nights(m.arrival_date, m.departure_date) if _counts(m, n)]
 	due = 0.0
 	for n in nights:
-		rt = _night_room(m, n)[1] or (frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
+		res_n, rt = _night_room(m, n)
+		rt = rt or (frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
 		if c.pricing_basis == "Per person per night":
-			rate = _rate_row(c, rt)
+			rate = _night_price(c, rt, res_n, n)
 			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 			due += 0 if (n in exempt and full) else (meal if n in exempt else acc + meal)
 	return {"member": member, "team": gb.team, "group_booking": gb.name, "contract": c.name,
