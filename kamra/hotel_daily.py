@@ -530,9 +530,17 @@ def complete(values: dict, catalog: dict) -> dict:
 		if k in fields:
 			out[k] = (val, "int")
 	extra = sorted(k for k in out if k not in fields and not k.startswith("ID."))
-	if extra:  # never dropped: the catalogue missed them, so the daily says so
-		frappe.log_error(title="Hotel daily fields outside layout L1", message=", ".join(extra))
+	catalog["outside_layout"] = extra
+	if extra:  # never dropped: the layout has no cell for them, so every output says so
+		frappe.log_error(title="Hotel daily fields outside the layout", message=", ".join(extra))
 	return out
+
+
+def outside_layout(doc) -> list[str]:
+	"""Fields the snapshot holds that the sheet has no cell for (house use or
+	complimentary on a category, until layout L2 gives them one). WAFY's
+	fingerprint of the file then differs from KAMRA's: the outputs say so."""
+	return list(_meta(doc).get("outside_layout") or [])
 
 
 def checks(values: dict) -> list[str]:
@@ -1105,6 +1113,10 @@ def pages(name: str) -> list[str]:
 	if qr:
 		from kamra.eta import qr_svg_data_uri
 		img = f'<img class="qr" alt="QR" data-qr="{html.escape(qr)}" src="{qr_svg_data_uri(qr)}">'
+	gap = outside_layout(doc)
+	warn = (f'<div class="warn">تنبيه: في هذه اليومية {len(gap)} حقلًا لا خانة لها في التخطيط '
+	        f'{html.escape(lay["layout"])} (H.U أو مجانية على فئة)، فلا تطابق بصمة الملف بصمة KAMRA: '
+	        f'<span dir="ltr">{html.escape(", ".join(gap))}</span></div>') if gap else ""
 	out = []
 	colw = [9, 20] + [9] * 11
 	cols = "".join(f'<col style="width:{w / sum(colw) * 100:.2f}%">' for w in colw)
@@ -1127,11 +1139,12 @@ table.top {{ width: 100%; border-collapse: collapse; }}
 table.top td {{ border: none; vertical-align: top; }}
 img.qr {{ width: 25mm; height: 25mm; }}
 .pg {{ font-size: 10pt; text-align: center; margin-top: 2mm; }}
+.warn {{ font-size: 9pt; font-weight: bold; border: 0.6pt solid #000; padding: 1mm; margin-top: 2mm; }}
 </style></head><body>
 <table class="top"><tr><td><table class="g">{cols}{top}</table></td>
 <td style="width:28mm; text-align:left">{img}</td></tr></table>
 <table class="g">{cols}{body}</table>
-<div class="pg">صفحة {n} من {len(chunks)}</div>
+{warn}<div class="pg">صفحة {n} من {len(chunks)}</div>
 </body></html>""")
 	return out
 
@@ -1273,6 +1286,12 @@ def to_xlsx(name: str) -> bytes:
 	             "أي تصحيح بعد الإقفال يصدر مراجعة جديدة معتمدة برقم أعلى، والأصل محفوظ.",
 	             "لا تحمل اليومية أسماء نزلاء أو متدربين ولا أرقام هوية ولا أرقام غرف."):
 		ins.append([line])
+	gap = outside_layout(doc)
+	if gap:
+		ins.append([f"تنبيه: {len(gap)} حقلًا في لقطة KAMRA لا خانة لها في التخطيط {lay['layout']} "
+		            "(H.U أو مجانية على فئة)، فبصمة الملف لا تطابق بصمة KAMRA. لا تُحفظ دون تأكيد."])
+		for k in gap:
+			ins.append([k, values.get(k, (None,))[0]])
 	idw = wb.create_sheet("_id")
 	for key in ("ID.FORMAT", "ID.VERSION", "ID.SPEC_REV", "ID.HOTEL", "ID.HOTEL_NAME", "ID.BUSINESS_DATE",
 	            "ID.REPORT_DATE", "ID.DAILY_NO", "ID.DAILY_CODE", "ID.REVISION", "ID.CATALOG_REV", "ID.CLOSED_AT",
@@ -1294,7 +1313,7 @@ def to_xlsx(name: str) -> bytes:
 	meta = _meta(doc)
 	for code, label in meta.get("types") or []:
 		local = (meta.get("local") or {}).get(code, code)
-		cap = values.get(f"RM.CAP.{code}", (None,))[0]
+		cap = values.get(f"RM.PHY.{code}", (None,))[0]  # the physical rooms (agreed with WAFY, 27 Dec)
 		cat.append(["TYPE", code if code in (meta.get("mapped") or []) else None, local, label, None, cap])
 	for code, label, kind in meta.get("cats") or []:
 		cat.append(["CAT", code, code, label.rsplit(" ", 1)[0] if label.endswith(" " + code) else label,
