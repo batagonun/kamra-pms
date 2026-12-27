@@ -36,12 +36,16 @@ async function as(user) {
 }
 
 const status = (page, code) => page.getByTestId(`category-status-${code}`)
+// the list reloads after each step: wait until a cell reads what it should
+async function reads(page, testId, text) {
+  await page.getByTestId(testId).filter({ hasText: text }).waitFor({ timeout: 20000 })
+}
 
 async function withReason(page, button, reason) {
   await page.getByTestId(button).click()
   await page.getByTestId("category-reason-input").fill(reason)
   await page.getByTestId("category-reason-confirm").click()
-  await page.getByTestId("category-note").waitFor()
+  await page.getByTestId("category-reason").waitFor({ state: "detached" })
 }
 
 async function propose(page, code, name) {
@@ -59,7 +63,7 @@ try {
   // the first person adds two categories: both start proposed
   const admin = await as(ADMIN)
   await propose(admin.page, CODE, "UI retired staff")
-  if (!(await status(admin.page, CODE).innerText()).includes("Proposed")) throw new Error("not proposed")
+  await reads(admin.page, `category-status-${CODE}`, "Proposed")
   ok("added from the screen, proposed")
   await propose(admin.page, SPARE, "UI never used")
   await admin.page.screenshot({ path: `${SHOTS}/1-proposed.png`, fullPage: true })
@@ -75,26 +79,26 @@ try {
   const finance = await as(FINANCE)
   await finance.page.getByTestId(`category-approve-${CODE}`).click()
   await finance.page.getByTestId("category-note").waitFor()
-  if (!(await status(finance.page, CODE).innerText()).includes("Approved")) throw new Error("not approved")
+  await reads(finance.page, `category-status-${CODE}`, "Approved")
   ok("approved by a second person")
 
   // the first person stops it at this hotel, then everywhere, then enables it again
   await admin.page.reload()
   await admin.page.getByTestId(`category-row-${CODE}`).waitFor()
   await withReason(admin.page, `category-hotel-off-${CODE}`, "UI: not at this hotel")
-  const here = await admin.page.getByTestId(`category-here-${CODE}`).innerText()
-  if (!here.includes(HOTEL)) throw new Error("still sold here: " + here)
+  await reads(admin.page, `category-here-${CODE}`, HOTEL)
   ok("disabled at one hotel")
   await withReason(admin.page, `category-disable-${CODE}`, "UI: paused")
-  if (!(await status(admin.page, CODE).innerText()).includes("Disabled")) throw new Error("not disabled")
+  await reads(admin.page, `category-status-${CODE}`, "Disabled")
   ok("disabled at every hotel")
   await withReason(admin.page, `category-enable-${CODE}`, "UI: back")
-  if (!(await status(admin.page, CODE).innerText()).includes("Approved")) throw new Error("not enabled")
+  await reads(admin.page, `category-status-${CODE}`, "Approved")
   ok("enabled again")
 
   // its history, then the unused one deleted
   await admin.page.getByTestId(`category-history-${CODE}`).click()
   await admin.page.getByTestId("category-history").waitFor()
+  await admin.page.getByTestId("category-history-row").nth(4).waitFor({ timeout: 20000 })
   const rows = await admin.page.getByTestId("category-history-row").count()
   if (rows < 5) throw new Error(`history has ${rows} rows`)
   ok(`history shows ${rows} steps`)
