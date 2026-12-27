@@ -57,7 +57,7 @@ def _nights(property: str, date: str) -> list:
 		       nr.components, nr.rate, nr.meal_amount, nr.reference_minor,
 		       nr.agreed_minor, nr.approved_minor, nr.base_minor,
 		       nr.policy_discount_minor, nr.exception_discount_minor,
-		       v.version_no, v.decision_ref, v.contract_party, v.price_source,
+		       v.version_no, v.decision_ref, v.contract_party, v.price_source, v.exception_reason,
 		       pex.decision_ref AS exception_ref
 		FROM `tabReservation Night Rate` nr
 		JOIN `tabReservation` r ON r.name = nr.parent
@@ -93,7 +93,7 @@ def _approval_ref(n) -> str | None:
 	least, as the contract asks; anything shorter is no number."""
 	ref = (n.exception_ref or "").strip()
 	if not ref and n.price_source == "Local exception":
-		ref = (n.decision_ref or "").strip()
+		ref = (n.exception_reason or "").split(":")[0].strip()
 	return ref if len(ref) >= 3 else None
 
 

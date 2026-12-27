@@ -1,0 +1,175 @@
+{
+ "source": "WAFY's own pricing engine (Studio/PricingEngine.cs) at batagonun/batagonun-wafy wafy-platform commit cb3406e, built with .NET 8 and run on a fresh synthetic SQLite database by KAMRA's harness (SharedCases.cs, kept with the test results in the project files). WAFY's code was not changed. Generated 27 Dec 2026.",
+ "refusal_map": {
+  "CONTRACT_PARTY": [
+   "E_ACCOUNT"
+  ],
+  "CONTRACT_DATES": [
+   "E_NO_VERSION"
+  ],
+  "NO_BASE_PRICE": [
+   "E_NO_VERSION"
+  ],
+  "BASE_MISMATCH": [
+   "E_NO_PLAN"
+  ]
+ },
+ "not_run_in_wafy": {
+  "derivation-loop": "WAFY's tables cannot hold a loop: a version names an existing parent, so the case cannot be set up there."
+ },
+ "results": {
+  "ref-A-PO": {
+   "ok": true,
+   "party_room": 150000,
+   "accommodation": 120000,
+   "meals": 30000,
+   "discount": 0,
+   "meal_discount": 0,
+   "reference": 150000,
+   "price_status": "reference"
+  },
+  "ref-B-PO": {
+   "ok": true,
+   "party_room": 196000,
+   "accommodation": 160000,
+   "meals": 36000,
+   "discount": 0,
+   "meal_discount": 0,
+   "reference": 196000,
+   "price_status": "reference"
+  },
+  "ref-A-GAF": {
+   "ok": true,
+   "party_room": 150000,
+   "accommodation": 120000,
+   "meals": 30000,
+   "discount": 0,
+   "meal_discount": 0,
+   "reference": 150000,
+   "price_status": "reference"
+  },
+  "ref-B-GAF": {
+   "ok": true,
+   "party_room": 196000,
+   "accommodation": 160000,
+   "meals": 36000,
+   "discount": 0,
+   "meal_discount": 0,
+   "reference": 196000,
+   "price_status": "reference"
+  },
+  "ref-A-RPO-ACC": {
+   "ok": true,
+   "party_room": 126000,
+   "accommodation": 120000,
+   "meals": 30000,
+   "discount": -24000,
+   "meal_discount": 0,
+   "reference": 126000,
+   "price_status": "reference",
+   "extras": 35000,
+   "extras_steps_ok": true
+  },
+  "ref-B-RPO-ACC": {
+   "ok": true,
+   "party_room": 164000,
+   "accommodation": 160000,
+   "meals": 36000,
+   "discount": -32000,
+   "meal_discount": 0,
+   "reference": 164000,
+   "price_status": "reference",
+   "extras": 35000,
+   "extras_steps_ok": true
+  },
+  "ref-A-RPO-PKG": {
+   "ok": true,
+   "party_room": 120000,
+   "accommodation": 120000,
+   "meals": 30000,
+   "discount": -30000,
+   "meal_discount": -6000,
+   "reference": 120000,
+   "price_status": "reference",
+   "extras": 35000,
+   "extras_steps_ok": true
+  },
+  "ref-B-RPO-PKG": {
+   "ok": true,
+   "party_room": 156800,
+   "accommodation": 160000,
+   "meals": 36000,
+   "discount": -39200,
+   "meal_discount": -7200,
+   "reference": 156800,
+   "price_status": "reference"
+  },
+  "ref-A-RPO-extras-on": {
+   "ok": true,
+   "party_room": 126000,
+   "accommodation": 120000,
+   "meals": 30000,
+   "discount": -24000,
+   "meal_discount": 0,
+   "reference": 126000,
+   "price_status": "reference",
+   "extras": 28000,
+   "infant": 2000,
+   "extras_steps_ok": true
+  },
+  "round-half-away": {
+   "ok": true,
+   "party_room": 80001,
+   "accommodation": 100001,
+   "meals": 0,
+   "discount": -20000,
+   "meal_discount": 0,
+   "reference": 80001,
+   "price_status": "reference"
+  },
+  "contract-with-party": {
+   "ok": true,
+   "party_room": 180000,
+   "accommodation": 110000,
+   "meals": 70000,
+   "discount": 0,
+   "meal_discount": 0,
+   "reference": 180000,
+   "price_status": "reference"
+  },
+  "contract-without-party": {
+   "ok": false,
+   "code": "E_ACCOUNT",
+   "error": "الخطة TA-NILE-HB تعاقدية ولا تُستخدم دون الجهة المستحقة لها"
+  },
+  "contract-out-of-dates": {
+   "ok": false,
+   "code": "E_NO_VERSION",
+   "error": "ليلة 2027-07-01: لا إصدار منشور ساري للخطة TA-NILE-HB"
+  },
+  "no-po-price-no-rpo": {
+   "ok": false,
+   "code": "E_NO_VERSION",
+   "error": "ليلة 2027-03-01: لا إصدار منشور ساري للخطة RPO-BB"
+  },
+  "cross-hotel-base": {
+   "ok": false,
+   "code": "E_NO_PLAN",
+   "error": "لا خطة سعر نشطة بهذا الكود في هذه المنشأة"
+  },
+  "round-per-component-total": {
+   "ok": true,
+   "party_room": 104005,
+   "accommodation": 100000,
+   "meals": 30006,
+   "discount": -26001,
+   "meal_discount": -6001,
+   "reference": 104005,
+   "price_status": "reference"
+  }
+ },
+ "setup": {
+  "no-po-price-no-rpo": "refused at publication: parent version must be approved and cover the period",
+  "cross-hotel-base": "refused at publication: plan breaks the category pricing policy"
+ }
+}

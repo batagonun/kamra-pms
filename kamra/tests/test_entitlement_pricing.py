@@ -99,3 +99,33 @@ def test_the_layers_stay_apart():
 		"reference_price": 150000, "agreed_price": 126000, "approved_price": None,
 		"posted_amount": None, "price_status": "needs_approval"}
 	assert price_layers(126000, 126000, 126000)["price_status"] == "approved"
+
+
+WAFY = json.loads((Path(__file__).parent / "fixtures" / "shared_cases_wafy_engine.json")
+                  .read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=[c["id"] for c in CASES["cases"]])
+def test_wafy_engine_gives_the_same_numbers(case):
+	"""Each shared case as WAFY's own engine priced it (the fixture's source):
+	the same piasters, the same layers, or a refusal on both sides."""
+	if case["id"] in WAFY["not_run_in_wafy"]:
+		pytest.skip(WAFY["not_run_in_wafy"][case["id"]])
+	got = WAFY["results"][case["id"]]
+	v = VERSIONS[case["version"]]
+	if "refused" in case:
+		assert got["ok"] is False
+		assert got["code"] in WAFY["refusal_map"][case["refused"]]
+		return
+	assert got["ok"] is True
+	p = price_night(v, VERSIONS, tariff_of, case["night"], case.get("party"))
+	a = p.agreed
+	room = a.accommodation + sum(a.meals.values())
+	assert room == got["party_room"] == case["party_room"] if "party_room" in case else True
+	# WAFY's reference is what the category is due, as KAMRA's now is: RPO's
+	# own discount is no deviation
+	assert got["reference"] == room and got["price_status"] == "reference"
+	if "extras" in case:
+		assert a.extra_bed + a.child == got["extras"] == case["extras"]
+	if "infant" in case:
+		assert a.infant == got["infant"] == case["infant"]

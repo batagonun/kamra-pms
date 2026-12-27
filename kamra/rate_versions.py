@@ -193,9 +193,8 @@ def approve_as_exception(version: str, decision_ref: str, reason: str) -> dict:
 	doc = _doc(version)
 	if doc.status not in ("Reviewed", "Proposed"):
 		frappe.throw(_("Only a reviewed or proposed version is approved as an exception."))
-	if not (decision_ref or "").strip() or not (reason or "").strip():
+	if len((decision_ref or "").strip()) < 3 or not (reason or "").strip():
 		frappe.throw(_("A local exception needs its decision number and its reason."))
-	doc.decision_ref = doc.decision_ref or decision_ref.strip()
 	doc.exception_reason = f"{decision_ref.strip()}: {reason.strip()}"
 	_approve(doc, "Local exception" if authority(doc.property) == CENTRAL else None)
 	return {"version": doc.name, "status": doc.status, "price_source": doc.price_source}

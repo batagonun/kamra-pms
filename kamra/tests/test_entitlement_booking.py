@@ -229,7 +229,9 @@ class EntitlementBookingTestCase(EntitlementFixtures):
 		for night, (meal, version, agreed) in booked.items():
 			self.assertEqual((float(rows[night].meal_amount), rows[night].rate_plan_version,
 			                  rows[night].agreed_minor), (meal, version, agreed))
-		self.assertEqual(float(rows["2027-03-03"].meal_amount), 240.0)  # 300 less 20%
+		# the added night is priced from the version's frozen book: the meal
+		# price changed after approval does not reach it (review of 27 Dec)
+		self.assertEqual(float(rows["2027-03-03"].meal_amount), 160.0)  # 200 less 20%
 		self.assertEqual(round(sum(float(r.rate) + float(r.meal_amount) for r in res.night_rates), 2),
 		                 round(float(res.amount_before_tax), 2))
 

@@ -271,8 +271,8 @@ class PricePolicyTestCase(EntitlementFixtures):
 		self.assertEqual((len(out["received"]), out["conflicts"]), (2, []))
 		po, rpo = (frappe.get_doc("Rate Plan Version", n) for n in out["received"])
 		self.assertEqual((po.status, po.price_source, rpo.discount_bp), ("Received", "WAFY", 2000))
-		with self.assertRaises(frappe.ValidationError):  # nothing sells before activation
-			self.q("RPO")
+		# nothing sells under them before activation: the plan has no approved version yet
+		self.assertNotIn("entitlement", self.q("RPO")["nightly"][0])
 		with self.assertRaises(frappe.ValidationError):  # the base first
 			self.as_user(APP, activate, rpo.name)
 		self.as_user(APP, activate, po.name)
