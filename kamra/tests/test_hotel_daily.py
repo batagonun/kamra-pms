@@ -143,7 +143,12 @@ class HotelDailyTestCase(DailyFixtures):
 			f"HN={doc.hash_n}", f"HF={doc.hash}"]))
 		self.assertTrue(all("data-qr=" in p for p in pages))
 		self.assertEqual(values["ID.DAILY_CODE"][0], f"{self.ci[:4]}/{doc.daily_no:06d}")
-		self.assertTrue(hd.to_pdf(name).startswith(b"%PDF"))
+		pdf = hd.to_pdf(name)
+		self.assertTrue(pdf.startswith(b"%PDF"))
+		# the PDF has as many pages as the printed sheets, each numbered n of N
+		self.assertEqual(len(re.findall(rb"/Type\s*/Page[^s]", pdf)), len(pages))
+		# the fingerprint reads left to right, in the order of ID.HASH_N
+		self.assertTrue(all(f'dir="ltr" data-id="ID.HASH_N16">{short}<' in p for p in pages))
 		pngs = hd.to_png(name)
 		self.assertEqual(len(pngs), len(pages))
 		self.assertTrue(all(p.startswith(b"\x89PNG") for p in pngs))

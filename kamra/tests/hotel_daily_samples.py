@@ -1,5 +1,5 @@
 """Three synthetic hotels of different sizes, each with one closed night and
-its hotel daily (WAFY 04.2), written as XLSX, PDF and PNG for the WAFY side's
+its hotel daily (WAFY 04.4, layout L1), written as XLSX, PDF and PNG for the WAFY side's
 import test (acceptance test 10) and for the review. Run on a test site only:
 
     bench --site <test site> execute kamra.tests.hotel_daily_samples.build --kwargs "{'out': '/tmp/daily'}"
@@ -34,14 +34,18 @@ def _hotel(code, name, types):
 	from kamra.settings import clear_cache, write_kv
 	from kamra.tests.audit_fixtures import make_property, make_room, make_room_type
 	prop = make_property(f"SAMPLE {code}")
-	frappe.db.set_value("Property", prop, "property_name", name)
+	# prices include the service (12 %) and the tax (14 %), as Batagonun decided
+	frappe.db.set_value("Property", prop, {"property_name": name, "room_levy_label": "خدمة",
+	                                       "room_levy_percent": 12, "room_levy_basis": "Percent of room rate",
+	                                       "room_levy_taxable": 1, "rates_include_levy": 1,
+	                                       "rates_include_tax": 1})
 	write_kv(prop, "central_property_code", code)
 	clear_cache()
 	rooms = {}
 	n = 100
 	for t, count in types.items():
 		rt = make_room_type(prop, t, base_price=1000, base_occupancy=2, adults_capacity=3 if t == "FAM" else 2)
-		frappe.db.set_value("Room Type", rt, "central_code", t)
+		frappe.db.set_value("Room Type", rt, {"central_code": t, "tax_percent": 14})
 		rooms[t] = (rt, [make_room(prop, rt, str(n + i)) for i in range(count)])
 		n += 100
 	frappe.defaults.set_global_default(f"kamra_catalog_rev:{prop}", "3")
@@ -155,7 +159,8 @@ def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
 		prop, rooms = _hotel(code, name, types)
 		_night(prop, rooms, plan, ci)
 		frappe.set_user(auditor)  # nosemgrep: frappe-setuser -- the night auditor's run
-		daily = hd.take_snapshot(prop, ci)
+		# a real close: the night audit after the business day, 02:30 the next morning
+		daily = hd.take_snapshot(prop, ci, closed_at=f"{add_days(ci, 1)} 02:30:00")
 		frappe.set_user(approver)  # nosemgrep: frappe-setuser -- the general manager approves
 		hd.approve_daily(daily)
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- sample build

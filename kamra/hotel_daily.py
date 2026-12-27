@@ -583,7 +583,7 @@ def _store(values: dict, catalog: dict | None = None) -> str:
 	return json.dumps(out, ensure_ascii=False)
 
 
-def take_snapshot(property: str, business_date: str, audit: str | None = None) -> str:
+def take_snapshot(property: str, business_date: str, audit: str | None = None, closed_at=None) -> str:
 	"""The night's daily, revision 1, taken once when the audit closes the
 	date. Called again (a second audit run, a retry) it returns the one it
 	took: the hotel, the date and the revision are unique."""
@@ -599,6 +599,9 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None) -
 	closed = now_datetime()
 	if audit:
 		closed = frappe.db.get_value("Night Audit Run", audit, "modified") or closed
+	elif closed_at:  # a sample or a back-filled date: the close as it happened
+		from frappe.utils import get_datetime
+		closed = get_datetime(closed_at)
 	user = frappe.session.user
 	values = build(property, business_date, no, 1, closed)
 	catalog = values.pop("__catalog__")[0]
@@ -980,6 +983,12 @@ def _shown(values: dict, key: str) -> str:
 	return str(val)
 
 
+# the basis codes stay as they are in the file; the printed page from L2 on
+# shows them in Arabic (proposal for the shared reference, 27 Dec 2026)
+BASIS_AR = {"reported": "كما رُحّل", "in_stay": "ضمن الإقامة", "contract_inclusive": "شامل بسعر العقد",
+            "split_inclusive": "مفصول من الشامل", "unknown": "غير معروف"}
+
+
 def _short(doc) -> str:
 	h = (doc.hash_n or "")[:16]
 	return " ".join(h[i:i + 4] for i in range(0, 16, 4)) if h else "—"
@@ -1020,7 +1029,10 @@ def _grid(doc):
 		val = _id_value(doc, values, key)
 		grid[c] = ("—" if val in (None, "") else str(val), key, "id")
 	for key, c, kind in lay["fields"]:
-		grid[c] = (_shown(values, key), key, kind)
+		shown = _shown(values, key)
+		if key.startswith("REV.BASIS.") and lay["layout"] != "L1":
+			shown = BASIS_AR.get(shown, shown)
+		grid[c] = (shown, key, kind)
 	return lay, grid, values
 
 
@@ -1061,13 +1073,15 @@ def pages(name: str) -> list[str]:
 			cls = "h" if (kind == "label" and r in heads) else ("l" if kind == "label" else "v")
 			attr = f' colspan="{cs}"' if cs > 1 else ""
 			attr += f' rowspan="{rs}"' if rs > 1 else ""
+			if text and text.isascii() and kind != "label":
+				attr += ' dir="ltr"'  # a code, a date or the fingerprint reads left to right
 			if key:
 				attr += f' data-id="{html.escape(key)}"'
 			cells.append(f'<td class="{cls}"{attr}>{html.escape(text or "")}</td>')
 		return "<tr>" + "".join(cells) + "</tr>"
 
 	body_rows = list(range(4, lay["last_row"] + 1))
-	per_page = 30
+	per_page = 21  # with the repeated identity, one A4 landscape page: the PDF and the PNG agree
 	chunks = []
 	i = 0
 	while i < len(body_rows):
@@ -1197,7 +1211,8 @@ def to_xlsx(name: str) -> bytes:
 				c.value = str(val)
 			c.font = Font(name="Arial", size=SHEET["value_pt"])
 		c.border = box
-		c.alignment = Alignment(horizontal="center", vertical="center")
+		ltr = isinstance(c.value, str) and c.value.isascii()
+		c.alignment = Alignment(horizontal="center", vertical="center", readingOrder=1 if ltr else 0)
 	for r in titles:
 		ws[r].fill = grey
 	for m in lay["merges"]:
