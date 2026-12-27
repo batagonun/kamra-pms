@@ -137,12 +137,18 @@ jobs:
           printf '%s\n' \
             'import frappe' \
             'frappe.set_user("Administrator")' \
-            'doc = frappe.get_doc("Reservation", frappe.get_all("Reservation", pluck="name")[0])' \
+            'r = frappe.get_all("Reservation", filters={"guest_name": ("like", "%MIG%")}, pluck="name") or frappe.get_all("Reservation", pluck="name", order_by="creation asc")' \
+            'doc = frappe.get_doc("Reservation", r[0])' \
             'doc.flags.ignore_version = True' \
             'doc.save(ignore_permissions=True)' \
             'print("MIG_ROLLBACK", doc.name, float(doc.amount_after_tax), [float(x.rate) for x in doc.night_rates])' \
             'g = frappe.get_all("Group Booking", filters={"group_name": "UI Signals course"}, pluck="name")' \
             'print("MIG_TEAM_STAY", len(g), frappe.db.count("Reservation", {"group_booking": g[0]}) if g else 0)' \
+            't = frappe.get_doc("Reservation", frappe.get_all("Reservation", filters={"group_booking": g[0]}, pluck="name")[0])' \
+            't.flags.ignore_version = True' \
+            'before = [float(x.rate) for x in t.night_rates]' \
+            't.save(ignore_permissions=True)' \
+            'print("MIG_TEAM_ROOM", before == [float(x.rate) for x in frappe.get_doc("Reservation", t.name).night_rates], sum(1 for x in before if x == 0))' \
             | bench --site test.localhost console | tee ../rollback.txt
           python3 - <<'PY'
           import re
@@ -151,5 +157,8 @@ jobs:
           assert b == r, ("rollback changed the booking", b, r)
           t = re.search(r"MIG_TEAM_STAY (\d+) (\d+)", open("../rollback.txt").read()).groups()
           assert t == ("1", "10"), ("the team's stay is not readable on develop", t)
+          k = re.search(r"MIG_TEAM_ROOM (\w+) (\d+)", open("../rollback.txt").read()).groups()
+          assert k == ("True", "6"), ("develop re-priced a team's room on save", k)
+          print("rollback: develop reads the team's stay and keeps its contract nights (6 not billed) on save")
           print("rollback checks passed: develop runs on the migrated site, the booking is as before")
           PY
