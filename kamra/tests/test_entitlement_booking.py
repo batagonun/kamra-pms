@@ -176,6 +176,23 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 		self.assertEqual(float(_plan_night_rate(self.prop, self.rt, self.plans["RPO"], CI)), 800.0)
 		self.assertIsNone(_plan_night_rate(self.prop, self.rt, self.plans["RPO"], "2028-01-05"))
 
+	def test_the_folio_posts_the_approved_night(self):
+		"""The night the folio bills is the night the version priced: room and
+		package meals at their discounted amounts."""
+		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-14/2027")
+		from kamra.folio import post_room_night
+		from kamra.tests.audit_fixtures import guest_folio, make_room
+		room = make_room(self.prop, self.rt, "201")
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                       meal_plan=self.meal, auto_price=1, status="Checked In",
+		                       room=room)
+		post_room_night(res, CI)
+		lines = frappe.get_all("Folio Charge", filters={"parent": guest_folio(res.name),
+		                                                "posting_date": CI},
+		                       fields=["charge_type", "amount"])
+		got = {r.charge_type: float(r.amount) for r in lines}
+		self.assertEqual((got.get("Room"), got.get("Meal Plan")), (800.0, 160.0))
+
 	def _account(self, name):
 		return frappe.get_doc({"doctype": "Corporate Account",
 		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}
