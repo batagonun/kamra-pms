@@ -575,7 +575,9 @@ def group_total(rows: list[dict], days: int) -> dict:
 	sold = sum(r["rooms_sold"] for r in rows)
 	one_currency = len({r["currency"] for r in rows}) <= 1
 	rev = sum(r["room_revenue"] for r in rows) if one_currency else None
-	n = rooms * days
+	# available room nights as each property's range_stats counted them
+	# (out of order taken off); rooms x days where a row predates that field
+	n = sum(r.get("available_room_nights", r["total_rooms"] * days) for r in rows)
 	return {"total_rooms": rooms, "rooms_sold": sold, "room_revenue": rev,
 	        "occupancy_pct": round(100 * sold / n, 1) if n else 0,
 	        "adr": None if rev is None else (round(rev / sold, 0) if sold else 0),

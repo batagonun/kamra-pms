@@ -23,6 +23,17 @@ def record_night(property: str, business_date: str, audit: str | None = None) ->
 		or_filters=[["housekeeping_status", "in", list(_NOT_SELLABLE)],
 		            ["service_status", "in", list(_NOT_SELLABLE)]],
 		fields=["name", "housekeeping_status", "service_status", "service_reason"])
+	# rooms under a Maintenance block that night are out of order too, so
+	# the closed night's history holds every room that left the inventory
+	blocked = {b[0] for b in frappe.db.sql(
+		"""
+		SELECT DISTINCT room FROM `tabRoom Block`
+		WHERE property = %(p)s AND block_status = 'Active' AND reason = 'Maintenance'
+		  AND from_date <= %(d)s AND to_date > %(d)s
+		""", {"p": property, "d": business_date})}
+	seen = {r.name for r in rows}
+	rows += [frappe._dict(name=b, housekeeping_status="Out of Order", service_status=None,
+	                      service_reason="Maintenance block") for b in blocked - seen]
 	made = 0
 	for r in rows:
 		# Out of Order wins over Out of Service (kamra.room_service)

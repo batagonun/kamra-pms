@@ -129,3 +129,17 @@ class RoomServiceStatesTestCase(AuditTestCase):
 			execute()
 		self.assertEqual(frappe.db.get_value("Room", self.r1, "service_status"), "Out of Order")
 		self.assertEqual(frappe.db.get_value("Room", self.r2, "service_status"), "In Service")
+
+
+	def test_revpar_and_occupancy_are_on_the_available_rooms(self):
+		closed = add_days(self.today, -3)
+		rs.apply(self.r1, "Out of Order", "Flood")
+		record_night(PROP, closed)
+		rs.apply(self.r1, "In Service")
+		span = reports.range_stats(PROP, closed, closed, 3)
+		self.assertEqual(span["available_room_nights"], 2)
+		from kamra.dashboards import group_total
+		row = {"total_rooms": 3, "rooms_sold": 1, "room_revenue": 3000.0, "currency": "EGP",
+		       "available_room_nights": 2}
+		g = group_total([row], 1)
+		self.assertEqual((g["revpar"], g["occupancy_pct"]), (1500, 50.0))

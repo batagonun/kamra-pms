@@ -951,7 +951,10 @@ def owner_briefing(property: str, date: str | None = None):
 
 	occupancy_pct = round(occupied / rooms_total * 100, 1) if rooms_total else 0
 	adr = round(room_revenue / rooms_sold, 0) if rooms_sold else 0
-	revpar = round(room_revenue / rooms_total, 0) if rooms_total else 0
+	# RevPAR on the night's available rooms, as the reports count them
+	from kamra.reports import _out_of_order
+	available = max(rooms_total - _out_of_order(property, str(yesterday), False), 0)
+	revpar = round(room_revenue / available, 0) if available else 0
 
 	open_tickets = frappe.get_all(
 		"Service Ticket",

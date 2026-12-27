@@ -160,7 +160,9 @@ def _day_stats(property: str, date: str, total_rooms: int) -> dict:
 		"allowances": allowances,
 		"total_revenue": total_rev,
 		"adr": round(rev / sold, 0) if sold else 0,
-		"revpar": round(rev / total_rooms, 0) if total_rooms else 0,
+		# RevPAR on the night's available rooms (USALI; the contract with
+		# WAFY, 0.4): a room out of order earns nothing and is not counted
+		"revpar": round(rev / available, 0) if available else 0,
 		# RevPAX — total guest spend (room + all ancillary) per in-house guest.
 		# Captures the F&B / experiences / upgrades revenue that RevPAR misses.
 		"revpax": round(total_rev / pax, 0) if pax else 0,
@@ -409,14 +411,13 @@ def _sum_days(days: list[dict], total_rooms: int) -> dict:
 	tot = {k: sum(d[k] for d in days) for k in
 	       ("rooms_sold", "rooms_occupied", "available_rooms", "pax", "room_revenue",
 	        "fnb_revenue", "other_revenue", "total_revenue")}
-	n = total_rooms * len(days)
 	avail = tot["available_rooms"]
 	return {**tot,
 	        "occupancy_basis": "in_house" if any(
 	            d["occupancy_basis"] == "in_house" for d in days) else "posted",
 	        "occupancy_pct": round(100 * tot["rooms_occupied"] / avail, 1) if avail else 0,
 	        "adr": round(tot["room_revenue"] / tot["rooms_sold"], 0) if tot["rooms_sold"] else 0,
-	        "revpar": round(tot["room_revenue"] / n, 0) if n else 0,
+	        "revpar": round(tot["room_revenue"] / avail, 0) if avail else 0,
 	        "revpax": round(tot["total_revenue"] / tot["pax"], 0) if tot["pax"] else 0,
 	        "allowances": sum(d["allowances"] for d in days)}
 
@@ -442,9 +443,21 @@ def range_stats(property: str, start, end, total_rooms: int) -> dict:
 		{"p": property, "s": str(start), "e": str(end)}, as_dict=True)[0]
 	sold = int(row.rooms_sold or 0)
 	rev = float(row.room_revenue or 0)
+	# available room nights: every room each day, less the rooms the night
+	# audit recorded out of order (kamra.room_night_history) and, for the
+	# open business date, the rooms out of order now
 	n = total_rooms * ((getdate(end) - getdate(start)).days + 1)
+	n -= frappe.db.count("Room Night Status", {
+		"property": property, "status": "Out of Order",
+		"business_date": ("between", [str(start), str(end)])})
+	from kamra.business_date import get_business_date
+	open_date = str(get_business_date(property))
+	if str(start) <= open_date <= str(end):
+		n -= _out_of_order(property, open_date, True)
+	n = max(n, 0)
 	return {"rooms_sold": sold, "room_revenue": rev,
 	        "total_revenue": float(row.total_revenue or 0),
+	        "available_room_nights": n,
 	        "occupancy_pct": round(100 * sold / n, 1) if n else 0,
 	        "adr": round(rev / sold, 0) if sold else 0,
 	        "revpar": round(rev / n, 0) if n else 0}
