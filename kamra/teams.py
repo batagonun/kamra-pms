@@ -571,7 +571,7 @@ def import_members_sheet(team: str, group_booking: str, content: str) -> dict:
 # -------------------------------------------------------------- rooming
 
 
-def _counts(m, night) -> bool:
+def _counts(m, night, planned: bool = False) -> bool:
 	"""Does the trainee count on this night (in this room, when the member
 	carries the windows of one room)? A replaced trainee who never arrived
 	does not; a cancelled one never does."""
@@ -583,7 +583,7 @@ def _counts(m, night) -> bool:
 	# a trainee is billed from arrival (Batagonun, 27 Dec 2026): one who has not
 	# arrived counts only for nights still to come, never for a night already
 	# closed; one who arrives late has the arrival moved to that day (check-in)
-	if not m.get("arrived_at") and m.status == "Expected" and m.get("property") and d < getdate(_business_date(m.property)):
+	if not planned and not m.get("arrived_at") and m.status == "Expected" and m.get("property") and d < getdate(_business_date(m.property)):
 		return False
 	windows = m.get("windows")
 	if windows is None:
@@ -738,10 +738,13 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 			rows.append(old[night].as_dict())  # on the bill: as it was
 			continue
 		n = sum(1 for m in members if _counts(m, night))
-		cnb = night in exempt and n > 0
 		basis = contract.pricing_basis
+		# a room priced as a room: whether it is billed does not depend on a
+		# trainee's arrival until management decides it (open question, 27 Dec)
+		listed = sum(1 for m in members if _counts(m, night, planned=True)) if basis == "Per room per night" else n
+		cnb = night in exempt and listed > 0
 		if basis == "Per room per night":
-			room_ref, meals_ref = (acc if n else 0), meal * n
+			room_ref, meals_ref = (acc if listed else 0), meal * n
 		elif basis == "Lump sum":
 			room_ref = meals_ref = 0
 		else:  # per person per night or per day: each night is a person-night
@@ -1277,9 +1280,15 @@ def contract_billing(group_booking: str) -> dict:
 		off = [n for n in nights if n in exempt]
 		member_nights += len(nights)
 		exempt_member_nights += len(off)
+		if basis == "Per room per night":  # rooms as listed, whatever the arrivals (open question)
+			for n in _nights(m.arrival_date, m.departure_date):
+				if _counts(m, n, planned=True):
+					res = _night_room(m, n)[0]
+					if res:
+						per_res.setdefault(res, set()).add(n)
 		for n in nights:
 			res, rt = _night_room(m, n)
-			if res:
+			if res and basis != "Per room per night":
 				per_res.setdefault(res, set()).add(n)
 			if basis in ("Per person per night", "Per room per night"):
 				rate = _rate_row(c, rt) if res else _rate_row(c, frappe.db.get_value(
