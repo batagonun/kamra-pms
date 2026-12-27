@@ -121,7 +121,7 @@ def _night(prop, rooms, plan, ci):
 	for t, count in plan.get("day_use", {}).items():
 		from kamra.tests.audit_fixtures import make_reservation
 		for _i in range(count):
-			make_reservation(prop, rooms[t][0], ci, add_days(ci, 1), status="Checked In",
+			make_reservation(prop, rooms[t][0], ci, ci, status="Checked In",
 			                 room=next_room(t), is_day_use=1)
 	t_last = list(rooms)[-1]
 	for _i in range(plan.get("hu_block", 0)):
