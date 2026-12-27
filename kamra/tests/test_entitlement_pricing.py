@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from kamra.entitlement_seed import CATEGORIES
 from kamra.entitlement_pricing import (
 	PlanVersion,
 	PricingRefused,
@@ -22,7 +23,11 @@ from kamra.entitlement_pricing import (
 
 CASES = json.loads((Path(__file__).parent / "fixtures" / "contract_0_4_price_cases.json")
                    .read_text(encoding="utf-8"))
-VERSIONS = {name: PlanVersion(name=name, **v) for name, v in CASES["versions"].items()}
+# the kind of each category as a new site seeds it (the engine itself reads
+# it from the site's category list, never from a fixed list)
+KINDS = {c[0]: c[2] for c in CATEGORIES}
+VERSIONS = {name: PlanVersion(name=name, contract=KINDS.get(v["category"]) == "Contract", **v)
+            for name, v in CASES["versions"].items()}
 MISSING = CASES["tariff_nights"]["missing"]
 
 
@@ -87,7 +92,7 @@ def test_a_draft_version_is_not_sold():
 
 
 def test_a_contract_plan_never_takes_a_discount():
-	v = PlanVersion("C", "TA", "A", "HB", contract_party="NILE", discount_bp=2000)
+	v = PlanVersion("C", "TA", "A", "HB", contract_party="NILE", discount_bp=2000, contract=True)
 	with pytest.raises(PricingRefused) as e:
 		price_night(v, {}, lambda n, d: Tariff(1), "2027-01-01", "NILE")
 	assert e.value.reason == "CONTRACT_DISCOUNT"

@@ -244,9 +244,11 @@ class PricePolicyTestCase(EntitlementFixtures):
 		no code change; disabling it stops new sales at once, while the nights
 		already sold keep their category and stay in the reports."""
 		code = "UT" + frappe.generate_hash(length=3).upper()
-		frappe.get_doc({"doctype": "Entitlement Category", "code": code, "category_name": "UT members",
-		                "kind": "Entitlement", "pricing_rule": "Derived", "derived_from": "PO",
-		                "default_discount_bp": 1000, "status": "Approved"}).insert(ignore_permissions=True)
+		from kamra import entitlement_categories as ec
+		self.as_user(APP, ec.save_category, {"code": code, "category_name": "UT members",
+		             "kind": "Entitlement", "pricing_rule": "Derived", "derived_from": "PO",
+		             "default_discount_bp": 1000, "new": 1})
+		self.as_user(REV, ec.approve_category, code)
 		po = self.approved("PO")
 		plan = frappe.get_doc({"doctype": "Rate Plan", "property": self.prop, "rate_plan_name": f"{code} BB",
 		                       "code": f"{code}-BB", "modifier_type": "Percent", "modifier_value": 0}
@@ -261,7 +263,7 @@ class PricePolicyTestCase(EntitlementFixtures):
 			self.as_user(user, step, doc.name)
 		self.assertEqual([n["rate"] for n in self.q(code)["nightly"]], [900.0, 900.0])
 		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=plan, meal_plan=self.meal, auto_price=1)
-		frappe.db.set_value("Entitlement Category", code, "status", "Disabled")
+		self.as_user(APP, ec.disable_category, code, "UT: no longer offered")
 		with self.assertRaises(frappe.ValidationError):
 			self.q(code)
 		res.reload()

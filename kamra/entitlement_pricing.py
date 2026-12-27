@@ -28,8 +28,6 @@ from dataclasses import dataclass, field
 
 BP = 10_000  # basis points in 100%
 
-ENTITLEMENT = ("PO", "GAF", "RPO", "CIV")
-CONTRACT = ("GRP", "TA", "SPT", "TRN")
 MEAL_PLANS = ("RO", "BB", "HB", "FB")
 USAGES = ("STAY", "DU")
 
@@ -108,8 +106,9 @@ class PlanVersion:
 	contract_from: str | None = None  # ISO dates, inclusive
 	contract_to: str | None = None
 	status: str = "Approved"
-	# a contract category (from the category list); None: by the code (CONTRACT)
-	contract: bool | None = None
+	# a contract category: read from the category list by the caller, never
+	# from a fixed list of codes
+	contract: bool = False
 
 
 @dataclass(frozen=True)
@@ -168,8 +167,7 @@ def price_night(version: PlanVersion, versions: dict, tariff_of, night: str,
 		raise PricingRefused("NOT_APPROVED", f"{version.name} is not approved")
 	if version.meal_plan not in MEAL_PLANS or version.usage not in USAGES:
 		raise PricingRefused("UNKNOWN_CODE", f"{version.name}: unknown meal plan or usage")
-	is_contract = version.contract if version.contract is not None else version.category in CONTRACT
-	if is_contract:
+	if version.contract:
 		if not party or party != version.contract_party:
 			raise PricingRefused("CONTRACT_PARTY", f"{version.name} is sold only to {version.contract_party}")
 		if (version.contract_from and night < version.contract_from) or (
@@ -199,8 +197,8 @@ def _derive(t: Tariff, v: PlanVersion) -> tuple[Tariff, dict]:
 	bp = int(v.discount_bp or 0)
 	if bp < 0 or bp >= BP:
 		raise PricingRefused("BAD_DISCOUNT", f"{v.name}: discount out of range")
-	if v.category in CONTRACT and bp:
-		raise PricingRefused("CONTRACT_DISCOUNT", f"{v.name}: no RPO discount on a contract plan")
+	if v.contract and bp:
+		raise PricingRefused("CONTRACT_DISCOUNT", f"{v.name}: no category discount on a contract plan")
 	off = {}
 
 	def take(name, amount):

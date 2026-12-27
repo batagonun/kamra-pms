@@ -86,6 +86,12 @@ class RatePlanVersion(Document):
 		if cat.status != "Approved" and self.status in ("Reviewed", "Proposed", "Approved"):
 			frappe.throw(_("Category {0} is {1}: it is approved in the category list before "
 			               "a price version of it is.").format(self.category, _(cat.status)))
+		from kamra.entitlement_categories import available, check_links
+		if self.status in ("Reviewed", "Proposed", "Approved"):
+			ok, why = available(self.category, self.property)
+			if not ok:
+				frappe.throw(why)
+		check_links(self.category, self.rate_plan, self.contract_party)
 
 	def _only_retirement(self, before):
 		changed = {df.fieldname for df in self.meta.fields
@@ -159,6 +165,16 @@ class RatePlanVersion(Document):
 			frappe.throw(_("Only a contract category takes a contract party."))
 
 	def _check_flags(self):
+		allows = frappe.db.get_value("Entitlement Category", self.category,
+		                             ["allows_package_meal_discount", "allows_extras_discount"], as_dict=True) or {}
+		if self.status == "Received":
+			allows = {"allows_package_meal_discount": 1, "allows_extras_discount": 1}  # WAFY decided
+		if self.discount_package_meals and not allows.get("allows_package_meal_discount"):
+			frappe.throw(_("Category {0} does not extend its discount to the package meals (category list).")
+			             .format(self.category))
+		if self.discount_extras and not allows.get("allows_extras_discount"):
+			frappe.throw(_("Category {0} does not extend its discount to the extras (category list).")
+			             .format(self.category))
 		if (self.discount_package_meals or self.discount_extras) and not (self.decision_ref or "").strip():
 			frappe.throw(_("Discounting the package meals or the extras needs the decision number."))
 		if (self.discount_package_meals or self.discount_extras) and not int(self.discount_bp or 0):

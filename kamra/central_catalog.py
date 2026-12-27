@@ -86,8 +86,17 @@ def receive(property: str, code: str, payload: dict) -> dict:
 		rt = frappe.db.get_value("Room Type", {"property": property, "room_type_code": m["kamra"]}, "name")
 		if rt:
 			room_map[m["wafy"]] = rt
+	# the categories first: a version names one, and WAFY approves them
+	from kamra.entitlement_categories import sync_categories
+	categories = sync_categories(payload.get("categories") or [])
+	clash = {c["code"] for c in categories["conflicts"]}
 	received, conflicts, same = [], [], []
 	ours = [v for v in payload.get("versions") or [] if v["property_code"] == code]
+	for v in [v for v in ours if v["category"] in clash]:
+		conflicts.append({"version": f"{v['plan']} v{v['version']}",
+		                  "reason": _("Category {0} has another pricing rule here than in WAFY.")
+		                  .format(v["category"])})
+	ours = [v for v in ours if v["category"] not in clash]
 	# bases first, so a derived version finds its received base
 	for v in sorted(ours, key=lambda v: v["kind"] == "derived"):
 		ref = central_ref(code, v["plan"], v["version"])
@@ -154,7 +163,8 @@ def receive(property: str, code: str, payload: dict) -> dict:
 			conflicts.append({"version": where, "reason": str(e)})
 			continue
 		received.append(doc.name)
-	return {"rejected": None, "received": received, "already_received": same, "conflicts": conflicts}
+	return {"rejected": None, "received": received, "already_received": same, "conflicts": conflicts,
+	        "categories": categories}
 
 
 @frappe.whitelist(methods=["POST"])

@@ -124,8 +124,11 @@ def check_catalog(payload: dict) -> None:
 			raise ExchangeRejected("E11", f"{where}: usage is STAY or DU")
 		for flag in ("discount_package_meals", "discount_extras"):
 			if v.get(flag) is True:
-				if v.get("category") != "RPO":
-					raise ExchangeRejected("E11", f"{where}: {flag} is for RPO only")
+				# the catalogue's own category says whether a discount exists
+				# to extend: a derived category with one (no code list here)
+				if cat.get("rule_kind") != "derived" or not int(cat.get("rule_bp") or 0):
+					raise ExchangeRejected("E11", f"{where}: {flag} is for a derived category "
+					                              "with a discount")
 				if len((v.get("decision_ref") or "").strip()) < 3:
 					raise ExchangeRejected("E11", f"{where}: {flag} needs the decision number")
 		if v.get("discount_package_meals") is True and v.get("meal_plan") not in ("BB", "HB", "FB"):

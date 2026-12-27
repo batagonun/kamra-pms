@@ -127,11 +127,10 @@ class Plan:
 					title=_("No approved price"))
 			if row.property != self.property:
 				frappe.throw(_("Version {0} belongs to another hotel.").format(row.name))
-			cat_status = frappe.db.get_value("Entitlement Category", row.category, "status")
-			if cat_status != "Approved":
-				frappe.throw(_("Category {0} is {1} in the category list: it is not sold.")
-				             .format(row.category, _(cat_status or "unknown")),
-				             title=_("Category not approved"))
+			from kamra.entitlement_categories import available
+			ok, why = available(row.category, self.property)
+			if not ok:
+				frappe.throw(why, title=_("Category not sold here"))
 			self.nights[night] = row
 			base = row.base_version
 			while base and base not in self.parents:

@@ -8,6 +8,7 @@
  "field_order": [
   "code",
   "category_name",
+  "abbr",
   "kind",
   "pricing_rule",
   "column_break_a",
@@ -15,7 +16,25 @@
   "default_discount_bp",
   "status",
   "sort_order",
-  "notes"
+  "notes",
+  "section_eligibility",
+  "eligibility",
+  "requires_proof",
+  "column_break_e",
+  "allows_package_meal_discount",
+  "allows_extras_discount",
+  "section_where",
+  "properties",
+  "rate_plans",
+  "contract_parties",
+  "section_approval",
+  "source",
+  "proposed_by",
+  "proposed_on",
+  "column_break_p",
+  "approved_by",
+  "approved_on",
+  "status_reason"
  ],
  "fields": [
   {
@@ -32,7 +51,8 @@
    "fieldtype": "Data",
    "label": "Name",
    "reqd": 1,
-   "in_list_view": 1
+   "in_list_view": 1,
+   "unique": 0
   },
   {
    "fieldname": "kind",
@@ -75,7 +95,8 @@
    "default": "Proposed",
    "reqd": 1,
    "in_list_view": 1,
-   "description": "Only an Approved category can be sold. A Disabled one stays valid in history."
+   "description": "Only an Approved category can be sold. A Disabled one stays valid in history.",
+   "read_only": 1
   },
   {
    "fieldname": "sort_order",
@@ -86,11 +107,125 @@
    "fieldname": "notes",
    "fieldtype": "Small Text",
    "label": "Notes"
+  },
+  {
+   "fieldname": "abbr",
+   "fieldtype": "Data",
+   "label": "Short name",
+   "length": 20
+  },
+  {
+   "fieldname": "section_eligibility",
+   "fieldtype": "Section Break",
+   "label": "Who is entitled"
+  },
+  {
+   "fieldname": "eligibility",
+   "fieldtype": "Small Text",
+   "label": "Eligibility conditions"
+  },
+  {
+   "fieldname": "requires_proof",
+   "fieldtype": "Check",
+   "label": "Proof is checked at the desk",
+   "default": "0"
+  },
+  {
+   "fieldname": "column_break_e",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "allows_package_meal_discount",
+   "fieldtype": "Check",
+   "label": "Its discount may extend to the package meals",
+   "default": "0",
+   "description": "Only for a derived category with a discount; each version still needs the decision number."
+  },
+  {
+   "fieldname": "allows_extras_discount",
+   "fieldtype": "Check",
+   "label": "Its discount may extend to the extra bed and child",
+   "default": "0"
+  },
+  {
+   "fieldname": "section_where",
+   "fieldtype": "Section Break",
+   "label": "Where it applies"
+  },
+  {
+   "fieldname": "properties",
+   "fieldtype": "Table",
+   "options": "Entitlement Category Property",
+   "label": "Hotels",
+   "description": "No row: every hotel. Rows marked Active: those hotels only. A row marked Disabled stops it at that hotel alone."
+  },
+  {
+   "fieldname": "rate_plans",
+   "fieldtype": "Table",
+   "options": "Entitlement Category Plan",
+   "label": "Rate plans",
+   "description": "No row: any plan of the hotel."
+  },
+  {
+   "fieldname": "contract_parties",
+   "fieldtype": "Table",
+   "options": "Entitlement Category Party",
+   "label": "Contract parties",
+   "description": "Contract categories only. No row: any party."
+  },
+  {
+   "fieldname": "section_approval",
+   "fieldtype": "Section Break",
+   "label": "Approval"
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "options": "Local\nWAFY",
+   "default": "Local",
+   "label": "Approved by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "proposed_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Proposed by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "proposed_on",
+   "fieldtype": "Datetime",
+   "label": "Proposed on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_p",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Approved by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved on",
+   "read_only": 1
+  },
+  {
+   "fieldname": "status_reason",
+   "fieldtype": "Small Text",
+   "label": "Reason for the last status change",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-26 23:30:00.000000",
+ "modified": "2026-12-27 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Entitlement Category",
@@ -104,7 +239,8 @@
    "write": 1,
    "delete": 1,
    "export": 1,
-   "manage_categories": 1
+   "manage_categories": 1,
+   "approve_categories": 1
   },
   {
    "role": "Hotel Admin",
@@ -113,7 +249,8 @@
    "create": 1,
    "write": 1,
    "delete": 1,
-   "manage_categories": 1
+   "manage_categories": 1,
+   "approve_categories": 1
   },
   {
    "role": "Revenue Manager",
@@ -123,7 +260,8 @@
   {
    "role": "Finance",
    "read": 1,
-   "report": 1
+   "report": 1,
+   "approve_categories": 1
   },
   {
    "role": "Front Desk",
