@@ -29,26 +29,37 @@ def _out_of_order(property: str, date: str, open_date: bool) -> int:
 
 def _held_rooms(property: str, date: str, open_date: bool) -> dict:
 	"""Rooms in the night's inventory that are not sold to the public, each
-	counted on its own (phase 3, step 3-4): out of service (kept in the
-	available rooms, not assigned), and held by a block for a VIP or for the
-	hotel's own use. None of them changes the available rooms."""
+	room counted once (review of 27 Dec 2026, 2.2, shared with WAFY): a room
+	under two holds is held once, by the first that applies of out of service,
+	a house-use block, then a VIP hold. An out-of-order room is outside the
+	inventory and holds nothing; a room with a guest that night is occupied,
+	so a house-use block in use is occupancy, not a hold. None of them changes
+	the available rooms."""
 	if open_date:
-		oos = frappe.db.count("Room", {"property": property, "service_status": "Out of Service",
-		                               "housekeeping_status": ("!=", "Out of Order")})
+		ooo = set(frappe.get_all("Room", filters={"property": property, "housekeeping_status": "Out of Order"},
+		                         pluck="name"))
+		oos = set(frappe.get_all("Room", filters={"property": property, "service_status": "Out of Service"},
+		                         pluck="name"))
 	else:
-		from kamra.room_night_history import out_of_service_on
-		oos = len(out_of_service_on(property, date))
-	held = dict(frappe.db.sql(
+		from kamra.room_night_history import out_of_order_on, out_of_service_on
+		ooo, oos = set(out_of_order_on(property, date)), set(out_of_service_on(property, date))
+	blocks: dict = {}
+	for reason, room in frappe.db.sql(
 		"""
-		SELECT reason, COUNT(DISTINCT room) FROM `tabRoom Block`
+		SELECT reason, room FROM `tabRoom Block`
 		WHERE property = %(p)s AND block_status = 'Active'
 		  AND reason IN ('VIP Hold', 'House Use')
 		  AND from_date <= %(d)s AND to_date > %(d)s
-		GROUP BY reason
-		""", {"p": property, "d": date}))
-	return {"out_of_service_rooms": oos,
-	        "vip_hold_rooms": int(held.get("VIP Hold") or 0),
-	        "house_use_block_rooms": int(held.get("House Use") or 0)}
+		""", {"p": property, "d": date}):
+		blocks.setdefault(reason, set()).add(room)
+	occupied = set(frappe.get_all("Reservation", filters={
+		"property": property, "status": ("in", ("Checked In", "Checked Out")), "is_day_use": 0,
+		"check_in_date": ("<=", date), "check_out_date": (">", date), "room": ("is", "set")}, pluck="room"))
+	oos = oos - ooo - occupied
+	hub = blocks.get("House Use", set()) - ooo - occupied - oos
+	vip = blocks.get("VIP Hold", set()) - ooo - occupied - oos - hub
+	return {"out_of_service_rooms": len(oos), "vip_hold_rooms": len(vip),
+	        "house_use_block_rooms": len(hub)}
 
 
 # What a room night on a folio is, by its stay (hotel statistics as USALI

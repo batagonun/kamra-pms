@@ -1,0 +1,74 @@
+{
+ "actions": [],
+ "creation": "2026-12-27 20:00:00.000000",
+ "modified": "2026-12-27 20:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "module": "Kamra",
+ "name": "Team Member Room",
+ "owner": "Administrator",
+ "modified_by": "Administrator",
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "links": [],
+ "permissions": [],
+ "track_changes": 0,
+ "field_order": [
+  "reservation",
+  "room",
+  "room_type",
+  "date_from",
+  "date_to",
+  "moved_by",
+  "moved_at"
+ ],
+ "fields": [
+  {
+   "fieldname": "reservation",
+   "fieldtype": "Link",
+   "label": "Room booking",
+   "options": "Reservation",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "room",
+   "fieldtype": "Link",
+   "label": "Room",
+   "options": "Room",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "room_type",
+   "fieldtype": "Link",
+   "label": "Room type",
+   "options": "Room Type"
+  },
+  {
+   "fieldname": "date_from",
+   "fieldtype": "Date",
+   "label": "First night",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "date_to",
+   "fieldtype": "Date",
+   "label": "Left the room on",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "moved_by",
+   "fieldtype": "Link",
+   "label": "Moved by",
+   "options": "User"
+  },
+  {
+   "fieldname": "moved_at",
+   "fieldtype": "Datetime",
+   "label": "Moved at"
+  }
+ ]
+}

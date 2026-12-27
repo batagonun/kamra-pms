@@ -56,7 +56,7 @@ def _nights(property: str, date: str) -> list:
 		       nr.entitlement_category, nr.rate_plan_version, nr.price_status,
 		       nr.components, nr.rate, nr.meal_amount, nr.reference_minor,
 		       nr.agreed_minor, nr.approved_minor, nr.base_minor,
-		       nr.policy_discount_minor, nr.exception_discount_minor,
+		       nr.policy_discount_minor, nr.exception_discount_minor, nr.billing_status,
 		       v.version_no, v.decision_ref, v.contract_party, v.price_source, v.exception_reason,
 		       ca.central_code AS party_code,
 		       pex.decision_ref AS exception_ref
@@ -108,6 +108,13 @@ def stay_lines(property: str, date: str) -> tuple[list, dict, int]:
 	policy_room = 0
 	for n in _nights(property, date):
 		kind = _kind(n)
+		if n.price_status == "contract":
+			# a team's contract night (kamra.teams): contract 0.4 has no line for a
+			# contract price or for a night not billed, so it is counted, never
+			# dropped or sent under a made-up version; its money is in revenue.
+			# The hotel daily for WAFY 04 carries it in full.
+			exceptions["CNB_NIGHT" if n.billing_status == "CNB" else "CONTRACT_NIGHT"] += 1
+			continue
 		if not n.rate_plan_version or not n.version_no:
 			# priced before the policy, or outside any version: no version to send
 			exceptions["UNVERSIONED_NIGHT"] += 1
@@ -177,9 +184,10 @@ def room_status(property: str, date: str) -> list:
 		rooms = set(frappe.get_all("Room", filters={"room_type": rt.name}, pluck="name"))
 		if not rooms:
 			continue
+		# each room once: out of order, then out of service, then a VIP hold
 		out.append({"room_type": rt.room_type_code or rt.name, "capacity": len(rooms),
-		            "ooo": len(rooms & ooo), "oos": len(rooms & oos),
-		            "vip_hold": len(rooms & held)})
+		            "ooo": len(rooms & ooo), "oos": len((rooms & oos) - ooo),
+		            "vip_hold": len((rooms & held) - ooo - oos)})
 	return out
 
 
@@ -214,14 +222,16 @@ def revenue(property: str, date: str, lines: list, policy_room: int = 0) -> dict
 	# each line: an exception discount is not among them (proposal P-7)
 	room_disc = policy_room
 	meal_disc = sum((ln["meal_discount"] or 0) * ln["rooms"] for ln in lines)
+	meals = minor(frappe.db.sql(
+		"""SELECT COALESCE(SUM(fc.amount), 0) FROM `tabFolio Charge` fc
+		JOIN `tabFolio` f ON f.name = fc.parent
+		WHERE f.property = %(p)s AND fc.posting_date = %(d)s
+		  AND fc.charge_type = 'Meal Plan'""", {"p": property, "d": date})[0][0] or 0)
 	return {
 		"room_net": minor(s["room_revenue"]), "du_net": minor(du or 0),
-		"meals_net": minor(frappe.db.sql(
-			"""SELECT COALESCE(SUM(fc.amount), 0) FROM `tabFolio Charge` fc
-			JOIN `tabFolio` f ON f.name = fc.parent
-			WHERE f.property = %(p)s AND fc.posting_date = %(d)s
-			  AND fc.charge_type = 'Meal Plan'""", {"p": property, "d": date})[0][0] or 0),
-		"extras_net": minor(s["fnb_revenue"] + s["other_revenue"]),
+		"meals_net": meals,
+		# outside the package: the package meals are in meals_net, once (review 2.5)
+		"extras_net": minor(s["fnb_revenue"] + s["other_revenue"]) - meals,
 		"room_discounts": room_disc, "package_meal_discounts": meal_disc,
 		"adjustments": minor(s["allowances"]), "refunds": minor(refunds or 0),
 		"service": None,  # the hotels' service charge is inside the room rate here

@@ -369,7 +369,7 @@ _PROPERTY_SCOPED = (
 	"ETA Settings", "Guest Outreach", "Guest Review", "Kamra Notification Read", "OTA Message",
 	"Room Asset", "Room Asset Count", "Room Asset Item", "Room Asset Room", "Unit Owner",
 	"iCal Feed", "Room Night Status", "Rate Plan Version", "Price Exception",
-	"Group Contract", "Contract Holiday", "Team Member",
+	"Group Contract", "Contract Holiday", "Team Member", "Contract Adjustment",
 )
 
 # These hang from a channel connection and have no property field: they are

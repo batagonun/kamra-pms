@@ -52,7 +52,15 @@ APPROVERS = {"Hotel Admin", "System Manager"}
 ACTIVE = ("Expected", "In House")
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 PER_NIGHT = ("Per person per night", "Per room per night")
-CONTRACT_LINES = ("Room", "Meal Plan", "Rate Adjustment", "Discount", "Extra Guests")
+CONTRACT_LINES = ("Room", "Meal Plan", "Rate Adjustment", "Discount", "Extra Guests", "Room Levy")
+
+
+def _write(doc):
+	"""Save a team record through its own step: the generic interfaces cannot
+	(kamra.teams_guard)."""
+	doc.flags.via_teams = True
+	doc.flags.ignore_permissions = True
+	return doc.insert() if doc.is_new() else doc.save()
 
 
 def _load(data) -> dict:
@@ -90,6 +98,16 @@ def _contract_category(code: str) -> None:
 		frappe.throw(_("Category {0} is not approved yet.").format(code))
 
 
+def _sells_here(code: str, property: str) -> None:
+	"""The contract category must be sold at the hotel on every path that
+	books a team (review of 27 Dec 2026, 2.3): a category disabled at the
+	hotel, or not listed for it, takes no new stay, room or approval."""
+	from kamra.entitlement_categories import available
+	ok, why = available(code, property)
+	if not ok:
+		frappe.throw(why, title=_("Category not sold here"))
+
+
 def contract_priced(res) -> bool:
 	"""A room of a team stay whose contract is approved: the contract prices
 	it, not the rate plans (price_policy.guard, folio routing)."""
@@ -122,7 +140,7 @@ def save_team(data) -> str:
 		for f in fields:
 			if f in d:
 				doc.set(f, d.get(f))
-		doc.save(ignore_permissions=True)
+		_write(doc)
 		log_action("team_changed", "Team", doc.name, None, rationale=doc.team_name,
 		           before_snapshot={f: before.get(f) for f in fields},
 		           after_snapshot={f: doc.get(f) for f in fields})
@@ -133,7 +151,7 @@ def save_team(data) -> str:
 		frappe.throw(_("A team code is letters, digits, - and _."))
 	doc = frappe.get_doc({"doctype": "Team", "team_code": code, "status": "Active",
 	                      **{f: d.get(f) for f in fields}})
-	doc.insert(ignore_permissions=True)
+	_write(doc)
 	log_action("team_added", "Team", doc.name, None, rationale=doc.team_name,
 	           after_snapshot={f: doc.get(f) for f in fields})
 	return doc.name
@@ -151,7 +169,7 @@ def set_team_status(team: str, status: str, reason: str) -> dict:
 	doc = frappe.get_doc("Team", team)
 	was = doc.status
 	doc.status, doc.status_reason = status, reason.strip()
-	doc.save(ignore_permissions=True)
+	_write(doc)
 	log_action("team_disabled" if status == "Disabled" else "team_enabled", "Team", team, None,
 	           rationale=reason.strip(), before_snapshot={"status": was},
 	           after_snapshot={"status": status})
@@ -221,7 +239,7 @@ def save_contract(data) -> str:
 			                     "meal_rate": flt(r.get("meal_rate"))})
 	if getdate(doc.valid_to) < getdate(doc.valid_from):
 		frappe.throw(_("The contract ends before it starts."))
-	doc.save(ignore_permissions=True) if not doc.is_new() else doc.insert(ignore_permissions=True)
+	_write(doc)
 	if not doc.contract_no:
 		doc.db_set("contract_no", doc.name, update_modified=False)
 	log_action("group_contract_saved", "Group Contract", doc.name, doc.property,
@@ -273,12 +291,13 @@ def approve_contract(name: str) -> dict:
 	if doc.status != "Draft":
 		frappe.throw(_("Contract {0} is {1}.").format(name, doc.status))
 	_contract_category(doc.category)
+	_sells_here(doc.category, doc.property)
 	gaps = missing_terms(doc)
 	if gaps:
 		frappe.throw(_("The contract does not say: {0}. Complete it and approve it then.")
 		             .format("; ".join(gaps)), title=_("Contract incomplete"))
 	doc.status, doc.approved_by, doc.approved_on = "Approved", frappe.session.user, now_datetime()
-	doc.save(ignore_permissions=True)
+	_write(doc)
 	log_action("group_contract_approved", "Group Contract", name, doc.property,
 	           rationale=doc.decision_ref, after_snapshot=_contract_snapshot(doc))
 	return {"contract": name, "status": doc.status}
@@ -339,7 +358,7 @@ def save_holiday(data) -> str:
 	                      "weekdays": ", ".join(days), "date_from": d.date_from, "date_to": d.date_to,
 	                      "reason": d.get("reason"), "decision_ref": d.decision_ref.strip(),
 	                      "status": "Draft", "prepared_by": frappe.session.user})
-	doc.insert(ignore_permissions=True)
+	_write(doc)
 	log_action("contract_holiday_added", "Contract Holiday", doc.name, c.property,
 	           rationale=f"{kind} {d.date_from}..{d.date_to} {d.get('reason') or ''}".strip())
 	return doc.name
@@ -354,7 +373,7 @@ def approve_holiday(name: str) -> dict:
 	if doc.status != "Draft":
 		frappe.throw(_("Holiday {0} is {1}.").format(name, doc.status))
 	doc.status, doc.approved_by, doc.approved_on = "Approved", frappe.session.user, now_datetime()
-	doc.save(ignore_permissions=True)
+	_write(doc)
 	log_action("contract_holiday_approved", "Contract Holiday", name, doc.property,
 	           rationale=doc.decision_ref)
 	_reprice_contract(doc.group_contract)
@@ -370,7 +389,7 @@ def cancel_holiday(name: str, reason: str) -> dict:
 	if len((reason or "").strip()) < 3:
 		frappe.throw(_("Give the reason."))
 	doc.status = "Cancelled"
-	doc.save(ignore_permissions=True)
+	_write(doc)
 	log_action("contract_holiday_cancelled", "Contract Holiday", name, doc.property, rationale=reason)
 	_reprice_contract(doc.group_contract)
 	return {"holiday": name, "status": doc.status}
@@ -423,6 +442,7 @@ def open_team_stay(team: str, property: str, group_contract: str, check_in_date:
 		frappe.throw(_("Contract {0} is not approved.").format(group_contract))
 	if c.property != property or c.contract_party != t.contract_party or c.category != t.category:
 		frappe.throw(_("The contract is for another hotel, party or category than this team."))
+	_sells_here(c.category, property)
 	if getdate(check_in_date) < getdate(c.valid_from) or getdate(check_out_date) > getdate(add_days(c.valid_to, 1)):
 		frappe.throw(_("The stay is outside the contract's dates."))
 	if date_diff(check_out_date, check_in_date) < 1:
@@ -497,7 +517,7 @@ def import_members(team: str, group_booking: str, rows) -> dict:
 		                    "affiliation": row.get("affiliation") or t.affiliated_body,
 		                    "program": row.get("program") or t.program,
 		                    "arrival_date": arr, "departure_date": dep, "status": "Expected"})
-		m.insert(ignore_permissions=True)
+		_write(m)
 		added.append(m.name)
 	log_action("team_members_imported", "Group Booking", group_booking, gb.property,
 	           rationale=f"{len(added)} added, {len(dupes)} duplicates, {len(missing)} with gaps")
@@ -552,20 +572,60 @@ def import_members_sheet(team: str, group_booking: str, content: str) -> dict:
 
 
 def _counts(m, night) -> bool:
-	"""Does the trainee count on this night? A replaced trainee who never
-	arrived does not; a cancelled one never does."""
+	"""Does the trainee count on this night (in this room, when the member
+	carries the windows of one room)? A replaced trainee who never arrived
+	does not; a cancelled one never does."""
 	if m.status == "Cancelled" or (m.status == "Replaced" and not m.arrived_at):
 		return False
-	start = getdate(m.arrival_date)
-	if m.get("moved_on"):
-		start = max(start, getdate(m.moved_on))
-	return start <= getdate(night) < getdate(m.departure_date)
+	d = getdate(night)
+	if not getdate(m.arrival_date) <= d < getdate(m.departure_date):
+		return False
+	windows = m.get("windows")
+	if windows is None:
+		return True
+	return any(getdate(a) <= d < getdate(b or m.departure_date) for a, b in windows)
+
+
+def _segments(m) -> list:
+	"""The rooms the trainee slept in, in order: (reservation, room, first
+	night, the day they left the room or None while still in it). A member
+	recorded before the history existed has one segment from its booking."""
+	rows = frappe.get_all("Team Member Room", filters={"parent": m.name, "parenttype": "Team Member"},
+	                      fields=["name", "reservation", "room", "room_type", "date_from", "date_to"],
+	                      order_by="date_from asc, idx asc")
+	if rows:
+		return rows
+	if not m.get("reservation"):
+		return []
+	start = max(getdate(m.arrival_date), getdate(m.get("moved_on") or m.arrival_date))
+	return [frappe._dict(name=None, reservation=m.reservation, room=m.room,
+	                     room_type=frappe.db.get_value("Room", m.room, "room_type") if m.room else None,
+	                     date_from=start, date_to=None)]
+
+
+def _add_segment(member: str, reservation: str, room: str, date_from) -> None:
+	n = frappe.db.count("Team Member Room", {"parent": member, "parenttype": "Team Member"})
+	frappe.get_doc({"doctype": "Team Member Room", "parent": member, "parenttype": "Team Member",
+	                "parentfield": "room_history", "idx": n + 1, "reservation": reservation, "room": room,
+	                "room_type": frappe.db.get_value("Room", room, "room_type"), "date_from": str(date_from),
+	                "moved_by": frappe.session.user, "moved_at": now_datetime()}).db_insert()
 
 
 def _room_members(reservation: str) -> list:
-	return frappe.get_all("Team Member", filters={"reservation": reservation}, fields=[
-		"name", "full_name", "status", "arrival_date", "departure_date", "arrived_at", "moved_on",
-		"guest", "id_type", "id_number"])
+	"""The trainees who sleep, or slept, in this room booking, each with the
+	windows of nights spent in it: a trainee who moved keeps the nights of
+	the old room there."""
+	fields = ["name", "full_name", "status", "arrival_date", "departure_date", "arrived_at", "moved_on",
+	          "guest", "id_type", "id_number", "reservation", "room"]
+	names = set(frappe.get_all("Team Member", filters={"reservation": reservation}, pluck="name"))
+	names |= set(frappe.get_all("Team Member Room", filters={"reservation": reservation,
+	                                                         "parenttype": "Team Member"}, pluck="parent"))
+	out = []
+	for m in frappe.get_all("Team Member", filters={"name": ("in", list(names) or [""])}, fields=fields):
+		m.windows = [(s.date_from, s.date_to) for s in _segments(m) if s.reservation == reservation]
+		if m.windows:
+			out.append(m)
+	return out
 
 
 def _nights(start, end):
@@ -591,6 +651,8 @@ def _check_room(m, room: str, ignore: str | None = None) -> None:
 	                                          "status": ("in", ("Confirmed", "Checked In"))}, "name")
 	others = [x for x in (_room_members(res) if res else []) if x.name not in (m.name, ignore)]
 	cap = _capacity(room)
+	gb = frappe.get_doc("Group Booking", m.group_booking)
+	_rate_row(frappe.get_doc("Group Contract", gb.group_contract), frappe.db.get_value("Room", room, "room_type"))
 	start = max(getdate(m.arrival_date), getdate(m.get("moved_on") or m.arrival_date))
 	for night in _nights(start, m.departure_date):
 		if sum(1 for x in others if _counts(x, night)) + 1 > cap:
@@ -599,6 +661,11 @@ def _check_room(m, room: str, ignore: str | None = None) -> None:
 
 
 def _rate_row(contract, room_type: str | None):
+	"""The contract's price for the room type: its own row, or the row the
+	contract gives for every room type. Never another type's price (review of
+	27 Dec 2026, 2.3): a room type the contract does not price is refused."""
+	if contract.pricing_basis == "Lump sum":
+		return frappe._dict(accommodation_rate=0, meal_rate=0)
 	rows = contract.rates or []
 	for r in rows:
 		if r.room_type and r.room_type == room_type:
@@ -606,7 +673,10 @@ def _rate_row(contract, room_type: str | None):
 	for r in rows:
 		if not r.room_type:
 			return r
-	return rows[0] if rows else frappe._dict(accommodation_rate=0, meal_rate=0)
+	frappe.throw(_("Contract {0} has no price for room type {1}. Add it to a new contract, or put the "
+	               "trainee in a room type the contract prices.").format(
+		contract.name, frappe.db.get_value("Room Type", room_type, "room_type_code") or room_type),
+		title=_("No contract price"))
 
 
 def _meal_plan(contract, property: str) -> str | None:
@@ -619,10 +689,36 @@ def _meal_plan(contract, property: str) -> str | None:
 	return frappe.db.get_value("Meal Plan", filters, "name", order_by="is_default desc")
 
 
+def _inclusive_net(res, gross: float, kind: str, tax_pct: float) -> float:
+	"""A team contract's price includes the service and the tax (Batagonun,
+	27 Dec 2026, for team contracts only): the night's bill lines carry the
+	net, and the service (the hotel's room levy, when it is a percentage) and
+	the tax the folio adds on top come back to the contract's price. The order
+	is the hotel's own (pricing.room_net_rate): the levy taxed, or not."""
+	from decimal import Decimal
+
+	from kamra.pricing import extra_net, levy_is_percent, levy_is_taxed
+	if not gross:
+		return 0.0
+	if kind == "meals":
+		from kamra.folio import _fnb_gst, booking_reading
+		reading = dict(booking_reading(res), tax_included=True, levy_included=True)
+		return round(float(extra_net(res.property, gross, _fnb_gst(res.property), reading)), 6)
+	prop = frappe.get_cached_doc("Property", res.property)
+	levy = Decimal(str(prop.get("room_levy_percent") or 0)) / 100 \
+		if levy_is_percent(prop) and not res.get("levy_exempt") else Decimal(0)
+	tax = Decimal(str(tax_pct or 0)) / 100
+	g = Decimal(str(gross))
+	net = g / ((1 + levy) * (1 + tax)) if levy_is_taxed(res.property) else g / (1 + tax + levy)
+	return round(float(net), 6)
+
+
 def _night_rows(res, gb, contract, members) -> list[dict]:
 	"""The contract's price for each night of the room: what the night is
 	worth by the contract (reference), what the holiday exempts and what is
-	due. A contractual holiday makes the night CNB: occupied, not billed."""
+	due, all at the contract's price, service and tax included. The bill
+	lines (rate, meal_amount) carry the net of that price. A contractual
+	holiday makes the night CNB: occupied, not billed."""
 	from kamra.folio import _charge_posted
 	exempt = exempt_nights(contract, gb.team, res.check_in_date, res.check_out_date)
 	rate = _rate_row(contract, res.room_type)
@@ -648,10 +744,14 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 		room_due = 0 if cnb else room_ref
 		meals_due = 0 if (cnb and full) else meals_ref
 		rows.append({
-			"stay_date": night, "rate": room_due, "meal_amount": meals_due,
+			"stay_date": night, "rate": _inclusive_net(res, room_due, "room", contract.gst_rate),
+			"meal_amount": _inclusive_net(res, meals_due, "meals", contract.gst_rate),
 			"gst_rate": flt(contract.gst_rate), "members": n,
 			"billing_status": "CNB" if cnb else "Billable",
 			"entitlement_category": contract.category, "price_scope": f"Contract {contract.name}",
+			"components": json.dumps({"contract": {"room": room_due, "meals": meals_due,
+			                                       "room_reference": room_ref, "meals_reference": meals_ref,
+			                                       "inclusive": 1}}),
 			"reference_minor": minor(room_ref + meals_ref),
 			"exempt_minor": minor((room_ref - room_due) + (meals_ref - meals_due)),
 			"agreed_minor": minor(room_due + meals_due), "approved_minor": minor(room_due + meals_due),
@@ -675,12 +775,12 @@ def _sync(reservation: str) -> None:
 			res.flags.ignore_permissions = True
 			res.save()
 		return
-	starts = [max(getdate(m.arrival_date), getdate(m.moved_on or m.arrival_date)) for m in members]
+	starts = [max(getdate(m.arrival_date), getdate(a)) for m in members for a, _b in m.windows]
+	ends = [min(getdate(m.departure_date), getdate(b or m.departure_date)) for m in members for _a, b in m.windows]
 	if res.status == "Confirmed":
 		res.check_in_date = min(starts)
 	# a room never has fewer than one night (Reservation.validate_dates)
-	res.check_out_date = max(max(getdate(m.departure_date) for m in members),
-	                         getdate(add_days(res.check_in_date, 1)))
+	res.check_out_date = max(max(ends), getdate(add_days(res.check_in_date, 1)))
 	peak = max((sum(1 for m in members if _counts(m, n))
 	            for n in _nights(res.check_in_date, res.check_out_date)), default=1)
 	res.adults = max(peak, 1)
@@ -688,9 +788,10 @@ def _sync(reservation: str) -> None:
 	res.auto_price = 0
 	rows = _night_rows(res, gb, contract, members)
 	res.set("night_rates", rows)
+	# the contract's price includes service and tax: the stay's total is that price
+	gross = sum(cint(r["agreed_minor"]) for r in rows) / 100
 	base = sum(flt(r["rate"]) + flt(r["meal_amount"]) for r in rows)
-	tax = round(base * flt(contract.gst_rate) / 100, 2)
-	res.amount_before_tax, res.tax_amount, res.amount_after_tax = base, tax, base + tax
+	res.amount_before_tax, res.tax_amount, res.amount_after_tax = base, round(gross - base, 2), gross
 	have = {o.team_member: o for o in res.get("occupants") or [] if o.get("team_member")}
 	keep = [o for o in res.get("occupants") or [] if not o.get("team_member")]
 	for m in members:
@@ -734,12 +835,15 @@ def assign_room(member: str, room: str) -> dict:
 		return {"member": member, "reservation": m.reservation}
 	if m.reservation:
 		return move_member(member, room)
+	_sells_here(frappe.db.get_value("Group Contract", frappe.db.get_value(
+		"Group Booking", m.group_booking, "group_contract"), "category"), m.property)
 	_check_room(m, room)
 	res = frappe.db.get_value("Reservation", {"group_booking": m.group_booking, "room": room,
 	                                          "status": ("in", ("Confirmed", "Checked In"))}, "name")
 	if not res:
 		res = _new_room_booking(m, room)
 	frappe.db.set_value("Team Member", member, {"reservation": res, "room": room})
+	_add_segment(member, res, room, m.arrival_date)
 	_sync(res)
 	log_action("team_member_roomed", "Team Member", member, m.property,
 	           rationale=f"{m.full_name} -> {frappe.db.get_value('Room', room, 'room_number')}")
@@ -838,8 +942,27 @@ def set_member_dates(member: str, arrival_date: str, departure_date: str) -> dic
 	return {"member": member}
 
 
-@frappe.whitelist(methods=["POST"])
-@require_perm("Group Booking", "manage_group")
+def _move_segment(m, res: str, room: str) -> None:
+	"""The history follows the move: a trainee in house leaves the old room
+	on the move date and keeps the nights spent there; one who has not slept
+	there yet simply has the room changed."""
+	segs = _segments(m)
+	open_seg = next((s for s in reversed(segs) if not s.date_to), None)
+	start = getdate(m.get("moved_on") or m.arrival_date)
+	if open_seg and open_seg.name is None:  # recorded before the history: write it now
+		_add_segment(m.name, open_seg.reservation, open_seg.room, open_seg.date_from)
+		open_seg = _segments(m)[-1]
+	if open_seg and getdate(open_seg.date_from) < start:
+		frappe.db.set_value("Team Member Room", open_seg.name, "date_to", str(start), update_modified=False)
+		_add_segment(m.name, res, room, start)
+	elif open_seg:
+		frappe.db.set_value("Team Member Room", open_seg.name, {
+			"reservation": res, "room": room, "room_type": frappe.db.get_value("Room", room, "room_type"),
+			"moved_by": frappe.session.user, "moved_at": now_datetime()}, update_modified=False)
+	else:
+		_add_segment(m.name, res, room, max(getdate(m.arrival_date), start))
+
+
 def move_member(member: str, room: str) -> dict:
 	"""Move a trainee to another room. A trainee in house moves from today:
 	the nights already billed stay with the old room."""
@@ -849,6 +972,8 @@ def move_member(member: str, room: str) -> dict:
 	old_res, old_room = m.reservation, m.room
 	if m.status == "In House":
 		m.moved_on = _business_date(m.property)
+	_sells_here(frappe.db.get_value("Group Contract", frappe.db.get_value(
+		"Group Booking", m.group_booking, "group_contract"), "category"), m.property)
 	_check_room(m, room)
 	res = frappe.db.get_value("Reservation", {"group_booking": m.group_booking, "room": room,
 	                                          "status": ("in", ("Confirmed", "Checked In"))}, "name")
@@ -856,6 +981,7 @@ def move_member(member: str, room: str) -> dict:
 		res = _new_room_booking(m, room)
 	frappe.db.set_value("Team Member", member, {"reservation": res, "room": room,
 	                                            "moved_on": m.get("moved_on")})
+	_move_segment(m, res, room)
 	_sync(res)
 	if old_res:
 		occ = frappe.db.get_value("Stay Occupant", {"parent": old_res, "team_member": member}, "name")
@@ -900,7 +1026,7 @@ def replace_member(member: str, data) -> str:
 	                      "program": m.program, "arrival_date": str(start),
 	                      "departure_date": str(m.departure_date), "status": "Expected",
 	                      "reservation": m.reservation, "room": m.room, "replaces": member})
-	new.insert(ignore_permissions=True)
+	_write(new)
 	frappe.db.set_value("Team Member", member, "replaced_by", new.name)
 	if m.reservation:
 		_sync(m.reservation)
@@ -1050,22 +1176,77 @@ def _members(group_booking: str) -> list:
 		"reservation", "room"]) if x.status != "Cancelled" and not (x.status == "Replaced" and not x.arrived_at)]
 
 
+def _night_room(m, night) -> tuple[str | None, str | None]:
+	"""The room booking and room type the trainee slept in on the night."""
+	d = getdate(night)
+	for s in _segments(m):
+		if getdate(s.date_from) <= d < getdate(s.date_to or m.departure_date):
+			return s.reservation, s.room_type or (frappe.db.get_value("Room", s.room, "room_type") if s.room else None)
+	return None, None
+
+
 def _posted_minor(group_booking: str) -> int:
 	folios = frappe.get_all("Folio", filters={"group_booking": group_booking, "folio_type": "Group"}, pluck="name")
 	if not folios:
 		return 0
-	total = frappe.db.sql("""SELECT COALESCE(SUM(amount), 0) FROM `tabFolio Charge`
-		WHERE parent IN %(f)s AND charge_type IN %(t)s""", {"f": folios, "t": CONTRACT_LINES})[0][0]
+	# what the bill carries for the contract, its service and tax included,
+	# as the contract's prices are (team contracts include them)
+	total = frappe.db.sql("""SELECT COALESCE(SUM(amount + IFNULL(gst_amount, 0)), 0) FROM `tabFolio Charge`
+		WHERE parent IN %(f)s AND charge_type IN %(t)s
+		  AND IFNULL(void_reason, '') = ''""", {"f": folios, "t": CONTRACT_LINES})[0][0]
 	return minor(flt(total))
+
+
+def _adjusted(group_booking: str, statuses=("Approved",)) -> tuple[int, set]:
+	"""The approved settlements of the stay: their total and the nights they
+	settled (reservation|night)."""
+	total, nights = 0, set()
+	for a in frappe.get_all("Contract Adjustment", filters={"group_booking": group_booking,
+	                                                         "status": ("in", statuses)},
+	                        fields=["amount_minor", "nights"]):
+		total += cint(a.amount_minor)
+		nights |= set(json.loads(a.nights or "[]"))
+	return total, nights
+
+
+def _late_exempt(group_booking: str) -> list[dict]:
+	"""Nights already on the bill as billable that an approved holiday now
+	exempts. The night stays as it was billed; what it should not have
+	cost is settled by an approved adjustment (review of 27 Dec 2026, 2.2)."""
+	from kamra.folio import _charge_posted
+	gb = frappe.get_doc("Group Booking", group_booking)
+	c = frappe.get_doc("Group Contract", gb.group_contract)
+	exempt = exempt_nights(c, gb.team, gb.check_in_date, add_days(gb.check_out_date, 1))
+	full = c.exemption_scope == "Full package"
+	out = []
+	for res in frappe.get_all("Reservation", filters={"group_booking": group_booking,
+	                                                  "status": ("not in", ("Cancelled", "No Show"))}, pluck="name"):
+		for r in frappe.get_all("Reservation Night Rate", filters={"parent": res, "parenttype": "Reservation"},
+		                        fields=["stay_date", "rate", "meal_amount", "billing_status", "components"]):
+			night = str(r.stay_date)
+			if r.billing_status == "CNB" or night not in exempt or not _charge_posted(res, "Room", night):
+				continue
+			# at the contract's price, as billed (service and tax included)
+			gross = (json.loads(r.components or "{}") or {}).get("contract") or {}
+			if gross:
+				value = flt(gross.get("room")) + (flt(gross.get("meals")) if full else 0)
+			else:  # a night priced before the contract carried its gross
+				value = flt(r.rate) + (flt(r.meal_amount) if full else 0)
+			if value:
+				out.append({"key": f"{res}|{night}", "reservation": res, "night": night, "minor": minor(value)})
+	return out
 
 
 @frappe.whitelist()
 @require_perm("Group Booking", "read")
 def contract_billing(group_booking: str) -> dict:
-	"""What the team's contract comes to for the stay: the person-nights and
-	room-nights, what the contract prices them at (reference), what the
-	approved holidays exempt, what is due, and what is on the bill so far.
-	The occupancy is not reduced by a holiday: the rooms and trainees stay."""
+	"""What the team's contract comes to for the stay, kept apart (review of
+	27 Dec 2026, 2.2): the contract's value (reference), what the approved
+	holidays exempt, what is due, what is on the bill, the approved
+	settlements, and the holidays approved after their nights were billed
+	that still wait for a settlement. Each night is priced at the room type
+	the trainee slept in that night. The occupancy is not reduced by a
+	holiday: the rooms and trainees stay."""
 	gb = _stay(group_booking)
 	c = frappe.get_doc("Group Contract", gb.group_contract)
 	ms = _members(group_booking)
@@ -1077,22 +1258,29 @@ def contract_billing(group_booking: str) -> dict:
 	ref = ex = 0.0
 	per_res: dict[str, set] = {}
 	for m in ms:
-		rt = frappe.db.get_value("Room", m.room, "room_type") if m.room else None
-		rate = _rate_row(c, rt)
-		acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 		nights = [n for n in _nights(m.arrival_date, m.departure_date) if _counts(m, n)]
 		off = [n for n in nights if n in exempt]
 		member_nights += len(nights)
 		exempt_member_nights += len(off)
-		if m.reservation:
-			per_res.setdefault(m.reservation, set()).update(nights)
-		if basis == "Per person per night":
-			ref += len(nights) * (acc + meal)
-			ex += len(off) * (acc + (meal if full else 0))
-		elif basis == "Per room per night":
-			ref += len(nights) * meal
-			ex += len(off) * (meal if full else 0)
-		elif basis == "Per person per day":
+		for n in nights:
+			res, rt = _night_room(m, n)
+			if res:
+				per_res.setdefault(res, set()).add(n)
+			if basis in ("Per person per night", "Per room per night"):
+				rate = _rate_row(c, rt) if res else _rate_row(c, frappe.db.get_value(
+					"Room", m.room, "room_type") if m.room else None) if basis != "Lump sum" else None
+				acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
+				if basis == "Per person per night":
+					ref += acc + meal
+					ex += (acc + (meal if full else 0)) if n in exempt else 0
+				else:
+					ref += meal
+					ex += (meal if full else 0) if n in exempt else 0
+		if basis == "Per person per day":
+			rt = _night_room(m, nights[0])[1] if nights else (
+				frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
+			rate = _rate_row(c, rt)
+			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
 			last = getdate(m.departure_date)
 			if c.day_rule == "Every day present, arrival day only":
 				days = [str(getdate(n)) for n in nights]
@@ -1108,8 +1296,7 @@ def contract_billing(group_booking: str) -> dict:
 		off_rooms = len([n for n in nights if n in exempt])
 		exempt_room_nights += off_rooms
 		if basis == "Per room per night":
-			rt = frappe.db.get_value("Reservation", res, "room_type")
-			acc = flt(_rate_row(c, rt).accommodation_rate)
+			acc = flt(_rate_row(c, frappe.db.get_value("Reservation", res, "room_type")).accommodation_rate)
 			ref += len(nights) * acc
 			ex += off_rooms * acc
 	if basis == "Lump sum":
@@ -1121,18 +1308,118 @@ def contract_billing(group_booking: str) -> dict:
 			ex = exempt_member_nights * flt(c.lump_sum_deduction)
 		ex = min(ex, ref)
 	reference_minor, exempt_minor = minor(ref), minor(ex)
+	adjustments, settled = _adjusted(group_booking)
+	posted_all = _posted_minor(group_booking)
+	late = [x for x in _late_exempt(group_booking) if x["key"] not in settled]
 	return {
 		"group_booking": group_booking, "contract": c.name, "pricing_basis": basis,
 		"exemption_scope": c.exemption_scope, "night_rule": c.night_rule,
+		"prices_include_tax_and_service": 1,
 		"members": len(ms), "member_nights": member_nights,
 		"billed_member_nights": member_nights - exempt_member_nights,
 		"exempt_member_nights": exempt_member_nights,
 		"room_nights": room_nights, "exempt_room_nights": exempt_room_nights,
+		"contract_value_minor": reference_minor,
 		"reference_minor": reference_minor, "exempt_minor": exempt_minor,
 		"due_minor": reference_minor - exempt_minor,
-		"posted_minor": _posted_minor(group_booking),
+		# what the bill carries for the contract, without the approved settlements
+		"posted_minor": posted_all - adjustments,
+		"adjustments_minor": adjustments,
+		"net_posted_minor": posted_all,
+		"late_exempt_minor": sum(x["minor"] for x in late),
+		"late_exempt_nights": [x["night"] for x in late],
 		"exempt_dates": sorted(exempt),
 	}
+
+
+@frappe.whitelist()
+@require_perm("Group Booking", "read")
+def member_billing(member: str) -> dict:
+	"""One trainee's stay, whatever rooms it took: the nights, the rooms in
+	order, and what the contract makes due for that trainee (per-person
+	pricing), with the trainee's link to the team, contract, party and hotel."""
+	m = _member(member)
+	gb = frappe.get_doc("Group Booking", m.group_booking)
+	c = frappe.get_doc("Group Contract", gb.group_contract)
+	exempt = exempt_nights(c, gb.team, m.arrival_date, m.departure_date)
+	full = c.exemption_scope == "Full package"
+	nights = [n for n in _nights(m.arrival_date, m.departure_date) if _counts(m, n)]
+	due = 0.0
+	for n in nights:
+		rt = _night_room(m, n)[1] or (frappe.db.get_value("Room", m.room, "room_type") if m.room else None)
+		if c.pricing_basis == "Per person per night":
+			rate = _rate_row(c, rt)
+			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
+			due += 0 if (n in exempt and full) else (meal if n in exempt else acc + meal)
+	return {"member": member, "team": gb.team, "group_booking": gb.name, "contract": c.name,
+	        "contract_party": gb.company, "property": gb.property, "category": c.category,
+	        "nights": len(nights), "exempt_nights": len([n for n in nights if n in exempt]),
+	        "due_minor": minor(due) if c.pricing_basis == "Per person per night" else None,
+	        "segments": [{"reservation": s.reservation, "room": s.room, "date_from": str(s.date_from),
+	                      "date_to": str(s.date_to or m.departure_date)} for s in _segments(m)]}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Group Booking", "manage_group")
+def request_contract_adjustment(group_booking: str, reason: str) -> str:
+	"""Ask for the settlement of nights billed before a holiday covering them
+	was approved. The nights stay as billed; the settlement is one credit
+	line, posted only when someone other than the one who asked approves it."""
+	gb = _stay(group_booking)
+	if len((reason or "").strip()) < 3:
+		frappe.throw(_("Give the reason."))
+	_total, taken = _adjusted(group_booking, ("Draft", "Approved"))
+	items = [x for x in _late_exempt(group_booking) if x["key"] not in taken]
+	if not items:
+		frappe.throw(_("No billed night waits for a settlement."), title=_("Nothing to settle"))
+	doc = frappe.get_doc({"doctype": "Contract Adjustment", "property": gb.property, "group_booking": gb.name,
+	                      "group_contract": gb.group_contract, "amount_minor": -sum(x["minor"] for x in items),
+	                      "nights": json.dumps([x["key"] for x in items]), "reason": reason.strip(),
+	                      "status": "Draft", "prepared_by": frappe.session.user, "prepared_on": now_datetime()})
+	_write(doc)
+	log_action("contract_adjustment_requested", "Contract Adjustment", doc.name, gb.property,
+	           rationale=reason.strip(), after_snapshot={"amount_minor": doc.amount_minor,
+	                                                     "nights": [x["night"] for x in items]})
+	return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Folio", "bill")
+def approve_contract_adjustment(name: str) -> dict:
+	doc = frappe.get_doc("Contract Adjustment", name)
+	assert_property_access(doc.property)
+	_approver(doc.prepared_by)
+	if doc.status != "Draft":
+		frappe.throw(_("Settlement {0} is {1}.").format(name, doc.status))
+	from kamra.api import _post_folio_charge
+	posting = _business_date(doc.property)
+	key = f"contract-adjustment:{name}"
+	tax = flt(frappe.db.get_value("Group Contract", doc.group_contract, "gst_rate"))
+	# a credit at the contract's price, its tax included, as the nights were billed
+	_post_folio_charge(group_folio(doc.group_booking), "Rate Adjustment",
+	                   _("Contract {0}: holiday approved after billing, settlement {1}").format(doc.group_contract, name),
+	                   round(cint(doc.amount_minor) / 100 / (1 + tax / 100), 6), gst_rate=tax,
+	                   posting_date=posting, rate_is_final=True, key=key)
+	doc.status, doc.approved_by, doc.approved_on = "Approved", frappe.session.user, now_datetime()
+	doc.posting_date, doc.charge_key = posting, key
+	_write(doc)
+	log_action("contract_adjustment_approved", "Contract Adjustment", name, doc.property,
+	           rationale=doc.reason, after_snapshot={"amount_minor": doc.amount_minor})
+	return {"adjustment": name, "status": doc.status}
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Folio", "bill")
+def reject_contract_adjustment(name: str, reason: str) -> dict:
+	doc = frappe.get_doc("Contract Adjustment", name)
+	assert_property_access(doc.property)
+	_approver(doc.prepared_by)
+	if doc.status != "Draft" or len((reason or "").strip()) < 3:
+		frappe.throw(_("A draft settlement is rejected with the reason."))
+	doc.status = "Rejected"
+	_write(doc)
+	log_action("contract_adjustment_rejected", "Contract Adjustment", name, doc.property, rationale=reason)
+	return {"adjustment": name, "status": doc.status}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1144,16 +1431,18 @@ def post_contract_balance(group_booking: str) -> dict:
 	difference."""
 	gb = _stay(group_booking)
 	b = contract_billing(group_booking)
-	diff = b["due_minor"] - b["posted_minor"]
+	diff = b["due_minor"] - b["net_posted_minor"]
 	if not diff:
 		return {"posted_minor": 0, **b}
 	from kamra.api import _post_folio_charge
 	folio = group_folio(group_booking)
+	tax = flt(frappe.db.get_value("Group Contract", b["contract"], "gst_rate"))
+	# the difference is at the contract's price, tax included: the line carries its net
 	_post_folio_charge(folio, "Rate Adjustment",
 	                   _("Contract {0}: balance due by the contract").format(b["contract"]),
-	                   diff / 100, gst_rate=flt(frappe.db.get_value("Group Contract", b["contract"], "gst_rate")),
+	                   round(diff / 100 / (1 + tax / 100), 6), gst_rate=tax,
 	                   posting_date=_business_date(gb.property), rate_is_final=True,
-	                   key=f"contract-balance:{group_booking}:{b['due_minor']}")
+	                   key=f"contract-balance:{group_booking}:{b['due_minor']}:{b['net_posted_minor']}")
 	frappe.db.set_value("Group Booking", group_booking, "contract_posted_minor",
 	                    cint(gb.contract_posted_minor) + diff, update_modified=False)
 	log_action("contract_balance_posted", "Group Booking", group_booking, gb.property,
@@ -1176,9 +1465,16 @@ def team_report(group_booking: str, date: str | None = None) -> dict:
 	billing = contract_billing(group_booking)
 	folios = frappe.get_all("Folio", filters={"group_booking": group_booking, "folio_type": "Group"},
 	                        fields=["name", "grand_total", "payments_total", "balance"])
+	in_house = [m for m in present if m.status == "In House"]
 	return {
 		"group_booking": group_booking, "team": gb.team, "date": date,
-		"planned_members": cint(gb.planned_members), "actual_members": len(ms),
+		# contracted (the team's planned number), listed, still expected, in house,
+		# and those who actually came (in house or left): never mixed (review 2.1)
+		"planned_members": cint(gb.planned_members), "contracted_members": cint(gb.planned_members),
+		"listed_members": len(ms), "expected_members": sum(1 for m in ms if m.status == "Expected"),
+		"present_members": sum(1 for m in ms if m.status == "In House"),
+		"actual_members": sum(1 for m in ms if m.arrived_at),
+		"persons_in_house": len(in_house), "persons_billed_basis": len(present),
 		"rooms": len(board["rooms"]), "persons_tonight": len(present),
 		"rooms_tonight": len({m.reservation for m in present if m.reservation}),
 		"meals_due": {"date": date, "members": len(present),

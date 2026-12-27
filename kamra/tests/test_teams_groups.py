@@ -354,7 +354,9 @@ class TeamBillingTestCase(TeamFixtures):
 	def test_the_team_reports(self):
 		_t, _c, stay, _m = self.twenty_for_thirty()
 		r = teams.team_report(stay, add_days(CI, 1))
-		self.assertEqual((r["planned_members"], r["actual_members"], r["rooms"]), (20, 20, 10))
+		self.assertEqual((r["planned_members"], r["listed_members"], r["rooms"]), (20, 20, 10))
+		# nobody has arrived yet: listed and expected, none actually present (review of 27 Dec, test 3)
+		self.assertEqual((r["expected_members"], r["actual_members"], r["present_members"]), (20, 0, 0))
 		self.assertEqual(r["meals_due"]["members"], 20)
 		self.assertEqual(r["contract"]["due_minor"], 24_000_000)
 		self.assertEqual(len(r["rooming"]), 10)

@@ -1,6 +1,8 @@
-import frappe
 from frappe.model.document import Document
+
+from kamra.teams_guard import guard
 
 
 class GroupContract(Document):
-	pass
+	def validate(self):
+		guard(self, approved_states=("Approved", "Ended"))
