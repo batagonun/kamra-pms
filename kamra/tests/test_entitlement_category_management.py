@@ -142,11 +142,21 @@ class CategoryManagementTestCase(EntitlementFixtures):
 		self.assertTrue(out["nightly"])
 		self.assertEqual(ec.available(code, other), (True, ""))
 		self.as_user(APP, ec.set_hotel_status, code, self.prop, "Active")
-		# with one hotel marked Active, it is used at that hotel only
 		self.assertEqual(ec.available(code, self.prop), (True, ""))
-		self.assertFalse(ec.available(code, other)[0])
 		self.assertEqual(self.history(code)[:2], ["entitlement_category_hotel_enabled",
 		                                          "entitlement_category_hotel_disabled"])
+
+	def test_enabling_again_at_one_hotel_never_touches_another(self):
+		"""The independent review's case: disabled at hotel A, then enabled again
+		at A, the category must still sell at hotel B (it did not, because the
+		row left at A read as a list of the only hotels it applies to)."""
+		code = self.approved_category()
+		other = make_property("UT ECM B " + frappe.generate_hash(length=6))
+		self.as_user(APP, ec.set_hotel_status, code, self.prop, "Disabled", "UT: closed here")
+		self.assertEqual(ec.available(code, other), (True, ""))
+		self.as_user(APP, ec.set_hotel_status, code, self.prop, "Active")
+		self.assertEqual(ec.available(code, self.prop), (True, ""))
+		self.assertEqual(ec.available(code, other), (True, ""))
 
 	def test_linked_rate_plans_and_contract_parties_take_no_other(self):
 		code = self.approved_category()
