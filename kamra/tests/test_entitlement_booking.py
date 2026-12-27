@@ -147,6 +147,14 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 		self.assertEqual([float(x.rate) for x in sorted(res.night_rates, key=lambda x: str(x.stay_date))],
 		                 [800.0, 800.0])
 
+	def test_a_plan_whose_version_ends_is_reported(self):
+		po = self.approved("PO", valid_to="2027-03-31")
+		gaps = rv.coverage_gaps(self.prop, days=60, today="2027-03-01")
+		self.assertEqual([(g["first_uncovered_night"], g["ended_version"]) for g in gaps],
+		                 [("2027-04-01", po)])
+		self.approved("PO", valid_from="2027-04-01", valid_to="2027-12-31")
+		self.assertEqual(rv.coverage_gaps(self.prop, days=60, today="2027-03-01"), [])
+
 	def _account(self, name):
 		return frappe.get_doc({"doctype": "Corporate Account",
 		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}

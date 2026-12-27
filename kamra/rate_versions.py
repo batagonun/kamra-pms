@@ -148,3 +148,48 @@ def overlapping(doc, for_update: bool = False) -> str | None:
 		 "cp": doc.contract_party or "", "n": doc.name, "fr": doc.valid_from,
 		 "to": doc.valid_to})
 	return rows[0][0] if rows else None
+
+
+def coverage_gaps(property: str, days: int = 60, today: str | None = None) -> list[dict]:
+	"""Governed plans (kamra.entitlement_engine) with nights in the next `days`
+	that no approved version covers, per meal plan and usage: a night there
+	cannot be sold. The first uncovered night of each scope is reported, and
+	the version that ends before it, if any, so the next one is prepared and
+	approved in time (phase 3, step 3-5)."""
+	from frappe.utils import add_days, getdate, nowdate
+	start = getdate(today or nowdate())
+	end = getdate(add_days(start, days - 1))
+	rows = frappe.get_all(
+		"Rate Plan Version",
+		filters={"property": property, "status": ("in", ["Approved", "Retired"])},
+		fields=["name", "rate_plan", "meal_plan_code", "usage", "status",
+		        "valid_from", "valid_to"])
+	scopes: dict = {}
+	for r in rows:
+		scopes.setdefault((r.rate_plan, r.meal_plan_code, r.usage), []).append(r)
+	gaps = []
+	for (plan, meal, usage), vs in sorted(scopes.items()):
+		live = [v for v in vs if v.status == "Approved"]
+		day = start
+		while day <= end:
+			if not any(getdate(v.valid_from) <= day and (not v.valid_to or day <= getdate(v.valid_to))
+			           for v in live):
+				ending = max((v for v in vs if v.valid_to and getdate(v.valid_to) < day),
+				             key=lambda v: getdate(v.valid_to), default=None)
+				gaps.append({"rate_plan": plan, "meal_plan_code": meal, "usage": usage,
+				             "first_uncovered_night": str(day),
+				             "ended_version": ending.name if ending else None,
+				             "ended_on": str(ending.valid_to) if ending else None})
+				break
+			day = getdate(add_days(day, 1))
+	return gaps
+
+
+@frappe.whitelist()
+@require_perm("Rate Plan Version", "prepare_versions")
+def plans_needing_a_version(property: str, days: int = 60) -> list[dict]:
+	"""For the rate screen and the morning alerts: the governed plans whose
+	approved prices run out within `days`."""
+	from kamra.crs import assert_property_access
+	assert_property_access(property)
+	return coverage_gaps(property, int(days or 60))
