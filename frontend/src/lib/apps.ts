@@ -378,6 +378,8 @@ export const APPS: AppDef[] = [
       { to: "/rate-calendar", label: "Rate Calendar", icon: CalendarDays,
         keywords: ["bar", "best available rate", "base rate", "rack rate", "tariff", "pricing", "price by date"] },
       { to: "/rate-plans", label: "Rate Plans", icon: Tags },
+      { to: "/categories", label: "Guest categories", icon: Tags,
+        keywords: ["entitlement", "category", "member", "contract", "فئات"] },
       { to: "/seasons", label: "Seasons", icon: CalendarDays },
       { to: "/rate-restrictions", label: "Stay restrictions", icon: CalendarDays,
         keywords: ["min stay", "max stay", "closed to arrival", "CTA", "CTD", "stop sell", "restriction", "LOS"] },

@@ -101,6 +101,7 @@ const MenuItems = lazy(() => import("./screens/MenuItems"))
 const RoomsSetup = lazy(() => import("./screens/RoomsSetup"))
 const Groups = lazy(() => import("./screens/Groups"))
 const KitchenPrinters = lazy(() => import("./screens/KitchenPrinters"))
+const EntitlementCategories = lazy(() => import("./screens/EntitlementCategories"))
 const Today = lazy(() => import("./screens/Today"))
 const ConfiguredScreen = lazy(() => import("./screens/ConfiguredScreen"))
 const CalendarView = lazy(() =>
@@ -385,6 +386,7 @@ export default function App() {
           <Route path="allowances" element={<AllowanceApprovals />} />
           <Route path="allowance-voucher/:name" element={<AllowanceVoucher />} />
           <Route path="rate-calendar" element={<RateCalendar />} />
+          <Route path="categories" element={<EntitlementCategories />} />
           <Route path="revenue-reports" element={<RevenueReports />} />
           <Route path="ops-sla" element={<OpsSLA />} />
           <Route path="whatsapp" element={<WhatsAppChat />} />

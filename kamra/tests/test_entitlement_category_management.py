@@ -225,7 +225,8 @@ class CategoryManagementTestCase(EntitlementFixtures):
 	# 8 ------------------------------------------------------------------------
 
 	def test_where_wafy_approves_the_hotel_proposes_and_the_catalogue_brings_the_code(self):
-		write_kv(self.prop, {"price_authority": rv.CENTRAL, "central_property_code": "H001"})
+		write_kv(self.prop, "price_authority", rv.CENTRAL)
+		write_kv(self.prop, "central_property_code", "H001")
 		clear_cache()
 		code = self.propose(abbr="UT", eligibility="UT: retired staff")
 		with self.assertRaises(frappe.PermissionError):

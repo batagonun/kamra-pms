@@ -232,7 +232,8 @@ def set_hotel_status(code: str, property: str, status: str, reason: str = "") ->
 @require_perm(DOCTYPE, "manage_categories")
 def delete_category(code: str) -> dict:
 	"""Remove a category that was never used; one in use is disabled instead."""
-	frappe.get_doc(DOCTYPE, code).delete(ignore_permissions=True)
+	# force: the audit log rows stay; on_trash still refuses one in use
+	frappe.delete_doc(DOCTYPE, code, ignore_permissions=True, force=True)
 	return {"deleted": code}
 
 

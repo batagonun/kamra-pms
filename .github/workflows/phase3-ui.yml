@@ -1,0 +1,143 @@
+name: Phase 3 UI (categories screen in a browser)
+
+# The guest categories screen driven in a real browser (Playwright, Chromium)
+# against a throwaway site with synthetic data, then the database read back.
+# Development branch only; nothing here touches a hotel's site.
+
+on:
+  push:
+    branches: [feat/entitlement-pricing]
+    paths:
+      - "frontend/src/screens/EntitlementCategories.tsx"
+      - "frontend/scripts/e2e/**"
+      - "kamra/entitlement_categories.py"
+      - "kamra/kamra/doctype/entitlement_category/**"
+      - "kamra/tests/e2e_categories.py"
+      - ".github/workflows/phase3-ui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ui:
+    name: Categories screen in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: apps/kamra
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo service redis-server start
+          npm install -g yarn
+
+      - name: Configure MariaDB
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot -e "
+            SET GLOBAL character_set_server = 'utf8mb4';
+            SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+
+      - name: Init bench
+        run: |
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --skip-assets \
+            --frappe-branch v16.50.0 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+
+      - name: Install app & site
+        run: |
+          cd frappe-bench
+          bench get-app payments --branch v16.0.2
+          bench get-app kamra "${GITHUB_WORKSPACE}/apps/kamra"
+          bench new-site test.localhost \
+            --mariadb-user-host-login-scope='%' \
+            --db-root-password root --admin-password admin
+          bench --site test.localhost install-app kamra
+          bench --site test.localhost set-config developer_mode 1
+          bench --site test.localhost set-config allow_tests true
+          ./env/bin/pip install -q pytest jsonschema
+
+      - name: Build the front end
+        run: |
+          cd frappe-bench/apps/kamra/frontend
+          npm ci --no-audit --no-fund
+          npm run build
+          cd ../../..
+          mkdir -p sites/assets
+          [ -e sites/assets/kamra ] || ln -s ../../apps/kamra/kamra/public sites/assets/kamra
+          [ -e sites/assets/frappe ] || ln -s ../../apps/frappe/frappe/public sites/assets/frappe
+          ls sites/assets/kamra/frontend | head
+
+      - name: Seed two hotels and two people
+        run: |
+          cd frappe-bench
+          bench use test.localhost
+          bench --site test.localhost execute kamra.tests.e2e_categories.seed
+
+      - name: Serve the site
+        run: |
+          cd frappe-bench
+          nohup bench serve --port 8000 > ../serve.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/api/method/ping && break; sleep 2; done
+          curl -s -o /dev/null -w "kamra page: %{http_code}\n" http://127.0.0.1:8000/kamra/categories
+
+      - name: Drive the screen in Chromium
+        env:
+          KAMRA_E2E_PASSWORD: Ui-Test-2027-only
+          KAMRA_E2E_SHOTS: ${{ github.workspace }}/e2e-shots
+        run: |
+          cd frappe-bench/apps/kamra/frontend
+          npx playwright install --with-deps chromium > /dev/null
+          node scripts/e2e/categories.mjs | tee ../../../../e2e.txt
+          grep -q "UI E2E PASSED" ../../../../e2e.txt
+
+      - name: Read the database back
+        run: |
+          cd frappe-bench
+          bench --site test.localhost execute kamra.tests.e2e_categories.verify \
+            --kwargs "{'code': 'UIX', 'removed': 'UIXD'}" | tee ../verify.txt
+          grep -q "VERIFY OK" ../verify.txt
+
+      - name: Server log on failure
+        if: failure()
+        run: tail -200 serve.log || true
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: categories-ui
+          path: |
+            e2e-shots/
+            e2e.txt
+            verify.txt
+          retention-days: 90
