@@ -165,6 +165,17 @@ class EntitlementBookingTestCase(IntegrationTestCase):
 		self.assertEqual((mix["RPO"].nights, mix["RPO"].discount_minor), (2, 40000))
 		self.assertEqual((mix["PO"].nights, mix["PO"].agreed_minor), (2, 240000))
 
+	def test_every_door_quotes_the_same_governed_price(self):
+		"""The desk, the channel push and the engine read one price; a night no
+		approved version covers is never pushed to a channel."""
+		self.po_and_rpo()
+		from kamra import api
+		from kamra.channel_ari import _plan_night_rate
+		desk = api.get_quote(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"])
+		self.assertEqual([n["rate"] for n in desk["nightly"]], [800.0, 800.0])
+		self.assertEqual(float(_plan_night_rate(self.prop, self.rt, self.plans["RPO"], CI)), 800.0)
+		self.assertIsNone(_plan_night_rate(self.prop, self.rt, self.plans["RPO"], "2028-01-05"))
+
 	def _account(self, name):
 		return frappe.get_doc({"doctype": "Corporate Account",
 		                       "company_name": f"UT {name} {frappe.generate_hash(length=4)}"}
