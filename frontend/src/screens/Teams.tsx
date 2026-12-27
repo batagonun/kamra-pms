@@ -185,13 +185,13 @@ export default function Teams() {
     if (stay) loadStay(stay)
   }, [stay, loadStay])
 
-  async function run(fn: () => Promise<unknown>, done: string) {
+  async function run(fn: () => Promise<unknown>, done: string | (() => string)) {
     setBusy(true)
     setErr(null)
     setNote(null)
     try {
       await fn()
-      setNote(done)
+      setNote(typeof done === "function" ? done() : done)
       load()
       if (stay) loadStay(stay)
     } catch (e) {
@@ -260,14 +260,15 @@ export default function Teams() {
       return { full_name, id_type: "National ID", id_number, employee_no, arrival_date: arrival_date || null,
         departure_date: departure_date || null }
     })
+    let msg = ""
     await run(async () => {
       const out = await call<{ added: string[]; duplicates: unknown[]; missing: unknown[] }>(
         "kamra.teams.import_members", { team, group_booking: stay, rows: JSON.stringify(rows) })
       setPaste("")
-      setNote(t("{0} added, {1} duplicates, {2} with missing data.")
+      msg = t("{0} added, {1} duplicates, {2} with missing data.")
         .replace("{0}", String(out.added.length)).replace("{1}", String(out.duplicates.length))
-        .replace("{2}", String(out.missing.length)))
-    }, "")
+        .replace("{2}", String(out.missing.length))
+    }, () => msg)
   }
 
   async function sheet(file: File) {
@@ -276,13 +277,14 @@ export default function Teams() {
     const buf = new Uint8Array(await file.arrayBuffer())
     let bin = ""
     buf.forEach((b) => (bin += String.fromCharCode(b)))
+    let msg = ""
     await run(async () => {
       const out = await call<{ added: string[]; duplicates: unknown[]; missing: unknown[] }>(
         "kamra.teams.import_members_sheet", { team, group_booking: stay, content: btoa(bin) })
-      setNote(t("{0} added, {1} duplicates, {2} with missing data.")
+      msg = t("{0} added, {1} duplicates, {2} with missing data.")
         .replace("{0}", String(out.added.length)).replace("{1}", String(out.duplicates.length))
-        .replace("{2}", String(out.missing.length)))
-    }, "")
+        .replace("{2}", String(out.missing.length))
+    }, () => msg)
   }
 
   async function confirmPending() {
