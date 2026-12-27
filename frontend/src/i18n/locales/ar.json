@@ -8458,5 +8458,9 @@
   "Give them a temporary password, or an email address for a link.": "أعطه كلمة مرور مؤقتة، أو بريدًا إلكترونيًا يصله عليه رابط.",
   "Change your own password from your profile.": "غيّر كلمة مرورك من صفحتك الشخصية.",
   "A username is 3 to 30 letters or digits (a-z, 0-9, dot, dash), starting with a letter or digit.": "اسم المستخدم من 3 إلى 30 حرفًا إنجليزيًا أو رقمًا (a-z و0-9 والنقطة والشرطة)، ويبدأ بحرف أو رقم.",
-  "There is no temporary password to replace.": "لا توجد كلمة مرور مؤقتة لاستبدالها."
+  "There is no temporary password to replace.": "لا توجد كلمة مرور مؤقتة لاستبدالها.",
+  "Technical status": "الحالة الفنية",
+  "In Service": "في الخدمة",
+  "Out of Service": "خارج الخدمة مؤقتًا",
+  "Out of Service keeps the room in the night's inventory but no guest is put in it. Out of Order takes it out of the inventory.": "خارج الخدمة مؤقتًا: تبقى الغرفة ضمن المتاح ولا يُسكن فيها نزيل. معطّلة: تخرج الغرفة من المتاح."
 }

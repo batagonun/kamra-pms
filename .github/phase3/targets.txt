@@ -1,4 +1,6 @@
+test_room_board_status
+test_floors
+test_report_ranges
+test_day_use_hours
 test_entitlement_booking
-test_rate_plan_versions
-test_rbac
-test_property_scope
+test_room_service_states

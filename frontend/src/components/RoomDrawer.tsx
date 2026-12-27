@@ -24,6 +24,7 @@ import {
   getRoomDetail,
   getRoomHistory,
   type HkStatus,
+  type ServiceStatus,
   type RoomAvailability,
   type RoomDetail,
   type RoomHistory,
@@ -59,6 +60,7 @@ export const HK_TONE: Record<HkStatus, string> = {
 }
 
 const HK_SET: HkStatus[] = ["Dirty", "Clean", "Inspected", "Ready"]
+const SERVICE_SET: ServiceStatus[] = ["In Service", "Out of Service", "Out of Order"]
 
 /** What the person picks; the Room Block reason it is stored as. */
 export const OUT_KINDS = [
@@ -290,6 +292,9 @@ function StatusTab({
   const [note, setNote] = useState("")
   const [formOpen, setFormOpen] = useState(false)
   const status = d.room.housekeeping_status
+  const service: ServiceStatus =
+    status === "Out of Order" ? "Out of Order" : (d.room.service_status ?? "In Service")
+  const [serviceReason, setServiceReason] = useState("")
   const current = d.blocks.filter((b) => b.current)
 
   function takeOut() {
@@ -365,6 +370,53 @@ function StatusTab({
               </li>
             ))}
           </ul>
+        )}
+      </Section>
+
+      <Section title={t("Technical status")}>
+        <p className="mb-2 text-sm text-zinc-600">
+          {t("Out of Service keeps the room in the night's inventory but no guest is put in it. Out of Order takes it out of the inventory.")}
+        </p>
+        {d.can.supervise ? (
+          <div className="space-y-2">
+            <input
+              value={serviceReason}
+              onChange={(e) => setServiceReason(e.target.value)}
+              placeholder={t("Reason")}
+              className="block min-h-11 w-full rounded-lg border border-zinc-300 px-3"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              {SERVICE_SET.map((s) => (
+                <button
+                  key={s}
+                  disabled={busy || s === service || (s !== "In Service" && !serviceReason.trim())}
+                  onClick={() =>
+                    act(() =>
+                      call("kamra.room_service.set_service_status", {
+                        room: d.room.name,
+                        status: s,
+                        reason: s === "In Service" ? undefined : serviceReason.trim(),
+                      }),
+                    )
+                  }
+                  className={cn(
+                    "min-h-12 rounded-xl border-2 px-2 py-2 text-sm font-semibold",
+                    s === service
+                      ? "border-zinc-900 bg-zinc-100 text-zinc-900"
+                      : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400",
+                    "disabled:cursor-default disabled:opacity-60",
+                  )}
+                >
+                  {t(s)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm font-medium">{t(service)}</p>
+        )}
+        {service !== "In Service" && d.room.service_reason && (
+          <p className="mt-2 text-sm text-zinc-600">{d.room.service_reason}</p>
         )}
       </Section>
 

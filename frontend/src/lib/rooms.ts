@@ -6,6 +6,9 @@ import { call, getCurrentProperty } from "./api"
 
 export type HkStatus = "Clean" | "Dirty" | "Inspected" | "Ready" | "Out of Order"
 
+/** the room's technical status, apart from cleanliness (kamra.room_service) */
+export type ServiceStatus = "In Service" | "Out of Order" | "Out of Service"
+
 export interface RoomPermissions {
   supervise: boolean
   block: boolean
@@ -76,6 +79,9 @@ export interface RoomDetail {
     room_type_name: string
     floor: string | null
     housekeeping_status: HkStatus
+    service_status?: ServiceStatus | null
+    service_reason?: string | null
+    service_until?: string | null
     occupancy_status: "Vacant" | "Occupied"
     notes: string | null
   }
