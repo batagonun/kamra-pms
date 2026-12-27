@@ -1094,11 +1094,20 @@ def pages(name: str) -> list[str]:
 		a, b = m.split(":")
 		(_c1, r1), (_c2, r2) = _split(a), _split(b)
 		cont_rows.update(range(r1 + 1, r2 + 1))
-	per_page = 25  # with the repeated identity, one A4 landscape page: the PDF and the PNG agree
+	# room on one A4 landscape page, in row units: a heading row whose labels
+	# wrap counts double, the blank row between sections half (measured with
+	# the same wkhtmltopdf: 25 plain rows fit)
+	label_rows = {_split(c)[1] for c, t in lay["labels"] if _split(c)[0] >= 2 and t not in SEC}
+	weight = {r: (0.5 if r not in used_rows else 2 if r in label_rows else 1) for r in body_rows}
+	room = 24 - (2 if outside_layout(doc) else 0)  # the notice under the grid takes two rows
 	chunks = []
 	i = 0
 	while i < len(body_rows):
-		end = min(i + per_page, len(body_rows))
+		end, used = i, 0.0
+		while end < len(body_rows) and used + weight[body_rows[end]] <= room:
+			used += weight[body_rows[end]]
+			end += 1
+		end = max(end, i + 1)
 		while end < len(body_rows) and body_rows[end] in cont_rows:
 			end -= 1
 		# a section's title and heading do not stay alone at the foot of a page

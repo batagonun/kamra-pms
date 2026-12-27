@@ -160,7 +160,13 @@ def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
 		_night(prop, rooms, plan, ci)
 		frappe.set_user(auditor)  # nosemgrep: frappe-setuser -- the night auditor's run
 		# a real close: the night audit after the business day, 02:30 the next morning
-		daily = hd.take_snapshot(prop, ci, closed_at=f"{add_days(ci, 1)} 02:30:00")
+		# (Cairo, UTC+2): 00:30 UTC, written in the site's own time zone
+		from datetime import UTC, datetime
+
+		from frappe.utils import convert_utc_to_system_timezone, getdate
+		d = getdate(add_days(ci, 1))
+		closed = convert_utc_to_system_timezone(datetime(d.year, d.month, d.day, 0, 30, tzinfo=UTC)).replace(tzinfo=None)
+		daily = hd.take_snapshot(prop, ci, closed_at=closed)
 		frappe.set_user(approver)  # nosemgrep: frappe-setuser -- the general manager approves
 		hd.approve_daily(daily)
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- sample build
