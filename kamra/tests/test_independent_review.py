@@ -104,7 +104,9 @@ class TraineeHistoryTestCase(TeamFixtures):
 		res = frappe.db.get_value("Team Member", m[0], "reservation")
 		self.assertEqual(_rows(res)[ci].members, 2)  # before the close, the second may still come
 		frappe.set_user("Administrator")
-		run_night_audit(self.prop, ci)
+		from unittest.mock import patch
+		with patch.object(frappe.db, "commit"):  # the audit commits; the test's data must roll back
+			run_night_audit(self.prop, ci)
 		posted = frappe.db.sql("""SELECT SUM(fc.amount) FROM `tabFolio Charge` fc JOIN `tabFolio` f ON f.name = fc.parent
 			WHERE COALESCE(NULLIF(fc.reservation, ''), f.reservation) = %s AND fc.charge_type = 'Room' AND fc.posting_date = %s
 			AND IFNULL(fc.void_reason, '') = ''""", (res, ci))[0][0]

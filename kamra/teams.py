@@ -1031,6 +1031,8 @@ def _move_segment(m, res: str, room: str) -> None:
 		_add_segment(m.name, res, room, max(getdate(m.arrival_date), start))
 
 
+@frappe.whitelist(methods=["POST"])
+@require_perm("Group Booking", "manage_group")
 def move_member(member: str, room: str) -> dict:
 	"""Move a trainee to another room. A trainee in house moves from today:
 	the nights already billed stay with the old room."""
