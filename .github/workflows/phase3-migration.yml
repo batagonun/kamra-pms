@@ -11,12 +11,11 @@ on:
     branches: [feat/entitlement-pricing]
     paths: [".github/workflows/phase3-migration.yml", "kamra/patches/**", "kamra/patches.txt"]
 
-jobs:
-  migrate:
+permissions:
   contents: read
 
 jobs:
-  suite:
+  migrate:
     name: Migrate develop to the branch, then back
     runs-on: ubuntu-latest
     timeout-minutes: 300
