@@ -429,15 +429,18 @@ def range_stats(property: str, start, end, total_rooms: int) -> dict:
 	row = frappe.db.sql(
 		"""
 		SELECT
-		  COUNT(DISTINCT CASE WHEN fc.charge_type = 'Room' AND """ + STANDS_ON_ITS_DATE + """ THEN CONCAT(
+		  COUNT(DISTINCT CASE WHEN fc.charge_type = 'Room' AND """ + _STAY_KIND + """ = 'paid'
+		        AND """ + STANDS_ON_ITS_DATE + """ THEN CONCAT(
 		        COALESCE(fc.reservation, f.reservation), '|', fc.posting_date) END)
 		        AS rooms_sold,
-		  COALESCE(SUM(CASE WHEN fc.charge_type = 'Room'
+		  -- paid overnight rooms only, as the day figures count them
+		  COALESCE(SUM(CASE WHEN fc.charge_type = 'Room' AND """ + _STAY_KIND + """ = 'paid'
 		        THEN fc.amount ELSE 0 END), 0) AS room_revenue,
 		  COALESCE(SUM(CASE WHEN fc.charge_type NOT IN ('Discount', 'Opening Balance')
 		        THEN fc.amount ELSE 0 END), 0) AS total_revenue
 		FROM `tabFolio Charge` fc
 		JOIN `tabFolio` f ON fc.parent = f.name
+		LEFT JOIN `tabReservation` r ON r.name = COALESCE(fc.reservation, f.reservation)
 		WHERE f.property = %(p)s AND fc.posting_date BETWEEN %(s)s AND %(e)s
 		""",
 		{"p": property, "s": str(start), "e": str(end)}, as_dict=True)[0]
