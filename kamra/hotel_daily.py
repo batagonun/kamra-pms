@@ -1081,14 +1081,23 @@ def pages(name: str) -> list[str]:
 		return "<tr>" + "".join(cells) + "</tr>"
 
 	body_rows = list(range(4, lay["last_row"] + 1))
-	per_page = 21  # with the repeated identity, one A4 landscape page: the PDF and the PNG agree
+	cont_rows = set()  # rows inside a block merged downwards (the notes): never the first of a page
+	for m in lay["merges"]:
+		a, b = m.split(":")
+		(_c1, r1), (_c2, r2) = _split(a), _split(b)
+		cont_rows.update(range(r1 + 1, r2 + 1))
+	per_page = 25  # with the repeated identity, one A4 landscape page: the PDF and the PNG agree
 	chunks = []
 	i = 0
 	while i < len(body_rows):
 		end = min(i + per_page, len(body_rows))
-		# never cut a merged block (the notes) across pages
-		while end < len(body_rows) and any((c, body_rows[end]) in covered for c in range(13)):
-			end += 1
+		while end < len(body_rows) and body_rows[end] in cont_rows:
+			end -= 1
+		# a section's title and heading do not stay alone at the foot of a page
+		for k in (end - 1, end - 2):
+			if end < len(body_rows) and k > i and body_rows[k] in heads:
+				end = k
+				break
 		chunks.append(body_rows[i:end])
 		i = end
 	qr = qr_payload(doc)
@@ -1110,9 +1119,9 @@ body {{ font-family: "Arial", "Noto Naskh Arabic", "Tahoma", sans-serif; color: 
 table.g {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
 table.g td {{ border: 0.6pt solid #000; height: 6.3mm; padding: 0 1mm; text-align: center; vertical-align: middle;
   overflow: hidden; white-space: nowrap; }}
-td.h {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; text-align: right; }}
-td.l {{ font-size: 9pt; font-weight: bold; white-space: normal; line-height: 1.15; padding: 0.5mm 0.6mm; }}
-tr.gap td {{ border: none; height: 2.5mm; }}
+table.g td.h {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; text-align: right; }}
+table.g td.l {{ font-size: 9pt; font-weight: bold; white-space: normal; line-height: 1.15; padding: 0.5mm 0.6mm; }}
+table.g tr.gap td {{ border: none; height: 2.5mm; }}
 td.v {{ font-size: 11pt; }}
 table.top {{ width: 100%; border-collapse: collapse; }}
 table.top td {{ border: none; vertical-align: top; }}
