@@ -1,0 +1,142 @@
+name: Phase 3 migration and rollback (synthetic)
+
+# Upgrade a site from develop (c5243e4 and later) to this branch with data on
+# it, check the data and the new rules, then put develop's code back and
+# migrate again: the site must still work. Synthetic data only; nothing here
+# touches a hotel or a real database.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/entitlement-pricing]
+    paths: [".github/workflows/phase3-migration.yml", "kamra/patches/**", "kamra/patches.txt"]
+
+jobs:
+  migrate:
+  contents: read
+
+jobs:
+  suite:
+    name: Migrate develop to the branch, then back
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: apps/kamra
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install system deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y redis-server mariadb-client
+          sudo service redis-server start
+          npm install -g yarn
+
+      - name: Configure MariaDB
+        run: |
+          mysql -h 127.0.0.1 -uroot -proot -e "
+            SET GLOBAL character_set_server = 'utf8mb4';
+            SET GLOBAL collation_server = 'utf8mb4_unicode_ci';"
+
+      - name: Init bench
+        run: |
+          pip install frappe-bench
+          bench init --skip-redis-config-generation --skip-assets \
+            --frappe-branch v16.50.0 frappe-bench
+          cd frappe-bench
+          bench set-config -g db_host 127.0.0.1
+          bench set-config -g redis_cache redis://127.0.0.1:6379
+          bench set-config -g redis_queue redis://127.0.0.1:6379
+          bench set-config -g redis_socketio redis://127.0.0.1:6379
+
+      - name: Site on develop with data
+        run: |
+          set -e
+          git -C apps/kamra fetch -q origin develop
+          git -C apps/kamra worktree add ../kamra-develop origin/develop
+          cd frappe-bench
+          bench get-app payments --branch v16.0.2
+          bench get-app kamra "${GITHUB_WORKSPACE}/apps/kamra-develop"
+          bench new-site test.localhost --mariadb-user-host-login-scope='%' \
+            --db-root-password root --admin-password admin
+          bench --site test.localhost install-app kamra
+          printf '%s\n' \
+            'import frappe' \
+            'p = frappe.get_doc({"doctype": "Property", "property_name": "MIG Hotel"}).insert(ignore_permissions=True).name' \
+            'rt = frappe.get_doc({"doctype": "Room Type", "property": p, "room_type_code": "STD", "room_type_name": "STD", "base_price": 1000, "adults_capacity": 2}).insert(ignore_permissions=True).name' \
+            'for n in ("101", "102", "103"):' \
+            '    frappe.get_doc({"doctype": "Room", "property": p, "room_type": rt, "room_number": n}).insert(ignore_permissions=True)' \
+            'frappe.db.set_value("Room", {"room_number": "103"}, "housekeeping_status", "Out of Order")' \
+            'g = frappe.get_doc({"doctype": "Guest", "first_name": "MIG"}).insert(ignore_permissions=True).name' \
+            'r = frappe.get_doc({"doctype": "Reservation", "property": p, "room_type": rt, "guest": g, "status": "Confirmed", "check_in_date": "2030-05-01", "check_out_date": "2030-05-03", "adults": 2, "auto_price": 1}).insert(ignore_permissions=True)' \
+            'frappe.db.commit()' \
+            'print("MIG_BEFORE", r.name, float(r.amount_after_tax), [float(x.rate) for x in r.night_rates])' \
+            | bench --site test.localhost console | tee ../before.txt
+          grep -q MIG_BEFORE ../before.txt
+
+      - name: Upgrade to the branch and check
+        run: |
+          set -e
+          cd frappe-bench
+          rm -rf apps/kamra && cp -r "${GITHUB_WORKSPACE}/apps/kamra" apps/kamra
+          bench --site test.localhost migrate
+          printf '%s\n' \
+            'import frappe' \
+            'r = frappe.get_all("Reservation", filters={"guest_name": ("like", "%MIG%")}, pluck="name") or frappe.get_all("Reservation", pluck="name")' \
+            'doc = frappe.get_doc("Reservation", r[0])' \
+            'print("MIG_AFTER", doc.name, float(doc.amount_after_tax), [float(x.rate) for x in doc.night_rates])' \
+            'print("MIG_SERVICE", sorted(frappe.get_all("Room", fields=["room_number", "service_status"], as_list=True)))' \
+            'print("MIG_CATEGORIES", sorted(frappe.get_all("Entitlement Category", pluck="name")))' \
+            | bench --site test.localhost console | tee ../after.txt
+          python3 - <<'PY'
+          import ast, re
+          b = open("before.txt").read(); a = open("after.txt").read()
+          bl = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", b).groups()
+          al = re.search(r"MIG_AFTER (\S+) ([\d.]+) (\[.*\])", a).groups()
+          assert bl == al, ("an existing booking changed price", bl, al)
+          svc = dict(ast.literal_eval(re.search(r"MIG_SERVICE (\[.*\])", a).group(1)))
+          assert svc == {"101": "In Service", "102": "In Service", "103": "Out of Order"}, svc
+          cats = ast.literal_eval(re.search(r"MIG_CATEGORIES (\[.*\])", a).group(1))
+          assert {"PO", "GAF", "RPO", "CIV", "GRP", "TA", "SPT", "TRN", "FOR"} <= set(cats), cats
+          print("upgrade checks passed: booking price kept, service status from housekeeping, categories seeded")
+          PY
+
+      - name: Roll back to develop and check the site still works
+        run: |
+          set -e
+          cd frappe-bench
+          rm -rf apps/kamra && cp -r "${GITHUB_WORKSPACE}/apps/kamra-develop" apps/kamra
+          bench --site test.localhost migrate
+          printf '%s\n' \
+            'import frappe' \
+            'doc = frappe.get_doc("Reservation", frappe.get_all("Reservation", pluck="name")[0])' \
+            'doc.save(ignore_permissions=True)' \
+            'print("MIG_ROLLBACK", doc.name, float(doc.amount_after_tax), [float(x.rate) for x in doc.night_rates])' \
+            | bench --site test.localhost console | tee ../rollback.txt
+          python3 - <<'PY'
+          import re
+          b = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", open("before.txt").read()).groups()
+          r = re.search(r"MIG_ROLLBACK (\S+) ([\d.]+) (\[.*\])", open("rollback.txt").read()).groups()
+          assert b == r, ("rollback changed the booking", b, r)
+          print("rollback checks passed: develop runs on the migrated site, the booking is as before")
+          PY
