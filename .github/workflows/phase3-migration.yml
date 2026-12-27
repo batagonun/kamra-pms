@@ -112,7 +112,7 @@ jobs:
             | bench --site test.localhost console | tee ../after.txt
           python3 - <<'PY'
           import ast, re
-          b = open("before.txt").read(); a = open("after.txt").read()
+          b = open("../before.txt").read(); a = open("../after.txt").read()
           bl = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", b).groups()
           al = re.search(r"MIG_AFTER (\S+) ([\d.]+) (\[.*\])", a).groups()
           assert bl == al, ("an existing booking changed price", bl, al)
@@ -139,8 +139,8 @@ jobs:
             | bench --site test.localhost console | tee ../rollback.txt
           python3 - <<'PY'
           import re
-          b = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", open("before.txt").read()).groups()
-          r = re.search(r"MIG_ROLLBACK (\S+) ([\d.]+) (\[.*\])", open("rollback.txt").read()).groups()
+          b = re.search(r"MIG_BEFORE (\S+) ([\d.]+) (\[.*\])", open("../before.txt").read()).groups()
+          r = re.search(r"MIG_ROLLBACK (\S+) ([\d.]+) (\[.*\])", open("../rollback.txt").read()).groups()
           assert b == r, ("rollback changed the booking", b, r)
           print("rollback checks passed: develop runs on the migrated site, the booking is as before")
           PY
