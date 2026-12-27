@@ -178,7 +178,10 @@ class DashboardRolesTestCase(AuditTestCase):
 		self.assertEqual(today["this_year"]["room_revenue"], 2000)
 		self.assertEqual(today["this_year"]["total_revenue"], 2500)
 		self.assertEqual(today["this_year"]["adr"], 2000)
-		self.assertEqual(today["this_year"]["revpar"], round(2000 / rooms))
+		# phase 3 (contract 0.4 with WAFY): RevPAR and occupancy are on the
+		# available rooms; the room set out of order in setUp leaves the open
+		# business date's inventory
+		self.assertEqual(today["this_year"]["revpar"], round(2000 / (rooms - 1)))
 		self.assertEqual(today["last_year"]["room_revenue"], 1500)
 		self.assertEqual(today["change_pct"]["room_revenue"], 33.3)
 
@@ -187,7 +190,7 @@ class DashboardRolesTestCase(AuditTestCase):
 		self.assertEqual(mtd["this_year"]["rooms_sold"], 2)
 		self.assertEqual(mtd["this_year"]["room_revenue"], 3000)
 		self.assertEqual(mtd["this_year"]["adr"], 1500)
-		self.assertEqual(mtd["this_year"]["occupancy_pct"], round(100 * 2 / (rooms * 12), 1))
+		self.assertEqual(mtd["this_year"]["occupancy_pct"], round(100 * 2 / (rooms * 12 - 1), 1))
 		self.assertEqual(mtd["last_year"]["room_revenue"], 1500)
 		self.assertEqual(mtd["change_pct"]["room_revenue"], 100.0)
 
@@ -198,7 +201,7 @@ class DashboardRolesTestCase(AuditTestCase):
 		self.assertEqual(ytd["this_year"]["rooms_sold"], 3)
 		self.assertEqual(ytd["this_year"]["room_revenue"], 6000)
 		self.assertEqual(ytd["this_year"]["total_revenue"], 6500)
-		self.assertEqual(ytd["this_year"]["revpar"], round(6000 / (rooms * days)))
+		self.assertEqual(ytd["this_year"]["revpar"], round(6000 / (rooms * days - 1)))
 		self.assertEqual(ytd["last_year"]["rooms_sold"], 2)
 		self.assertEqual(ytd["last_year"]["room_revenue"], 2300)
 		self.assertEqual(ytd["change_pct"]["room_revenue"], round(100 * 3700 / 2300, 1))
