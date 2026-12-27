@@ -91,6 +91,13 @@ class Plan:
 	             day_use: bool, party: str | None):
 		self.property, self.rate_plan, self.party = property, rate_plan, party
 		self.meal = meal_code(meal_plan)
+		if not meal_plan:
+			# a quote with no meal plan named (the channel push, a room-only
+			# price check) reads the plan's one meal plan when it has only one
+			codes = set(frappe.get_all("Rate Plan Version", pluck="meal_plan_code", filters={
+				"rate_plan": rate_plan, "status": "Approved"}))
+			if len(codes) == 1:
+				self.meal = codes.pop()
 		self.usage = "DU" if day_use else "STAY"
 		self.nights: dict[str, object] = {}
 		self.parents: dict[str, object] = {}
