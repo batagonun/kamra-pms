@@ -1174,7 +1174,8 @@ def rooming(group_booking: str) -> dict:
 	free = frappe.get_all("Room", filters={"property": gb.property, "service_status": "In Service"},
 	                      fields=["name", "room_number", "room_type"], order_by="room_number asc")
 	return {"group_booking": group_booking, "rooms": rooms, "unroomed": unroomed,
-	        "free_rooms": [r for r in free if r.name not in {x["room"] for x in rooms}]}
+	        "free_rooms": [r for r in free if r.name not in {x["room"] for x in rooms}],
+	        "business_date": str(_business_date(gb.property))}
 
 
 @frappe.whitelist()

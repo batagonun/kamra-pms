@@ -104,6 +104,7 @@ interface Board {
   rooms: RoomRow[]
   unroomed: Member[]
   free_rooms: { name: string; room_number: string; room_type: string }[]
+  business_date?: string
 }
 interface Billing {
   pricing_basis: string
@@ -311,7 +312,8 @@ export default function Teams() {
     }, t("Done."))
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  // the hotel's business date, not the browser's calendar: the night audit decides the day
+  const today = board?.business_date || new Date().toISOString().slice(0, 10)
   const stays = teams.flatMap((x) => x.stays.map((s) => ({ ...s, team: x })))
     .filter((s) => !property || s.property === property)
   const current = stays.find((s) => s.name === stay)
