@@ -182,6 +182,17 @@ jobs:
             echo -e "critical\t$m\t$code\t$ran\t$res" | tee -a ../results/summary.tsv
           done
 
+      - name: Eval harness again, after every module (full runs only, so a pass never depends on the order)
+        if: env.MODE == 'full'
+        run: |
+          set +e
+          cd frappe-bench
+          printf 'from kamra.scripts.eval_harness import execute\nexecute()\nexit\n' \
+            | bench --site test.localhost console > ../results/eval_after.out 2>&1
+          grep -nE "^\s*(FAIL|ERROR)|✗|Traceback" ../results/eval_after.out | head -80 || true
+          e=$(grep -oE "eval harness: [0-9]+/[0-9]+ passed" ../results/eval_after.out | tail -1)
+          echo -e "script\teval_harness_after_modules\t0\t0\t$e" | tee -a ../results/summary.tsv
+
       - name: Details of everything not green
         if: always()
         run: |

@@ -237,6 +237,39 @@ class PricePolicyTestCase(EntitlementFixtures):
 		self.setting("promotions_on_policy_plans", 1)
 		self.q("RPO", voucher_code=v.voucher_code)
 
+	# --- a category added or disabled ---------------------------------------
+
+	def test_a_new_category_needs_no_code_and_a_disabled_one_stops_selling(self):
+		"""A category added to the list (here a derived one at 10%) is priced with
+		no code change; disabling it stops new sales at once, while the nights
+		already sold keep their category and stay in the reports."""
+		code = "UT" + frappe.generate_hash(length=3).upper()
+		frappe.get_doc({"doctype": "Entitlement Category", "code": code, "category_name": "UT members",
+		                "kind": "Entitlement", "pricing_rule": "Derived", "derived_from": "PO",
+		                "default_discount_bp": 1000, "status": "Approved"}).insert(ignore_permissions=True)
+		po = self.approved("PO")
+		plan = frappe.get_doc({"doctype": "Rate Plan", "property": self.prop, "rate_plan_name": f"{code} BB",
+		                       "code": f"{code}-BB", "modifier_type": "Percent", "modifier_value": 0}
+		                      ).insert(ignore_permissions=True).name
+		self.plans[code] = plan
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- fixture
+		doc = frappe.get_doc({"doctype": "Rate Plan Version", "property": self.prop, "rate_plan": plan,
+		                      "category": code, "meal_plan_code": "BB", "usage": "STAY",
+		                      "valid_from": "2027-01-01", "valid_to": "2027-12-31", "base_version": po}
+		                     ).insert(ignore_permissions=True)
+		for user, step in ((PREP, rv.submit_for_review), (REV, rv.review), (APP, rv.approve)):
+			self.as_user(user, step, doc.name)
+		self.assertEqual([n["rate"] for n in self.q(code)["nightly"]], [900.0, 900.0])
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=plan, meal_plan=self.meal, auto_price=1)
+		frappe.db.set_value("Entitlement Category", code, "status", "Disabled")
+		with self.assertRaises(frappe.ValidationError):
+			self.q(code)
+		res.reload()
+		res.save(ignore_permissions=True)  # a booking already made keeps its nights
+		self.assertEqual({r.entitlement_category for r in res.night_rates}, {code})
+		mix = {r.category: r.nights for r in rv.category_mix(self.prop, CI, CO)}
+		self.assertEqual(mix.get(code), 2)
+
 	# --- WAFY as the authority ---------------------------------------------
 
 	def _reviewed(self, cat, **kw):

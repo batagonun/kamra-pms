@@ -349,8 +349,14 @@ class GroupCheckoutRaceTestCase(IntegrationTestCase):
 		folios = frappe.get_all("Folio", filters={"property": self.prop}, pluck="name")
 		for child in ("Folio Charge", "Folio Payment"):
 			frappe.db.delete(child, {"parent": ("in", folios or [""])})
-		for doctype in ("Folio", "Reservation", "Group Booking", "Room", "Room Type",
-		                "Housekeeping Task", "Agent Action Log"):
+		# every record the committed fixtures left under the property, the folio
+		# ledger included: a later test (the eval harness's ledger backfill)
+		# must not find lines of a property that no longer exists
+		scoped = frappe.get_all("DocField", filters={"fieldname": "property", "fieldtype": "Link",
+		                                             "options": "Property"}, pluck="parent")
+		for doctype in sorted(set(scoped)):
+			if frappe.get_meta(doctype).istable or frappe.get_meta(doctype).issingle:
+				continue
 			frappe.db.delete(doctype, {"property": self.prop})
 		frappe.db.delete("Guest", {"name": ("in", guests)})
 		frappe.db.delete("Property", {"name": self.prop})
