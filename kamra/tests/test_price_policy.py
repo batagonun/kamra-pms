@@ -17,7 +17,7 @@ from kamra import rate_versions as rv
 from kamra.central_catalog import activate, receive
 from kamra.price_policy import PolicyRefused, approve_exception, reject_exception, request_exception
 from kamra.settings import clear_cache, write_kv
-from kamra.tests.audit_fixtures import ensure_user, make_reservation
+from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room
 from kamra.tests.test_entitlement_booking import APP, CI, CO, PREP, REV, EntitlementFixtures
 
 FIN = "pp.finance@test.local"
@@ -359,3 +359,37 @@ def quote_for(case, plan, ci, co):
 	from kamra.pricing import quote
 	return quote(case.prop, case.rt, ci, co, adults=2, meal_plan=case.meal,
 	             rate_plan=case.plans[plan], check_restrictions=False)
+
+	def test_civ_is_priced_on_its_own_without_a_base(self):
+		"""CIV is an entitlement category of its own: its version has no
+		base, takes no derived discount, and sells at its own approved price."""
+		self.plans["CIV"] = frappe.get_doc({
+			"doctype": "Rate Plan", "property": self.prop, "rate_plan_name": "CIV BB",
+			"code": "CIV-BB", "modifier_type": "Percent", "modifier_value": 0,
+		}).insert(ignore_permissions=True).name
+		self.approved("CIV")
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["CIV"],
+		                       meal_plan=self.meal, auto_price=1)
+		nights = res.night_rates
+		self.assertTrue(nights)
+		self.assertEqual({(r.entitlement_category, r.policy_discount_minor, r.price_status)
+		                  for r in nights}, {("CIV", 0, "reference")})
+		self.assertEqual({r.base_minor for r in nights}, {r.reference_minor for r in nights})
+
+	def test_a_restaurant_charge_outside_the_package_takes_no_category_discount(self):
+		"""An RPO guest's restaurant bill posts at its full price: the 20% is on
+		the room (and the package meals where decided), never on the outlets."""
+		from kamra.api import add_folio_charge
+		from kamra.tests.audit_fixtures import guest_folio
+		self.po_and_rpo(discount_package_meals=1, decision_ref="QR-30/2027")
+		res = make_reservation(self.prop, self.rt, CI, CO, rate_plan=self.plans["RPO"],
+		                       meal_plan=self.meal, auto_price=1, status="Checked In",
+		                       room=make_room(self.prop, self.rt, "451"))
+		from kamra.folio import open_folio
+		folio = guest_folio(res.name) or open_folio(res)
+		add_folio_charge(folio, "Food & Beverage", "UT dinner", 350, posting_date=CI,
+		                 reservation=res.name)
+		got = frappe.get_all("Folio Charge", filters={"parent": folio, "charge_type": "Food & Beverage"},
+		                     pluck="amount")
+		self.assertEqual([float(a) for a in got], [350.0])
+
