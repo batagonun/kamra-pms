@@ -1,10 +1,10 @@
 {
  "col_widths_pt": [
-  48.5,
-  16.5,
+  65,
   27.4,
   12.6,
-  17,
+  4.3,
+  12.7,
   18,
   32,
   5,
@@ -13,15 +13,15 @@
   16,
   11,
   26,
-  10,
+  19,
   9,
   9,
-  9,
-  21.4,
-  4.8,
+  15.3,
+  10.9,
   18.8,
   7.4,
-  26.3,
+  7.1,
+  19.2,
   20.3,
   5.9,
   4.1,
@@ -29,31 +29,30 @@
   21.9,
   4.4,
   1.6,
-  24.6,
-  23.4,
+  25.8,
+  22.2,
   2.8,
   26.2,
-  5.0,
-  13,
+  18.0,
   8.2,
   2.8,
   23.5,
-  4.3,
-  17.2,
+  18.8,
+  2.7,
   4.7,
   5.3,
   20.9,
   27.1,
   7.5,
-  3.5,
-  14.4,
+  10.5,
+  7.4,
   26.2,
-  7.1,
-  12.3,
+  10.0,
+  9.4,
   2,
   4.8,
   14.2,
-  7,
+  7.0,
   5.1,
   26.2,
   26.7
@@ -62,67 +61,67 @@
   {
    "align": "center",
    "box": [
-    566,
+    523.7,
     42,
-    779.5,
+    718.7,
     65
    ],
    "derived": false,
    "id": "ID.HOTEL_NAME",
    "type": "text",
-   "xlsx": "B3:N3"
+   "xlsx": "E3:Q3"
   },
   {
    "align": "center",
    "box": [
-    441,
+    407.9,
     42,
-    517.6,
+    479.5,
     65
    ],
    "derived": false,
    "id": "ID.HOTEL",
    "type": "code",
-   "xlsx": "S3:W3"
+   "xlsx": "V3:Z3"
   },
   {
    "align": "center",
    "box": [
-    298,
+    276.8,
     42,
-    380.3,
+    354.2,
     65
    ],
    "derived": false,
    "id": "ID.BUSINESS_DATE",
    "type": "date",
-   "xlsx": "AD3:AH3"
+   "xlsx": "AE3:AI3"
   },
   {
    "align": "center",
    "box": [
-    160,
+    153.0,
     42,
-    246.2,
+    231.7,
     65
    ],
    "derived": true,
    "id": "ID.DAILY_CODE",
    "type": "code",
-   "xlsx": "AN3:AT3"
+   "xlsx": "AM3:AS3"
   },
   {
    "align": "center",
    "box": [
-    79,
+    79.0,
     42,
-    112.3,
+    109.4,
     65
    ],
    "derived": false,
    "id": "ID.REVISION",
    "type": "int",
-   "xlsx": "AX3:BA3"
+   "xlsx": "AW3:AZ3"
   },
   {
    "align": "center",
@@ -135,7 +134,7 @@
    "derived": false,
    "id": "RM.PHY.SGL",
    "type": "int",
-   "xlsx": "C7:D7"
+   "xlsx": "B7:C7"
   },
   {
    "align": "center",
@@ -148,7 +147,7 @@
    "derived": false,
    "id": "RM.OOO.SGL",
    "type": "int",
-   "xlsx": "E7:F7"
+   "xlsx": "D7:F7"
   },
   {
    "align": "center",
@@ -200,7 +199,7 @@
    "derived": false,
    "id": "RM.ARRIVALS.SGL",
    "type": "int",
-   "xlsx": "N7:Q7"
+   "xlsx": "N7:P7"
   },
   {
    "align": "center",
@@ -213,7 +212,7 @@
    "derived": false,
    "id": "CAT.R.SGL.PO",
    "type": "int",
-   "xlsx": "R7:S7"
+   "xlsx": "Q7:R7"
   },
   {
    "align": "center",
@@ -226,7 +225,7 @@
    "derived": false,
    "id": "CAT.P.SGL.PO",
    "type": "int",
-   "xlsx": "T7:U7"
+   "xlsx": "S7:T7"
   },
   {
    "align": "center",
@@ -239,7 +238,7 @@
    "derived": false,
    "id": "CAT.R.SGL.RPO",
    "type": "int",
-   "xlsx": "V7"
+   "xlsx": "U7:V7"
   },
   {
    "align": "center",
@@ -330,7 +329,7 @@
    "derived": false,
    "id": "CAT.P.SGL.GRP",
    "type": "int",
-   "xlsx": "AH7:AJ7"
+   "xlsx": "AH7:AI7"
   },
   {
    "align": "center",
@@ -343,7 +342,7 @@
    "derived": false,
    "id": "CAT.R.SGL.TA",
    "type": "int",
-   "xlsx": "AK7:AL7"
+   "xlsx": "AJ7:AK7"
   },
   {
    "align": "center",
@@ -356,7 +355,7 @@
    "derived": false,
    "id": "CAT.P.SGL.TA",
    "type": "int",
-   "xlsx": "AM7:AO7"
+   "xlsx": "AL7:AN7"
   },
   {
    "align": "center",
@@ -369,7 +368,7 @@
    "derived": false,
    "id": "CAT.R.SGL.SPT",
    "type": "int",
-   "xlsx": "AP7:AQ7"
+   "xlsx": "AO7:AP7"
   },
   {
    "align": "center",
@@ -382,7 +381,7 @@
    "derived": false,
    "id": "CAT.P.SGL.SPT",
    "type": "int",
-   "xlsx": "AR7"
+   "xlsx": "AQ7"
   },
   {
    "align": "center",
@@ -395,7 +394,7 @@
    "derived": false,
    "id": "CAT.R.SGL.TRN",
    "type": "int",
-   "xlsx": "AS7:AU7"
+   "xlsx": "AR7:AT7"
   },
   {
    "align": "center",
@@ -408,7 +407,7 @@
    "derived": false,
    "id": "CAT.P.SGL.TRN",
    "type": "int",
-   "xlsx": "AV7"
+   "xlsx": "AU7"
   },
   {
    "align": "center",
@@ -421,7 +420,7 @@
    "derived": false,
    "id": "CAT.R.SGL.NOCAT",
    "type": "int",
-   "xlsx": "AW7:AZ7"
+   "xlsx": "AV7:AY7"
   },
   {
    "align": "center",
@@ -434,7 +433,7 @@
    "derived": false,
    "id": "CAT.P.SGL.NOCAT",
    "type": "int",
-   "xlsx": "BA7:BC7"
+   "xlsx": "AZ7:BB7"
   },
   {
    "align": "center",
@@ -447,7 +446,7 @@
    "derived": true,
    "id": "TOT.CAT.R.SGL",
    "type": "int",
-   "xlsx": "BD7"
+   "xlsx": "BC7"
   },
   {
    "align": "center",
@@ -460,7 +459,7 @@
    "derived": true,
    "id": "TOT.CAT.P.SGL",
    "type": "int",
-   "xlsx": "BE7"
+   "xlsx": "BD7"
   },
   {
    "align": "center",
@@ -473,7 +472,7 @@
    "derived": false,
    "id": "RM.PHY.DBL",
    "type": "int",
-   "xlsx": "C8:D8"
+   "xlsx": "B8:C8"
   },
   {
    "align": "center",
@@ -486,7 +485,7 @@
    "derived": false,
    "id": "RM.OOO.DBL",
    "type": "int",
-   "xlsx": "E8:F8"
+   "xlsx": "D8:F8"
   },
   {
    "align": "center",
@@ -538,7 +537,7 @@
    "derived": false,
    "id": "RM.ARRIVALS.DBL",
    "type": "int",
-   "xlsx": "N8:Q8"
+   "xlsx": "N8:P8"
   },
   {
    "align": "center",
@@ -551,7 +550,7 @@
    "derived": false,
    "id": "CAT.R.DBL.PO",
    "type": "int",
-   "xlsx": "R8:S8"
+   "xlsx": "Q8:R8"
   },
   {
    "align": "center",
@@ -564,7 +563,7 @@
    "derived": false,
    "id": "CAT.P.DBL.PO",
    "type": "int",
-   "xlsx": "T8:U8"
+   "xlsx": "S8:T8"
   },
   {
    "align": "center",
@@ -577,7 +576,7 @@
    "derived": false,
    "id": "CAT.R.DBL.RPO",
    "type": "int",
-   "xlsx": "V8"
+   "xlsx": "U8:V8"
   },
   {
    "align": "center",
@@ -668,7 +667,7 @@
    "derived": false,
    "id": "CAT.P.DBL.GRP",
    "type": "int",
-   "xlsx": "AH8:AJ8"
+   "xlsx": "AH8:AI8"
   },
   {
    "align": "center",
@@ -681,7 +680,7 @@
    "derived": false,
    "id": "CAT.R.DBL.TA",
    "type": "int",
-   "xlsx": "AK8:AL8"
+   "xlsx": "AJ8:AK8"
   },
   {
    "align": "center",
@@ -694,7 +693,7 @@
    "derived": false,
    "id": "CAT.P.DBL.TA",
    "type": "int",
-   "xlsx": "AM8:AO8"
+   "xlsx": "AL8:AN8"
   },
   {
    "align": "center",
@@ -707,7 +706,7 @@
    "derived": false,
    "id": "CAT.R.DBL.SPT",
    "type": "int",
-   "xlsx": "AP8:AQ8"
+   "xlsx": "AO8:AP8"
   },
   {
    "align": "center",
@@ -720,7 +719,7 @@
    "derived": false,
    "id": "CAT.P.DBL.SPT",
    "type": "int",
-   "xlsx": "AR8"
+   "xlsx": "AQ8"
   },
   {
    "align": "center",
@@ -733,7 +732,7 @@
    "derived": false,
    "id": "CAT.R.DBL.TRN",
    "type": "int",
-   "xlsx": "AS8:AU8"
+   "xlsx": "AR8:AT8"
   },
   {
    "align": "center",
@@ -746,7 +745,7 @@
    "derived": false,
    "id": "CAT.P.DBL.TRN",
    "type": "int",
-   "xlsx": "AV8"
+   "xlsx": "AU8"
   },
   {
    "align": "center",
@@ -759,7 +758,7 @@
    "derived": false,
    "id": "CAT.R.DBL.NOCAT",
    "type": "int",
-   "xlsx": "AW8:AZ8"
+   "xlsx": "AV8:AY8"
   },
   {
    "align": "center",
@@ -772,7 +771,7 @@
    "derived": false,
    "id": "CAT.P.DBL.NOCAT",
    "type": "int",
-   "xlsx": "BA8:BC8"
+   "xlsx": "AZ8:BB8"
   },
   {
    "align": "center",
@@ -785,7 +784,7 @@
    "derived": true,
    "id": "TOT.CAT.R.DBL",
    "type": "int",
-   "xlsx": "BD8"
+   "xlsx": "BC8"
   },
   {
    "align": "center",
@@ -798,7 +797,7 @@
    "derived": true,
    "id": "TOT.CAT.P.DBL",
    "type": "int",
-   "xlsx": "BE8"
+   "xlsx": "BD8"
   },
   {
    "align": "center",
@@ -811,7 +810,7 @@
    "derived": false,
    "id": "RM.PHY.TRPL",
    "type": "int",
-   "xlsx": "C9:D9"
+   "xlsx": "B9:C9"
   },
   {
    "align": "center",
@@ -824,7 +823,7 @@
    "derived": false,
    "id": "RM.OOO.TRPL",
    "type": "int",
-   "xlsx": "E9:F9"
+   "xlsx": "D9:F9"
   },
   {
    "align": "center",
@@ -876,7 +875,7 @@
    "derived": false,
    "id": "RM.ARRIVALS.TRPL",
    "type": "int",
-   "xlsx": "N9:Q9"
+   "xlsx": "N9:P9"
   },
   {
    "align": "center",
@@ -889,7 +888,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.PO",
    "type": "int",
-   "xlsx": "R9:S9"
+   "xlsx": "Q9:R9"
   },
   {
    "align": "center",
@@ -902,7 +901,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.PO",
    "type": "int",
-   "xlsx": "T9:U9"
+   "xlsx": "S9:T9"
   },
   {
    "align": "center",
@@ -915,7 +914,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.RPO",
    "type": "int",
-   "xlsx": "V9"
+   "xlsx": "U9:V9"
   },
   {
    "align": "center",
@@ -1006,7 +1005,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.GRP",
    "type": "int",
-   "xlsx": "AH9:AJ9"
+   "xlsx": "AH9:AI9"
   },
   {
    "align": "center",
@@ -1019,7 +1018,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.TA",
    "type": "int",
-   "xlsx": "AK9:AL9"
+   "xlsx": "AJ9:AK9"
   },
   {
    "align": "center",
@@ -1032,7 +1031,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.TA",
    "type": "int",
-   "xlsx": "AM9:AO9"
+   "xlsx": "AL9:AN9"
   },
   {
    "align": "center",
@@ -1045,7 +1044,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.SPT",
    "type": "int",
-   "xlsx": "AP9:AQ9"
+   "xlsx": "AO9:AP9"
   },
   {
    "align": "center",
@@ -1058,7 +1057,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.SPT",
    "type": "int",
-   "xlsx": "AR9"
+   "xlsx": "AQ9"
   },
   {
    "align": "center",
@@ -1071,7 +1070,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.TRN",
    "type": "int",
-   "xlsx": "AS9:AU9"
+   "xlsx": "AR9:AT9"
   },
   {
    "align": "center",
@@ -1084,7 +1083,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.TRN",
    "type": "int",
-   "xlsx": "AV9"
+   "xlsx": "AU9"
   },
   {
    "align": "center",
@@ -1097,7 +1096,7 @@
    "derived": false,
    "id": "CAT.R.TRPL.NOCAT",
    "type": "int",
-   "xlsx": "AW9:AZ9"
+   "xlsx": "AV9:AY9"
   },
   {
    "align": "center",
@@ -1110,7 +1109,7 @@
    "derived": false,
    "id": "CAT.P.TRPL.NOCAT",
    "type": "int",
-   "xlsx": "BA9:BC9"
+   "xlsx": "AZ9:BB9"
   },
   {
    "align": "center",
@@ -1123,7 +1122,7 @@
    "derived": true,
    "id": "TOT.CAT.R.TRPL",
    "type": "int",
-   "xlsx": "BD9"
+   "xlsx": "BC9"
   },
   {
    "align": "center",
@@ -1136,7 +1135,7 @@
    "derived": true,
    "id": "TOT.CAT.P.TRPL",
    "type": "int",
-   "xlsx": "BE9"
+   "xlsx": "BD9"
   },
   {
    "align": "center",
@@ -1149,7 +1148,7 @@
    "derived": false,
    "id": "RM.PHY.FAM",
    "type": "int",
-   "xlsx": "C10:D10"
+   "xlsx": "B10:C10"
   },
   {
    "align": "center",
@@ -1162,7 +1161,7 @@
    "derived": false,
    "id": "RM.OOO.FAM",
    "type": "int",
-   "xlsx": "E10:F10"
+   "xlsx": "D10:F10"
   },
   {
    "align": "center",
@@ -1214,7 +1213,7 @@
    "derived": false,
    "id": "RM.ARRIVALS.FAM",
    "type": "int",
-   "xlsx": "N10:Q10"
+   "xlsx": "N10:P10"
   },
   {
    "align": "center",
@@ -1227,7 +1226,7 @@
    "derived": false,
    "id": "CAT.R.FAM.PO",
    "type": "int",
-   "xlsx": "R10:S10"
+   "xlsx": "Q10:R10"
   },
   {
    "align": "center",
@@ -1240,7 +1239,7 @@
    "derived": false,
    "id": "CAT.P.FAM.PO",
    "type": "int",
-   "xlsx": "T10:U10"
+   "xlsx": "S10:T10"
   },
   {
    "align": "center",
@@ -1253,7 +1252,7 @@
    "derived": false,
    "id": "CAT.R.FAM.RPO",
    "type": "int",
-   "xlsx": "V10"
+   "xlsx": "U10:V10"
   },
   {
    "align": "center",
@@ -1344,7 +1343,7 @@
    "derived": false,
    "id": "CAT.P.FAM.GRP",
    "type": "int",
-   "xlsx": "AH10:AJ10"
+   "xlsx": "AH10:AI10"
   },
   {
    "align": "center",
@@ -1357,7 +1356,7 @@
    "derived": false,
    "id": "CAT.R.FAM.TA",
    "type": "int",
-   "xlsx": "AK10:AL10"
+   "xlsx": "AJ10:AK10"
   },
   {
    "align": "center",
@@ -1370,7 +1369,7 @@
    "derived": false,
    "id": "CAT.P.FAM.TA",
    "type": "int",
-   "xlsx": "AM10:AO10"
+   "xlsx": "AL10:AN10"
   },
   {
    "align": "center",
@@ -1383,7 +1382,7 @@
    "derived": false,
    "id": "CAT.R.FAM.SPT",
    "type": "int",
-   "xlsx": "AP10:AQ10"
+   "xlsx": "AO10:AP10"
   },
   {
    "align": "center",
@@ -1396,7 +1395,7 @@
    "derived": false,
    "id": "CAT.P.FAM.SPT",
    "type": "int",
-   "xlsx": "AR10"
+   "xlsx": "AQ10"
   },
   {
    "align": "center",
@@ -1409,7 +1408,7 @@
    "derived": false,
    "id": "CAT.R.FAM.TRN",
    "type": "int",
-   "xlsx": "AS10:AU10"
+   "xlsx": "AR10:AT10"
   },
   {
    "align": "center",
@@ -1422,7 +1421,7 @@
    "derived": false,
    "id": "CAT.P.FAM.TRN",
    "type": "int",
-   "xlsx": "AV10"
+   "xlsx": "AU10"
   },
   {
    "align": "center",
@@ -1435,7 +1434,7 @@
    "derived": false,
    "id": "CAT.R.FAM.NOCAT",
    "type": "int",
-   "xlsx": "AW10:AZ10"
+   "xlsx": "AV10:AY10"
   },
   {
    "align": "center",
@@ -1448,7 +1447,7 @@
    "derived": false,
    "id": "CAT.P.FAM.NOCAT",
    "type": "int",
-   "xlsx": "BA10:BC10"
+   "xlsx": "AZ10:BB10"
   },
   {
    "align": "center",
@@ -1461,7 +1460,7 @@
    "derived": true,
    "id": "TOT.CAT.R.FAM",
    "type": "int",
-   "xlsx": "BD10"
+   "xlsx": "BC10"
   },
   {
    "align": "center",
@@ -1474,7 +1473,7 @@
    "derived": true,
    "id": "TOT.CAT.P.FAM",
    "type": "int",
-   "xlsx": "BE10"
+   "xlsx": "BD10"
   },
   {
    "align": "center",
@@ -1487,7 +1486,7 @@
    "derived": false,
    "id": "RM.PHY.STE",
    "type": "int",
-   "xlsx": "C11:D11"
+   "xlsx": "B11:C11"
   },
   {
    "align": "center",
@@ -1500,7 +1499,7 @@
    "derived": false,
    "id": "RM.OOO.STE",
    "type": "int",
-   "xlsx": "E11:F11"
+   "xlsx": "D11:F11"
   },
   {
    "align": "center",
@@ -1552,7 +1551,7 @@
    "derived": false,
    "id": "RM.ARRIVALS.STE",
    "type": "int",
-   "xlsx": "N11:Q11"
+   "xlsx": "N11:P11"
   },
   {
    "align": "center",
@@ -1565,7 +1564,7 @@
    "derived": false,
    "id": "CAT.R.STE.PO",
    "type": "int",
-   "xlsx": "R11:S11"
+   "xlsx": "Q11:R11"
   },
   {
    "align": "center",
@@ -1578,7 +1577,7 @@
    "derived": false,
    "id": "CAT.P.STE.PO",
    "type": "int",
-   "xlsx": "T11:U11"
+   "xlsx": "S11:T11"
   },
   {
    "align": "center",
@@ -1591,7 +1590,7 @@
    "derived": false,
    "id": "CAT.R.STE.RPO",
    "type": "int",
-   "xlsx": "V11"
+   "xlsx": "U11:V11"
   },
   {
    "align": "center",
@@ -1682,7 +1681,7 @@
    "derived": false,
    "id": "CAT.P.STE.GRP",
    "type": "int",
-   "xlsx": "AH11:AJ11"
+   "xlsx": "AH11:AI11"
   },
   {
    "align": "center",
@@ -1695,7 +1694,7 @@
    "derived": false,
    "id": "CAT.R.STE.TA",
    "type": "int",
-   "xlsx": "AK11:AL11"
+   "xlsx": "AJ11:AK11"
   },
   {
    "align": "center",
@@ -1708,7 +1707,7 @@
    "derived": false,
    "id": "CAT.P.STE.TA",
    "type": "int",
-   "xlsx": "AM11:AO11"
+   "xlsx": "AL11:AN11"
   },
   {
    "align": "center",
@@ -1721,7 +1720,7 @@
    "derived": false,
    "id": "CAT.R.STE.SPT",
    "type": "int",
-   "xlsx": "AP11:AQ11"
+   "xlsx": "AO11:AP11"
   },
   {
    "align": "center",
@@ -1734,7 +1733,7 @@
    "derived": false,
    "id": "CAT.P.STE.SPT",
    "type": "int",
-   "xlsx": "AR11"
+   "xlsx": "AQ11"
   },
   {
    "align": "center",
@@ -1747,7 +1746,7 @@
    "derived": false,
    "id": "CAT.R.STE.TRN",
    "type": "int",
-   "xlsx": "AS11:AU11"
+   "xlsx": "AR11:AT11"
   },
   {
    "align": "center",
@@ -1760,7 +1759,7 @@
    "derived": false,
    "id": "CAT.P.STE.TRN",
    "type": "int",
-   "xlsx": "AV11"
+   "xlsx": "AU11"
   },
   {
    "align": "center",
@@ -1773,7 +1772,7 @@
    "derived": false,
    "id": "CAT.R.STE.NOCAT",
    "type": "int",
-   "xlsx": "AW11:AZ11"
+   "xlsx": "AV11:AY11"
   },
   {
    "align": "center",
@@ -1786,7 +1785,7 @@
    "derived": false,
    "id": "CAT.P.STE.NOCAT",
    "type": "int",
-   "xlsx": "BA11:BC11"
+   "xlsx": "AZ11:BB11"
   },
   {
    "align": "center",
@@ -1799,7 +1798,7 @@
    "derived": true,
    "id": "TOT.CAT.R.STE",
    "type": "int",
-   "xlsx": "BD11"
+   "xlsx": "BC11"
   },
   {
    "align": "center",
@@ -1812,7 +1811,7 @@
    "derived": true,
    "id": "TOT.CAT.P.STE",
    "type": "int",
-   "xlsx": "BE11"
+   "xlsx": "BD11"
   },
   {
    "align": "center",
@@ -1825,7 +1824,7 @@
    "derived": true,
    "id": "TOT.RM.PHY",
    "type": "int",
-   "xlsx": "C12:D12"
+   "xlsx": "B12:C12"
   },
   {
    "align": "center",
@@ -1838,7 +1837,7 @@
    "derived": true,
    "id": "TOT.RM.OOO",
    "type": "int",
-   "xlsx": "E12:F12"
+   "xlsx": "D12:F12"
   },
   {
    "align": "center",
@@ -1890,7 +1889,7 @@
    "derived": true,
    "id": "TOT.RM.ARRIVALS",
    "type": "int",
-   "xlsx": "N12:Q12"
+   "xlsx": "N12:P12"
   },
   {
    "align": "center",
@@ -1903,7 +1902,7 @@
    "derived": true,
    "id": "TOT.CAT.R.PO",
    "type": "int",
-   "xlsx": "R12:S12"
+   "xlsx": "Q12:R12"
   },
   {
    "align": "center",
@@ -1916,7 +1915,7 @@
    "derived": true,
    "id": "TOT.CAT.P.PO",
    "type": "int",
-   "xlsx": "T12:U12"
+   "xlsx": "S12:T12"
   },
   {
    "align": "center",
@@ -1929,7 +1928,7 @@
    "derived": true,
    "id": "TOT.CAT.R.RPO",
    "type": "int",
-   "xlsx": "V12"
+   "xlsx": "U12:V12"
   },
   {
    "align": "center",
@@ -2020,7 +2019,7 @@
    "derived": true,
    "id": "TOT.CAT.P.GRP",
    "type": "int",
-   "xlsx": "AH12:AJ12"
+   "xlsx": "AH12:AI12"
   },
   {
    "align": "center",
@@ -2033,7 +2032,7 @@
    "derived": true,
    "id": "TOT.CAT.R.TA",
    "type": "int",
-   "xlsx": "AK12:AL12"
+   "xlsx": "AJ12:AK12"
   },
   {
    "align": "center",
@@ -2046,7 +2045,7 @@
    "derived": true,
    "id": "TOT.CAT.P.TA",
    "type": "int",
-   "xlsx": "AM12:AO12"
+   "xlsx": "AL12:AN12"
   },
   {
    "align": "center",
@@ -2059,7 +2058,7 @@
    "derived": true,
    "id": "TOT.CAT.R.SPT",
    "type": "int",
-   "xlsx": "AP12:AQ12"
+   "xlsx": "AO12:AP12"
   },
   {
    "align": "center",
@@ -2072,7 +2071,7 @@
    "derived": true,
    "id": "TOT.CAT.P.SPT",
    "type": "int",
-   "xlsx": "AR12"
+   "xlsx": "AQ12"
   },
   {
    "align": "center",
@@ -2085,7 +2084,7 @@
    "derived": true,
    "id": "TOT.CAT.R.TRN",
    "type": "int",
-   "xlsx": "AS12:AU12"
+   "xlsx": "AR12:AT12"
   },
   {
    "align": "center",
@@ -2098,7 +2097,7 @@
    "derived": true,
    "id": "TOT.CAT.P.TRN",
    "type": "int",
-   "xlsx": "AV12"
+   "xlsx": "AU12"
   },
   {
    "align": "center",
@@ -2111,7 +2110,7 @@
    "derived": true,
    "id": "TOT.CAT.R.NOCAT",
    "type": "int",
-   "xlsx": "AW12:AZ12"
+   "xlsx": "AV12:AY12"
   },
   {
    "align": "center",
@@ -2124,7 +2123,7 @@
    "derived": true,
    "id": "TOT.CAT.P.NOCAT",
    "type": "int",
-   "xlsx": "BA12:BC12"
+   "xlsx": "AZ12:BB12"
   },
   {
    "align": "center",
@@ -2137,7 +2136,7 @@
    "derived": true,
    "id": "TOT.CAT.R.ALL",
    "type": "int",
-   "xlsx": "BD12"
+   "xlsx": "BC12"
   },
   {
    "align": "center",
@@ -2150,7 +2149,7 @@
    "derived": true,
    "id": "TOT.CAT.P.ALL",
    "type": "int",
-   "xlsx": "BE12"
+   "xlsx": "BD12"
   },
   {
    "align": "center",
@@ -2189,7 +2188,7 @@
    "derived": false,
    "id": "REV.HOTEL_EX_FB",
    "type": "money",
-   "xlsx": "Z17:AN18"
+   "xlsx": "Z17:AM18"
   },
   {
    "align": "center",
@@ -2202,7 +2201,7 @@
    "derived": false,
    "id": "REV.DU_PRINTED",
    "type": "money",
-   "xlsx": "AO18:BB18"
+   "xlsx": "AN18:BA18"
   },
   {
    "align": "center",
@@ -2215,7 +2214,7 @@
    "derived": false,
    "id": "RM.DU_ROOMS",
    "type": "int",
-   "xlsx": "BC18:BE18"
+   "xlsx": "BB18:BD18"
   },
   {
    "align": "center",
@@ -2228,7 +2227,7 @@
    "derived": false,
    "id": "CT.1.NAME",
    "type": "text",
-   "xlsx": "A22:D25"
+   "xlsx": "A22:C25"
   },
   {
    "align": "center",
@@ -2254,7 +2253,7 @@
    "derived": false,
    "id": "CT.1.ROOMS.DBL",
    "type": "int",
-   "xlsx": "M22:P22"
+   "xlsx": "M22:O22"
   },
   {
    "align": "center",
@@ -2267,7 +2266,7 @@
    "derived": false,
    "id": "CT.1.ROOMS.TRPL",
    "type": "int",
-   "xlsx": "Q22:T22"
+   "xlsx": "P22:S22"
   },
   {
    "align": "center",
@@ -2280,7 +2279,7 @@
    "derived": false,
    "id": "CT.1.ROOMS.FAM",
    "type": "int",
-   "xlsx": "U22:W22"
+   "xlsx": "T22:W22"
   },
   {
    "align": "center",
@@ -2319,7 +2318,7 @@
    "derived": false,
    "id": "CT.1.PLAN.DBL",
    "type": "code",
-   "xlsx": "M23:P24"
+   "xlsx": "M23:O24"
   },
   {
    "align": "center",
@@ -2332,7 +2331,7 @@
    "derived": false,
    "id": "CT.1.PLAN.TRPL",
    "type": "code",
-   "xlsx": "Q23:T24"
+   "xlsx": "P23:S24"
   },
   {
    "align": "center",
@@ -2345,7 +2344,7 @@
    "derived": false,
    "id": "CT.1.PLAN.FAM",
    "type": "code",
-   "xlsx": "U23:W24"
+   "xlsx": "T23:W24"
   },
   {
    "align": "center",
@@ -2384,7 +2383,7 @@
    "derived": false,
    "id": "CT.1.PRICE.DBL",
    "type": "money",
-   "xlsx": "M25:P25"
+   "xlsx": "M25:O25"
   },
   {
    "align": "center",
@@ -2397,7 +2396,7 @@
    "derived": false,
    "id": "CT.1.PRICE.TRPL",
    "type": "money",
-   "xlsx": "Q25:T25"
+   "xlsx": "P25:S25"
   },
   {
    "align": "center",
@@ -2410,7 +2409,7 @@
    "derived": false,
    "id": "CT.1.PRICE.FAM",
    "type": "money",
-   "xlsx": "U25:W25"
+   "xlsx": "T25:W25"
   },
   {
    "align": "center",
@@ -2436,7 +2435,7 @@
    "derived": false,
    "id": "CT.2.NAME",
    "type": "text",
-   "xlsx": "A26:D29"
+   "xlsx": "A26:C29"
   },
   {
    "align": "center",
@@ -2462,7 +2461,7 @@
    "derived": false,
    "id": "CT.2.ROOMS.DBL",
    "type": "int",
-   "xlsx": "M26:P26"
+   "xlsx": "M26:O26"
   },
   {
    "align": "center",
@@ -2475,7 +2474,7 @@
    "derived": false,
    "id": "CT.2.ROOMS.TRPL",
    "type": "int",
-   "xlsx": "Q26:T26"
+   "xlsx": "P26:S26"
   },
   {
    "align": "center",
@@ -2488,7 +2487,7 @@
    "derived": false,
    "id": "CT.2.ROOMS.FAM",
    "type": "int",
-   "xlsx": "U26:W26"
+   "xlsx": "T26:W26"
   },
   {
    "align": "center",
@@ -2527,7 +2526,7 @@
    "derived": false,
    "id": "CT.2.PLAN.DBL",
    "type": "code",
-   "xlsx": "M27:P28"
+   "xlsx": "M27:O28"
   },
   {
    "align": "center",
@@ -2540,7 +2539,7 @@
    "derived": false,
    "id": "CT.2.PLAN.TRPL",
    "type": "code",
-   "xlsx": "Q27:T28"
+   "xlsx": "P27:S28"
   },
   {
    "align": "center",
@@ -2553,7 +2552,7 @@
    "derived": false,
    "id": "CT.2.PLAN.FAM",
    "type": "code",
-   "xlsx": "U27:W28"
+   "xlsx": "T27:W28"
   },
   {
    "align": "center",
@@ -2592,7 +2591,7 @@
    "derived": false,
    "id": "CT.2.PRICE.DBL",
    "type": "money",
-   "xlsx": "M29:P29"
+   "xlsx": "M29:O29"
   },
   {
    "align": "center",
@@ -2605,7 +2604,7 @@
    "derived": false,
    "id": "CT.2.PRICE.TRPL",
    "type": "money",
-   "xlsx": "Q29:T29"
+   "xlsx": "P29:S29"
   },
   {
    "align": "center",
@@ -2618,7 +2617,7 @@
    "derived": false,
    "id": "CT.2.PRICE.FAM",
    "type": "money",
-   "xlsx": "U29:W29"
+   "xlsx": "T29:W29"
   },
   {
    "align": "center",
@@ -2644,7 +2643,7 @@
    "derived": false,
    "id": "CT.3.NAME",
    "type": "text",
-   "xlsx": "A30:D33"
+   "xlsx": "A30:C33"
   },
   {
    "align": "center",
@@ -2670,7 +2669,7 @@
    "derived": false,
    "id": "CT.3.ROOMS.DBL",
    "type": "int",
-   "xlsx": "M30:P30"
+   "xlsx": "M30:O30"
   },
   {
    "align": "center",
@@ -2683,7 +2682,7 @@
    "derived": false,
    "id": "CT.3.ROOMS.TRPL",
    "type": "int",
-   "xlsx": "Q30:T30"
+   "xlsx": "P30:S30"
   },
   {
    "align": "center",
@@ -2696,7 +2695,7 @@
    "derived": false,
    "id": "CT.3.ROOMS.FAM",
    "type": "int",
-   "xlsx": "U30:W30"
+   "xlsx": "T30:W30"
   },
   {
    "align": "center",
@@ -2735,7 +2734,7 @@
    "derived": false,
    "id": "CT.3.PLAN.DBL",
    "type": "code",
-   "xlsx": "M31:P32"
+   "xlsx": "M31:O32"
   },
   {
    "align": "center",
@@ -2748,7 +2747,7 @@
    "derived": false,
    "id": "CT.3.PLAN.TRPL",
    "type": "code",
-   "xlsx": "Q31:T32"
+   "xlsx": "P31:S32"
   },
   {
    "align": "center",
@@ -2761,7 +2760,7 @@
    "derived": false,
    "id": "CT.3.PLAN.FAM",
    "type": "code",
-   "xlsx": "U31:W32"
+   "xlsx": "T31:W32"
   },
   {
    "align": "center",
@@ -2800,7 +2799,7 @@
    "derived": false,
    "id": "CT.3.PRICE.DBL",
    "type": "money",
-   "xlsx": "M33:P33"
+   "xlsx": "M33:O33"
   },
   {
    "align": "center",
@@ -2813,7 +2812,7 @@
    "derived": false,
    "id": "CT.3.PRICE.TRPL",
    "type": "money",
-   "xlsx": "Q33:T33"
+   "xlsx": "P33:S33"
   },
   {
    "align": "center",
@@ -2826,7 +2825,7 @@
    "derived": false,
    "id": "CT.3.PRICE.FAM",
    "type": "money",
-   "xlsx": "U33:W33"
+   "xlsx": "T33:W33"
   },
   {
    "align": "center",
@@ -2865,7 +2864,7 @@
    "derived": false,
    "id": "PX.1.CAT",
    "type": "code",
-   "xlsx": "AF22:AK23"
+   "xlsx": "AF22:AJ23"
   },
   {
    "align": "center",
@@ -2878,7 +2877,7 @@
    "derived": false,
    "id": "PX.1.TYPE",
    "type": "code",
-   "xlsx": "AL22:AP23"
+   "xlsx": "AK22:AO23"
   },
   {
    "align": "center",
@@ -2891,7 +2890,7 @@
    "derived": false,
    "id": "PX.1.PCT",
    "type": "pct",
-   "xlsx": "AQ22:AR23"
+   "xlsx": "AP22:AQ23"
   },
   {
    "align": "center",
@@ -2904,7 +2903,7 @@
    "derived": false,
    "id": "PX.1.AMOUNT",
    "type": "money",
-   "xlsx": "AS22:AY23"
+   "xlsx": "AR22:AX23"
   },
   {
    "align": "center",
@@ -2917,7 +2916,7 @@
    "derived": false,
    "id": "PX.1.APPROVER",
    "type": "text",
-   "xlsx": "AZ22:BE23"
+   "xlsx": "AY22:BD23"
   },
   {
    "align": "center",
@@ -2943,7 +2942,7 @@
    "derived": false,
    "id": "PX.2.CAT",
    "type": "code",
-   "xlsx": "AF24:AK25"
+   "xlsx": "AF24:AJ25"
   },
   {
    "align": "center",
@@ -2956,7 +2955,7 @@
    "derived": false,
    "id": "PX.2.TYPE",
    "type": "code",
-   "xlsx": "AL24:AP25"
+   "xlsx": "AK24:AO25"
   },
   {
    "align": "center",
@@ -2969,7 +2968,7 @@
    "derived": false,
    "id": "PX.2.PCT",
    "type": "pct",
-   "xlsx": "AQ24:AR25"
+   "xlsx": "AP24:AQ25"
   },
   {
    "align": "center",
@@ -2982,7 +2981,7 @@
    "derived": false,
    "id": "PX.2.AMOUNT",
    "type": "money",
-   "xlsx": "AS24:AY25"
+   "xlsx": "AR24:AX25"
   },
   {
    "align": "center",
@@ -2995,7 +2994,7 @@
    "derived": false,
    "id": "PX.2.APPROVER",
    "type": "text",
-   "xlsx": "AZ24:BE25"
+   "xlsx": "AY24:BD25"
   },
   {
    "align": "center",
@@ -3021,7 +3020,7 @@
    "derived": false,
    "id": "PX.3.CAT",
    "type": "code",
-   "xlsx": "AF26:AK27"
+   "xlsx": "AF26:AJ27"
   },
   {
    "align": "center",
@@ -3034,7 +3033,7 @@
    "derived": false,
    "id": "PX.3.TYPE",
    "type": "code",
-   "xlsx": "AL26:AP27"
+   "xlsx": "AK26:AO27"
   },
   {
    "align": "center",
@@ -3047,7 +3046,7 @@
    "derived": false,
    "id": "PX.3.PCT",
    "type": "pct",
-   "xlsx": "AQ26:AR27"
+   "xlsx": "AP26:AQ27"
   },
   {
    "align": "center",
@@ -3060,7 +3059,7 @@
    "derived": false,
    "id": "PX.3.AMOUNT",
    "type": "money",
-   "xlsx": "AS26:AY27"
+   "xlsx": "AR26:AX27"
   },
   {
    "align": "center",
@@ -3073,7 +3072,7 @@
    "derived": false,
    "id": "PX.3.APPROVER",
    "type": "text",
-   "xlsx": "AZ26:BE27"
+   "xlsx": "AY26:BD27"
   },
   {
    "align": "center",
@@ -3099,7 +3098,7 @@
    "derived": false,
    "id": "PX.4.CAT",
    "type": "code",
-   "xlsx": "AF28:AK29"
+   "xlsx": "AF28:AJ29"
   },
   {
    "align": "center",
@@ -3112,7 +3111,7 @@
    "derived": false,
    "id": "PX.4.TYPE",
    "type": "code",
-   "xlsx": "AL28:AP29"
+   "xlsx": "AK28:AO29"
   },
   {
    "align": "center",
@@ -3125,7 +3124,7 @@
    "derived": false,
    "id": "PX.4.PCT",
    "type": "pct",
-   "xlsx": "AQ28:AR29"
+   "xlsx": "AP28:AQ29"
   },
   {
    "align": "center",
@@ -3138,7 +3137,7 @@
    "derived": false,
    "id": "PX.4.AMOUNT",
    "type": "money",
-   "xlsx": "AS28:AY29"
+   "xlsx": "AR28:AX29"
   },
   {
    "align": "center",
@@ -3151,7 +3150,7 @@
    "derived": false,
    "id": "PX.4.APPROVER",
    "type": "text",
-   "xlsx": "AZ28:BE29"
+   "xlsx": "AY28:BD29"
   },
   {
    "align": "center",
@@ -3177,7 +3176,7 @@
    "derived": false,
    "id": "PX.5.CAT",
    "type": "code",
-   "xlsx": "AF30:AK31"
+   "xlsx": "AF30:AJ31"
   },
   {
    "align": "center",
@@ -3190,7 +3189,7 @@
    "derived": false,
    "id": "PX.5.TYPE",
    "type": "code",
-   "xlsx": "AL30:AP31"
+   "xlsx": "AK30:AO31"
   },
   {
    "align": "center",
@@ -3203,7 +3202,7 @@
    "derived": false,
    "id": "PX.5.PCT",
    "type": "pct",
-   "xlsx": "AQ30:AR31"
+   "xlsx": "AP30:AQ31"
   },
   {
    "align": "center",
@@ -3216,7 +3215,7 @@
    "derived": false,
    "id": "PX.5.AMOUNT",
    "type": "money",
-   "xlsx": "AS30:AY31"
+   "xlsx": "AR30:AX31"
   },
   {
    "align": "center",
@@ -3229,7 +3228,7 @@
    "derived": false,
    "id": "PX.5.APPROVER",
    "type": "text",
-   "xlsx": "AZ30:BE31"
+   "xlsx": "AY30:BD31"
   },
   {
    "align": "center",
@@ -3255,7 +3254,7 @@
    "derived": false,
    "id": "PX.6.CAT",
    "type": "code",
-   "xlsx": "AF32:AK33"
+   "xlsx": "AF32:AJ33"
   },
   {
    "align": "center",
@@ -3268,7 +3267,7 @@
    "derived": false,
    "id": "PX.6.TYPE",
    "type": "code",
-   "xlsx": "AL32:AP33"
+   "xlsx": "AK32:AO33"
   },
   {
    "align": "center",
@@ -3281,7 +3280,7 @@
    "derived": false,
    "id": "PX.6.PCT",
    "type": "pct",
-   "xlsx": "AQ32:AR33"
+   "xlsx": "AP32:AQ33"
   },
   {
    "align": "center",
@@ -3294,7 +3293,7 @@
    "derived": false,
    "id": "PX.6.AMOUNT",
    "type": "money",
-   "xlsx": "AS32:AY33"
+   "xlsx": "AR32:AX33"
   },
   {
    "align": "center",
@@ -3307,7 +3306,7 @@
    "derived": false,
    "id": "PX.6.APPROVER",
    "type": "text",
-   "xlsx": "AZ32:BE33"
+   "xlsx": "AY32:BD33"
   },
   {
    "align": "right",
@@ -3320,7 +3319,7 @@
    "derived": false,
    "id": "SR.OOO",
    "type": "rooms",
-   "xlsx": "J36:BE36"
+   "xlsx": "J36:BD36"
   },
   {
    "align": "right",
@@ -3333,7 +3332,7 @@
    "derived": false,
    "id": "SR.COMP",
    "type": "rooms",
-   "xlsx": "J37:BE37"
+   "xlsx": "J37:BD37"
   },
   {
    "align": "right",
@@ -3346,7 +3345,7 @@
    "derived": false,
    "id": "SR.CNB",
    "type": "rooms",
-   "xlsx": "J38:BE38"
+   "xlsx": "J38:BD38"
   },
   {
    "align": "right",
@@ -3359,7 +3358,7 @@
    "derived": false,
    "id": "NOTES",
    "type": "text",
-   "xlsx": "D40:BE40"
+   "xlsx": "C40:BD40"
   },
   {
    "align": "center",
@@ -3372,7 +3371,7 @@
    "derived": false,
    "id": "AP.PREPARED_BY",
    "type": "text",
-   "xlsx": "F42:O42"
+   "xlsx": "F42:N42"
   },
   {
    "align": "center",
@@ -3385,7 +3384,7 @@
    "derived": false,
    "id": "AP.APPROVED_BY",
    "type": "text",
-   "xlsx": "Y42:AI42"
+   "xlsx": "Y42:AH42"
   },
   {
    "align": "center",
@@ -3398,7 +3397,7 @@
    "derived": true,
    "id": "ID.APPROVED_AT_LOCAL",
    "type": "datetime_local",
-   "xlsx": "AT42:BE42"
+   "xlsx": "AS42:BD42"
   }
  ],
  "layout": "U1",
@@ -3413,14 +3412,14 @@
  },
  "qr": {
   "box": [
-   82.0,
-   7.5,
-   107.5,
-   33.0
+   774.6,
+   15.0,
+   827.0,
+   67.4
   ],
-  "note": "الموضع الوحيد الخالي دون تحريك إطار: يمين الشعار فوق خط العنوان",
+  "note": "يمين الترويسة بحجم الشعار ومحاذاته، والمنطقة الهادئة داخل الصندوق",
   "quiet_zone_pt": 5.6,
-  "size_mm": 9.0
+  "size_mm": 18.5
  },
  "row_heights_pt": [
   32.6,
@@ -3473,22 +3472,22 @@
  "rtl": true,
  "sheet": "اليومية",
  "source_pdf_sha256": "d47e39ef64b7a31981fde80bcdc50a1d2b545170d4fa488a1b240d39789f04a8",
- "spec_rev": "05.1",
+ "spec_rev": "05.2",
  "static": [
   {
-   "align": "right",
+   "align": "center",
    "bold": true,
    "border": false,
    "box": [
-    566,
+    79.4,
     6,
-    828,
+    763.0,
     38.6
    ],
    "fill": null,
    "size": 17,
    "text": "اليومية الفندقية",
-   "xlsx": "A1:N1"
+   "xlsx": "B1:AZ1"
   },
   {
    "box": [
@@ -3503,7 +3502,7 @@
    "box": [
     79.4,
     38.6,
-    827.7,
+    763.0,
     38.6
    ],
    "rule": true,
@@ -3514,75 +3513,75 @@
    "bold": true,
    "border": true,
    "box": [
-    779.5,
+    718.7,
     42,
-    828,
+    763.0,
     65
    ],
    "fill": null,
    "size": 8,
    "text": "اسم الفندق",
-   "xlsx": "A3"
+   "xlsx": "B3:D3"
   },
   {
    "align": "right",
    "bold": true,
    "border": true,
    "box": [
-    517.6,
+    479.5,
     42,
-    566,
+    523.7,
     65
    ],
    "fill": null,
    "size": 8,
    "text": "كود الفندق",
-   "xlsx": "O3:R3"
+   "xlsx": "R3:U3"
   },
   {
    "align": "right",
    "bold": true,
    "border": true,
    "box": [
-    380.3,
+    354.2,
     42,
-    441,
+    407.9,
     65
    ],
    "fill": null,
    "size": 8,
    "text": "تاريخ اليومية",
-   "xlsx": "X3:AC3"
+   "xlsx": "AA3:AD3"
   },
   {
    "align": "right",
    "bold": true,
    "border": true,
    "box": [
-    246.2,
+    231.7,
     42,
-    298,
+    276.8,
     65
    ],
    "fill": null,
    "size": 8,
    "text": "رقم اليومية",
-   "xlsx": "AI3:AM3"
+   "xlsx": "AJ3:AL3"
   },
   {
    "align": "right",
    "bold": true,
    "border": true,
    "box": [
-    112.3,
+    109.4,
     42,
-    160,
+    153.0,
     65
    ],
    "fill": null,
    "size": 8,
    "text": "المراجعة",
-   "xlsx": "AU3:AW3"
+   "xlsx": "AT3:AV3"
   },
   {
    "align": "center",
@@ -3597,7 +3596,7 @@
    "fill": "E8E8E8",
    "size": 8,
    "text": "نوع الغرفة",
-   "xlsx": "A5:B6"
+   "xlsx": "A5:A6"
   },
   {
    "align": "center",
@@ -3612,7 +3611,7 @@
    "fill": "E8E8E8",
    "size": 8,
    "text": "الطاقة الفعلية PHY",
-   "xlsx": "C5:D6"
+   "xlsx": "B5:C6"
   },
   {
    "align": "center",
@@ -3627,7 +3626,7 @@
    "fill": "E8E8E8",
    "size": 8,
    "text": "خارج الخدمة OOO",
-   "xlsx": "E5:F6"
+   "xlsx": "D5:F6"
   },
   {
    "align": "center",
@@ -3687,7 +3686,7 @@
    "fill": "E8E8E8",
    "size": 8,
    "text": "حجز اليوم ARR",
-   "xlsx": "N5:Q6"
+   "xlsx": "N5:P6"
   },
   {
    "align": "center",
@@ -3702,7 +3701,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "ض.ش PO",
-   "xlsx": "R5:U5"
+   "xlsx": "Q5:T5"
   },
   {
    "align": "center",
@@ -3717,7 +3716,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "R6:S6"
+   "xlsx": "Q6:R6"
   },
   {
    "align": "center",
@@ -3732,7 +3731,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "T6:U6"
+   "xlsx": "S6:T6"
   },
   {
    "align": "center",
@@ -3747,7 +3746,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "ض.ش.م RPO",
-   "xlsx": "V5:X5"
+   "xlsx": "U5:X5"
   },
   {
    "align": "center",
@@ -3762,7 +3761,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "V6"
+   "xlsx": "U6:V6"
   },
   {
    "align": "center",
@@ -3882,7 +3881,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "مجموعات GRP",
-   "xlsx": "AG5:AJ5"
+   "xlsx": "AG5:AI5"
   },
   {
    "align": "center",
@@ -3912,7 +3911,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "AH6:AJ6"
+   "xlsx": "AH6:AI6"
   },
   {
    "align": "center",
@@ -3927,7 +3926,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "شركات سياحة TA",
-   "xlsx": "AK5:AO5"
+   "xlsx": "AJ5:AN5"
   },
   {
    "align": "center",
@@ -3942,7 +3941,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "AK6:AL6"
+   "xlsx": "AJ6:AK6"
   },
   {
    "align": "center",
@@ -3957,7 +3956,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "AM6:AO6"
+   "xlsx": "AL6:AN6"
   },
   {
    "align": "center",
@@ -3972,7 +3971,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "فرق SPT",
-   "xlsx": "AP5:AR5"
+   "xlsx": "AO5:AQ5"
   },
   {
    "align": "center",
@@ -3987,7 +3986,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "AP6:AQ6"
+   "xlsx": "AO6:AP6"
   },
   {
    "align": "center",
@@ -4002,7 +4001,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "AR6"
+   "xlsx": "AQ6"
   },
   {
    "align": "center",
@@ -4017,7 +4016,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "تدريب TRN",
-   "xlsx": "AS5:AV5"
+   "xlsx": "AR5:AU5"
   },
   {
    "align": "center",
@@ -4032,7 +4031,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "AS6:AU6"
+   "xlsx": "AR6:AT6"
   },
   {
    "align": "center",
@@ -4047,7 +4046,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "AV6"
+   "xlsx": "AU6"
   },
   {
    "align": "center",
@@ -4062,7 +4061,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "بلا فئة NOCAT",
-   "xlsx": "AW5:BC5"
+   "xlsx": "AV5:BB5"
   },
   {
    "align": "center",
@@ -4077,7 +4076,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "AW6:AZ6"
+   "xlsx": "AV6:AY6"
   },
   {
    "align": "center",
@@ -4092,7 +4091,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "BA6:BC6"
+   "xlsx": "AZ6:BB6"
   },
   {
    "align": "center",
@@ -4107,7 +4106,7 @@
    "fill": "E8E8E8",
    "size": 7.2,
    "text": "الإجمالي",
-   "xlsx": "BD5:BE5"
+   "xlsx": "BC5:BD5"
   },
   {
    "align": "center",
@@ -4122,7 +4121,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "غرف",
-   "xlsx": "BD6"
+   "xlsx": "BC6"
   },
   {
    "align": "center",
@@ -4137,7 +4136,7 @@
    "fill": "F5F5F5",
    "size": 7.5,
    "text": "افراد",
-   "xlsx": "BE6"
+   "xlsx": "BD6"
   },
   {
    "align": "right",
@@ -4152,7 +4151,7 @@
    "fill": null,
    "size": 8.5,
    "text": "مفردة SGL",
-   "xlsx": "A7:B7"
+   "xlsx": "A7"
   },
   {
    "align": "right",
@@ -4167,7 +4166,7 @@
    "fill": null,
    "size": 8.5,
    "text": "مزدوجة DBL",
-   "xlsx": "A8:B8"
+   "xlsx": "A8"
   },
   {
    "align": "right",
@@ -4182,7 +4181,7 @@
    "fill": null,
    "size": 8.5,
    "text": "ثلاثية TRPL",
-   "xlsx": "A9:B9"
+   "xlsx": "A9"
   },
   {
    "align": "right",
@@ -4197,7 +4196,7 @@
    "fill": null,
    "size": 8.5,
    "text": "عائلية FAM",
-   "xlsx": "A10:B10"
+   "xlsx": "A10"
   },
   {
    "align": "right",
@@ -4212,7 +4211,7 @@
    "fill": null,
    "size": 8.5,
    "text": "جناح STE",
-   "xlsx": "A11:B11"
+   "xlsx": "A11"
   },
   {
    "align": "right",
@@ -4227,7 +4226,7 @@
    "fill": "E8E8E8",
    "size": 8.5,
    "text": "الإجمالي",
-   "xlsx": "A12:B12"
+   "xlsx": "A12"
   },
   {
    "align": "right",
@@ -4242,7 +4241,7 @@
    "fill": null,
    "size": 7.1,
    "text": "حجز اليوم: عدد الغرف المؤكد وصولها في تاريخ اليومية، ولا يُضاف تلقائيًا إلى الإشغال الفعلي.",
-   "xlsx": "A14:Q14"
+   "xlsx": "A14:P14"
   },
   {
    "align": "right",
@@ -4257,7 +4256,7 @@
    "fill": "E8E8E8",
    "size": 10,
    "text": "الإيرادات اليومية",
-   "xlsx": "A15:AX15"
+   "xlsx": "A15:AW15"
   },
   {
    "align": "left",
@@ -4272,7 +4271,7 @@
    "fill": "E8E8E8",
    "size": 7.4,
    "text": "جميع المبالغ بالجنيه المصري",
-   "xlsx": "AY15:BE15"
+   "xlsx": "AX15:BD15"
   },
   {
    "align": "center",
@@ -4317,7 +4316,7 @@
    "fill": "F5F5F5",
    "size": 8.6,
    "text": "إجمالي الإيرادات دون الأغذية والمشروبات",
-   "xlsx": "Z16:AN16"
+   "xlsx": "Z16:AM16"
   },
   {
    "align": "center",
@@ -4332,7 +4331,7 @@
    "fill": "F5F5F5",
    "size": 8.6,
    "text": "متحصلات الاستخدام النهاري (DU) شامل الضريبة",
-   "xlsx": "AO16:BE16"
+   "xlsx": "AN16:BD16"
   },
   {
    "align": "center",
@@ -4347,7 +4346,7 @@
    "fill": null,
    "size": 7.2,
    "text": "المتحصلات",
-   "xlsx": "AO17:BB17"
+   "xlsx": "AN17:BA17"
   },
   {
    "align": "center",
@@ -4362,7 +4361,7 @@
    "fill": null,
    "size": 7.2,
    "text": "عدد الغرف",
-   "xlsx": "BC17:BE17"
+   "xlsx": "BB17:BD17"
   },
   {
    "align": "right",
@@ -4392,7 +4391,7 @@
    "fill": "F5F5F5",
    "size": 8.1,
    "text": "اسم الجهة",
-   "xlsx": "A21:D21"
+   "xlsx": "A21:C21"
   },
   {
    "align": "center",
@@ -4407,7 +4406,7 @@
    "fill": "F5F5F5",
    "size": 8.1,
    "text": "البيان",
-   "xlsx": "E21:G21"
+   "xlsx": "D21:G21"
   },
   {
    "align": "center",
@@ -4437,7 +4436,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "مزدوجة DBL",
-   "xlsx": "M21:P21"
+   "xlsx": "M21:O21"
   },
   {
    "align": "center",
@@ -4452,7 +4451,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "ثلاثية TRPL",
-   "xlsx": "Q21:T21"
+   "xlsx": "P21:S21"
   },
   {
    "align": "center",
@@ -4467,7 +4466,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "عائلية FAM",
-   "xlsx": "U21:W21"
+   "xlsx": "T21:W21"
   },
   {
    "align": "center",
@@ -4497,7 +4496,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "عدد الغرف",
-   "xlsx": "E22:G22"
+   "xlsx": "D22:G22"
   },
   {
    "align": "right",
@@ -4512,7 +4511,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "نوع الإقامة",
-   "xlsx": "E23:G24"
+   "xlsx": "D23:G24"
   },
   {
    "align": "right",
@@ -4527,7 +4526,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "سعر الغرفة",
-   "xlsx": "E25:G25"
+   "xlsx": "D25:G25"
   },
   {
    "align": "right",
@@ -4542,7 +4541,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "عدد الغرف",
-   "xlsx": "E26:G26"
+   "xlsx": "D26:G26"
   },
   {
    "align": "right",
@@ -4557,7 +4556,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "نوع الإقامة",
-   "xlsx": "E27:G28"
+   "xlsx": "D27:G28"
   },
   {
    "align": "right",
@@ -4572,7 +4571,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "سعر الغرفة",
-   "xlsx": "E29:G29"
+   "xlsx": "D29:G29"
   },
   {
    "align": "right",
@@ -4587,7 +4586,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "عدد الغرف",
-   "xlsx": "E30:G30"
+   "xlsx": "D30:G30"
   },
   {
    "align": "right",
@@ -4602,7 +4601,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "نوع الإقامة",
-   "xlsx": "E31:G32"
+   "xlsx": "D31:G32"
   },
   {
    "align": "right",
@@ -4617,7 +4616,7 @@
    "fill": "F5F5F5",
    "size": 7.6,
    "text": "سعر الغرفة",
-   "xlsx": "E33:G33"
+   "xlsx": "D33:G33"
   },
   {
    "align": "right",
@@ -4632,7 +4631,7 @@
    "fill": "E8E8E8",
    "size": 10,
    "text": "الاستثناءات السعرية",
-   "xlsx": "AD20:BE20"
+   "xlsx": "AD20:BD20"
   },
   {
    "align": "center",
@@ -4662,7 +4661,7 @@
    "fill": "F5F5F5",
    "size": 7.8,
    "text": "فئة النزيل",
-   "xlsx": "AF21:AK21"
+   "xlsx": "AF21:AJ21"
   },
   {
    "align": "center",
@@ -4677,7 +4676,7 @@
    "fill": "F5F5F5",
    "size": 7.8,
    "text": "نوع الغرفة",
-   "xlsx": "AL21:AP21"
+   "xlsx": "AK21:AO21"
   },
   {
    "align": "center",
@@ -4692,7 +4691,7 @@
    "fill": "F5F5F5",
    "size": 7.8,
    "text": "الخصم %",
-   "xlsx": "AQ21:AR21"
+   "xlsx": "AP21:AQ21"
   },
   {
    "align": "center",
@@ -4707,7 +4706,7 @@
    "fill": "F5F5F5",
    "size": 7.8,
    "text": "قيمة الخصم",
-   "xlsx": "AS21:AY21"
+   "xlsx": "AR21:AX21"
   },
   {
    "align": "center",
@@ -4722,7 +4721,7 @@
    "fill": "F5F5F5",
    "size": 7.8,
    "text": "صاحب القرار",
-   "xlsx": "AZ21:BE21"
+   "xlsx": "AY21:BD21"
   },
   {
    "align": "right",
@@ -4737,7 +4736,7 @@
    "fill": "E8E8E8",
    "size": 10,
    "text": "الغرف ذات الحالات الخاصة",
-   "xlsx": "A35:BE35"
+   "xlsx": "A35:BD35"
   },
   {
    "align": "right",
@@ -4797,7 +4796,7 @@
    "fill": null,
    "size": 8.5,
    "text": "الملاحظات",
-   "xlsx": "A40:C40"
+   "xlsx": "A40:B40"
   },
   {
    "align": "right",
@@ -4827,7 +4826,7 @@
    "fill": null,
    "size": 8.2,
    "text": "المسؤول المعتمد",
-   "xlsx": "P42:X42"
+   "xlsx": "O42:X42"
   },
   {
    "align": "right",
@@ -4842,7 +4841,7 @@
    "fill": null,
    "size": 8.2,
    "text": "تاريخ ووقت الاعتماد",
-   "xlsx": "AJ42:AS42"
+   "xlsx": "AI42:AR42"
   },
   {
    "box": [
@@ -4852,7 +4851,7 @@
     569
    ],
    "frame": true,
-   "xlsx": "A42:O42"
+   "xlsx": "A42:N42"
   },
   {
    "box": [
@@ -4862,7 +4861,7 @@
     569
    ],
    "frame": true,
-   "xlsx": "P42:AI42"
+   "xlsx": "O42:AH42"
   },
   {
    "box": [
@@ -4872,7 +4871,7 @@
     569
    ],
    "frame": true,
-   "xlsx": "AJ42:BE42"
+   "xlsx": "AI42:BD42"
   },
   {
    "align": "right",

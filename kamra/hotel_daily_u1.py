@@ -24,7 +24,7 @@ from frappe.utils import get_datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUT_DIR = os.path.join(HERE, "hotel_daily_layouts")
-VERSION, SPEC_REV, LAYOUT = "05", "05.1", "U1"
+VERSION, SPEC_REV, LAYOUT = "05", "05.2", "U1"
 G1 = "E8E8E8"
 HASH_TYPES = ("int", "money", "code", "date", "rooms", "pct")
 HASH_IDS = ("ID.LAYOUT", "ID.DAILY_NO", "ID.HOTEL", "ID.BUSINESS_DATE", "ID.REVISION")
