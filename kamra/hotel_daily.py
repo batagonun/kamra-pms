@@ -694,7 +694,7 @@ def approve_daily(name: str) -> dict:
 	from kamra import hotel_daily_u1 as u1
 	if u1.uses_u1(doc.property):  # the hotel issues spec 05: its own conditions too
 		unified = {k: tuple(x) for k, x in ((_unified_of(doc) or {}).get("values") or {}).items()}
-		broken += u1.checks(unified, frappe.defaults.get_global_default("kamra_daily_adj_basis") or "POSTING")
+		broken += u1.checks(unified, u1.ADJ_BASIS)
 	if broken:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
 	user = frappe.session.user

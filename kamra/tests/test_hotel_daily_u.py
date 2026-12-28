@@ -303,7 +303,13 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 		# the grey totals are the sums of the cells above them
 		self.assertEqual({k: v for k, v in u1.totals(f["printed"]).items()},
 		                 {k: f["printed"][k] for k in u1.totals(f["printed"])})
-		self.assertRegex(f["qr"], r"^W5H0UT\d{6}\d{6}R0[0-9A-F]{6}$")
+		# spec 05.2, 15.2: version 3 at level M, 52 characters for a four-letter hotel code
+		self.assertRegex(f["qr"], r"^W5\.U1\.H0UT\.\d{6}\.\d{6}\.R0\.[0-9A-F]{24}$")
+		self.assertEqual(f["qr"][-24:], f["hash_p"][:24].upper())
+		self.assertEqual({k: f["ids"][k][0] for k in ("ID.SPEC_REV", "ID.DU_BASIS", "ID.ADJ_BASIS")},
+		                 {"ID.SPEC_REV": "05.2", "ID.DU_BASIS": "POSTED", "ID.ADJ_BASIS": "POSTING"})
+		long_code = {**f["ids"], "ID.HOTEL": ("H0UTLONGCODE", "code")}
+		self.assertIsNone(u1.qr_payload({}, long_code))  # more than 61: no code at all, never a bigger one
 		self.assertEqual(f["printed"]["AP.APPROVED_BY"][0], frappe.db.get_value("User", APPROVER, "full_name"))
 		# no trainee's name or ID number in any sheet of the workbook
 		import io

@@ -25,6 +25,9 @@ from frappe.utils import get_datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUT_DIR = os.path.join(HERE, "hotel_daily_layouts")
 VERSION, SPEC_REV, LAYOUT = "05", "05.2", "U1"
+DU_BASIS, ADJ_BASIS = "POSTED", "POSTING"
+QR_MAX = 61  # alphanumeric capacity of version 3 at level M (spec 05.2, 15.2)
+QR_TOO_LONG = "تعذر رمز QR: الكود أطول من المسموح"
 G1 = "E8E8E8"
 HASH_TYPES = ("int", "money", "code", "date", "rooms", "pct")
 HASH_IDS = ("ID.LAYOUT", "ID.DAILY_NO", "ID.HOTEL", "ID.BUSINESS_DATE", "ID.REVISION")
@@ -210,7 +213,8 @@ def daily(doc) -> dict:
 	       "ID.CATALOG_REV": (l1.get("ID.CATALOG_REV", (None,))[0], "int"),
 	       "ID.CLOSED_AT": (_utc(doc.closed_at), "time"), "ID.PREPARED_AT": (_utc(doc.prepared_at), "time"),
 	       "ID.APPROVED_AT": (_utc(doc.approved_at), "time"),
-	       "ID.ADJ_BASIS": (frappe.defaults.get_global_default("kamra_daily_adj_basis") or "POSTING", "code")}
+	       # both settled by Batagonun on 28 Dec 2026; WAFY refuses any other value (spec 05.2)
+	       "ID.ADJ_BASIS": (ADJ_BASIS, "code")}
 	for k in ("ID.DU_BASIS", "ID.UNMAPPED_TYPES", "ID.OVERFLOW"):
 		if k in v:
 			ids[k] = v.pop(k)
@@ -231,6 +235,8 @@ def daily(doc) -> dict:
 	if own:
 		lines.append(str(own))
 	lines += [a.replace("{DAILY_CODE}", code) for a in (u.get("alerts") or [])]
+	if len(_qr_head(ids)) + 24 > QR_MAX:
+		lines.append(QR_TOO_LONG)
 	v["NOTES"] = ("\n".join(f"• {x}" for x in lines) or None, "text")
 	# a type the hotel does not have: zeros, for its absence is certain (spec 05.1, 2.2)
 	pf = printed_fields()
@@ -270,13 +276,19 @@ def sheets(d: dict) -> tuple[dict, dict, dict]:
 	return printed, detail, ids
 
 
-def qr_payload(d: dict, ids: dict) -> str:
-	"""W5, the hotel, the business date as yymmdd, the number in six digits,
-	R and the revision, and the first six of the printed fingerprint in
-	capitals (spec 05.1, 15.2). Nothing about anyone."""
+def _qr_head(ids: dict) -> str:
 	date = str(ids["ID.BUSINESS_DATE"][0]).replace("-", "")[2:]
-	return (f"W5{ids['ID.HOTEL'][0] or ''}{date}{int(ids['ID.DAILY_NO'][0]):06d}"
-	        f"R{ids['ID.REVISION'][0]}{ids['ID.HASH_P'][0][:6].upper()}")
+	return (f"W5.{LAYOUT}.{ids['ID.HOTEL'][0] or ''}.{date}.{int(ids['ID.DAILY_NO'][0]):06d}"
+	        f".R{ids['ID.REVISION'][0]}.")
+
+
+def qr_payload(d: dict, ids: dict) -> str | None:
+	"""W5, U1, the hotel, the business date as yymmdd, the number in six
+	digits, R and the revision, and the first 24 of the printed fingerprint
+	in capitals, parted by dots (spec 05.2, 15.2). Nothing about anyone. Too
+	long for version 3 at level M: no code, and a line in the notes."""
+	text = _qr_head(ids) + ids["ID.HASH_P"][0][:24].upper()
+	return text if len(text) <= QR_MAX else None
 
 
 # ---------------------------------------------------------------- the page
@@ -331,7 +343,7 @@ def _fit(text: str, box, kind: str):
 
 def _qr_svg(payload: str, box) -> str:
 	import pyqrcode
-	matrix = pyqrcode.create(payload, error="M", version=2, mode="alphanumeric").code
+	matrix = pyqrcode.create(payload, error="M", version=3, mode="alphanumeric").code
 	n = len(matrix)
 	size = box[2] - box[0]
 	cell = size / n
@@ -566,7 +578,7 @@ def to_xlsx(printed: dict, detail: dict, ids: dict, catalog: list, qr: str | Non
 	if qr:
 		import pyqrcode
 		from PIL import Image as PILImage
-		m = pyqrcode.create(qr, error="M", version=2, mode="alphanumeric").code
+		m = pyqrcode.create(qr, error="M", version=3, mode="alphanumeric").code
 		scale, quiet = 12, 0
 		n = len(m) + 2 * quiet
 		im = PILImage.new("1", (n * scale, n * scale), 1)
