@@ -1112,7 +1112,9 @@ def pages(name: str) -> list[str]:
 			lines[row] = max(lines[row], math.ceil(len(t) / 9))
 	label_rows = set(lines)
 	weight = {r: (0.5 if r not in used_rows else 0.3 + 0.7 * lines[r] if r in label_rows else 1) for r in body_rows}
-	room = 24 - (2 if outside_layout(doc) else 0)  # the notice under the grid takes two rows
+	gap_list = outside_layout(doc)
+	# the notice under the grid: a line of words, then the field names, about 90 characters a line
+	room = 24 - ((1.5 + math.ceil(len(", ".join(gap_list)) / 90)) if gap_list else 0)
 	sec_of, head_rows, cur = {}, {}, None
 	for r in body_rows:
 		if r in heads:
