@@ -327,3 +327,15 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 		self.assertEqual(hd._unified_of(frappe.get_doc("Hotel Daily", fix))["values"]["REV.EXTRAS"][0],
 		                 int(before) + 5000)
 		self.assertEqual(hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]["REV.EXTRAS"][0], before)
+
+	def test_a_u1_daily_that_does_not_add_up_is_not_approved(self):
+		from kamra import hotel_daily_u1 as u1
+		good = {"RM.PHY.DBL": (5, "int"), "RM.OCC.DBL": (2, "int"), "RM.VAC.DBL": (3, "int"),
+		        "CAT.R.DBL.PO": (2, "int"), "REV.HOTEL_GROSS": (1000, "money"), "REV.HOTEL_EX_TAX": (900, "money"),
+		        "REV.HOTEL_EX_FB": (800, "money"), "REC.POSTED_TODAY": (1000, "money")}
+		self.assertEqual(u1.checks(good), [])
+		bad = dict(good, **{"RM.VAC.DBL": (4, "int"), "REV.HOTEL_EX_FB": (1200, "money"),
+		                    "REC.POSTED_TODAY": (1300, "money")})
+		self.assertEqual(len(u1.checks(bad)), 3)
+		self.assertEqual(u1.checks(dict(good, **{"REV.ADJ_PRIOR_POSTED": (300, "money"), "REC.POSTED_TODAY": (1300, "money")}),
+		                           "SERVICE"), [])
