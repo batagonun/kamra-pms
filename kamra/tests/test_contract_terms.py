@@ -32,6 +32,7 @@ class ContractTermsTestCase(TeamFixtures):
 		"""Four listed for four nights in two rooms; only the first room's two
 		arrive, and two nights have closed since."""
 		ci = today()
+		frappe.db.set_value("Property", self.prop, "business_date", ci)  # each stay starts today
 		t = self.team(f"UT terms {start}")
 		stay = self.stay(t, contract, ci, add_days(ci, 4))
 		m = self.members(t, stay, 4, ci, add_days(ci, 4))
@@ -110,6 +111,10 @@ class ContractTermsTestCase(TeamFixtures):
 		end = teams.lump_sum_postings(self.prop, "2027-04-30")
 		self.assertEqual([(x["group_booking"], x["posted_minor"], x["when"]) for x in end],
 		                 [(stay, 4_000_000, "month end")])  # four of six nights
+		rows = frappe.db.sql("""SELECT f.name, f.folio_type, f.group_booking, f.status, c.charge_type, c.amount,
+			c.gst_amount, c.void_reason FROM `tabFolio Charge` c JOIN `tabFolio` f ON f.name = c.parent
+			WHERE c.reservation IN (SELECT name FROM `tabReservation` WHERE group_booking = %s)""", stay, as_dict=True)
+		self.assertEqual(teams.contract_billing(stay)["net_posted_minor"], 4_000_000, rows)
 		self.assertEqual(teams.lump_sum_postings(self.prop, "2027-04-30"), [])  # not twice
 		out = teams.lump_sum_postings(self.prop, "2027-05-02")  # the last night
 		self.assertEqual([(x["posted_minor"], x["when"]) for x in out], [(2_000_000, "departure")])
