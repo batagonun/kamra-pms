@@ -514,7 +514,7 @@ def contracts(property: str, date: str, stays: list, put, alerts: list) -> None:
 		put(f"CTR.{i}.CODE", key, "code")
 		put(f"CTR.{i}.NAME", names[key], "text")
 		put(f"CTR.{i}.PRINTED", 1 if i <= PARTY_ROWS else 0, "int")
-		for std in STANDARD + ("UNMAPPED",):
+		for std in (*STANDARD, "UNMAPPED"):
 			gs = groups.get((key, std))
 			if not gs:
 				continue
