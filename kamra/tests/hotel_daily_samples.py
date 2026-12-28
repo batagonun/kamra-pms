@@ -166,19 +166,26 @@ def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
 		from frappe.utils import convert_utc_to_system_timezone, getdate
 		d = getdate(add_days(ci, 1))
 		closed = convert_utc_to_system_timezone(datetime(d.year, d.month, d.day, 0, 30, tzinfo=UTC)).replace(tzinfo=None)
-		daily = hd.take_snapshot(prop, ci, closed_at=closed)
+		# the clock as on that morning: prepared at the close, approved at 10:30 Cairo
+		from datetime import timedelta
+		from unittest.mock import patch
+		with patch.object(hd, "now_datetime", lambda: closed + timedelta(minutes=5)):
+			daily = hd.take_snapshot(prop, ci, closed_at=closed)
 		frappe.set_user(approver)  # nosemgrep: frappe-setuser -- the general manager approves
-		hd.approve_daily(daily)
+		with patch.object(hd, "now_datetime", lambda: closed + timedelta(hours=8)):
+			hd.approve_daily(daily)
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- sample build
 		names = [daily]
 		if plan.get("correct"):
 			v = hd._values(frappe.get_doc("Hotel Daily", daily))
 			frappe.set_user(auditor)  # nosemgrep: frappe-setuser
-			fix = hd.request_correction(daily, {"REV.EXTRAS_NET": int(v["REV.EXTRAS_NET"][0]) + 12000,
+			with patch.object(hd, "now_datetime", lambda: closed + timedelta(hours=26)):
+				fix = hd.request_correction(daily, {"REV.EXTRAS_NET": int(v["REV.EXTRAS_NET"][0]) + 12000,
 			                                     "REV.GROSS": int(v["REV.GROSS"][0]) + 12000},
 			                            "مبيعات مقهى رُحّلت بعد الإقفال", "DEC-2027-014")
 			frappe.set_user(approver)  # nosemgrep: frappe-setuser
-			hd.approve_daily(fix)
+			with patch.object(hd, "now_datetime", lambda: closed + timedelta(hours=28)):
+				hd.approve_daily(fix)
 			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
 			names.append(fix)
 		for n in names:

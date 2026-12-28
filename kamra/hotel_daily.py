@@ -672,6 +672,9 @@ def approve_daily(name: str) -> dict:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
 	user = frappe.session.user
 	at = now_datetime()
+	if doc.closed_at and get_datetime(at) < get_datetime(doc.closed_at):
+		frappe.throw(_("The night audit closed this date at {0}: the daily is approved after the close.")
+		             .format(doc.closed_at), title=_("Not closed yet"))
 	values["AP.PREPARED_ROLE"] = (_role_ar(doc.prepared_role), "text")
 	values["AP.PREPARED_USER"] = (_user_code(doc.prepared_by), "code")
 	values["AP.PREPARED_AT"] = (_utc(doc.prepared_at), "time")
@@ -1090,33 +1093,57 @@ def pages(name: str) -> list[str]:
 
 	body_rows = list(range(4, lay["last_row"] + 1))
 	cont_rows = set()  # rows inside a block merged downwards (the notes): never the first of a page
+	span_end = {}
 	for m in lay["merges"]:
 		a, b = m.split(":")
 		(_c1, r1), (_c2, r2) = _split(a), _split(b)
 		cont_rows.update(range(r1 + 1, r2 + 1))
-	# room on one A4 landscape page, in row units: a heading row whose labels
-	# wrap counts double, the blank row between sections half (measured with
-	# the same wkhtmltopdf: 25 plain rows fit)
-	label_rows = {_split(c)[1] for c, t in lay["labels"] if _split(c)[0] >= 2 and t not in SEC}
-	weight = {r: (0.5 if r not in used_rows else 2 if r in label_rows else 1) for r in body_rows}
+		if r2 > r1:
+			span_end[r1] = max(span_end.get(r1, r1), r2)
+	# room on one A4 landscape page, in row units (measured with the same
+	# wkhtmltopdf: 25 plain rows fit): a heading row counts by the lines its
+	# longest label wraps to, the blank row between sections half. A section
+	# that goes on to the next page repeats its title and headings there.
+	import math
+	lines = defaultdict(lambda: 1)
+	for c, t in lay["labels"]:
+		col, row = _split(c)
+		if col >= 2 and t not in SEC:
+			lines[row] = max(lines[row], math.ceil(len(t) / 9))
+	label_rows = set(lines)
+	weight = {r: (0.5 if r not in used_rows else 0.3 + 0.7 * lines[r] if r in label_rows else 1) for r in body_rows}
 	room = 24 - (2 if outside_layout(doc) else 0)  # the notice under the grid takes two rows
-	chunks = []
-	i = 0
-	while i < len(body_rows):
-		end, used = i, 0.0
-		while end < len(body_rows) and used + weight[body_rows[end]] <= room:
-			used += weight[body_rows[end]]
-			end += 1
-		end = max(end, i + 1)
-		while end < len(body_rows) and body_rows[end] in cont_rows:
-			end -= 1
-		# a section's title and heading do not stay alone at the foot of a page
-		for k in (end - 1, end - 2):
-			if end < len(body_rows) and k > i and body_rows[k] in heads:
-				end = k
-				break
-		chunks.append(body_rows[i:end])
-		i = end
+	sec_of, head_rows, cur = {}, {}, None
+	for r in body_rows:
+		if r in heads:
+			cur = r
+			head_rows[cur] = [r]
+		elif cur and r in label_rows and head_rows[cur][-1] == r - 1 and len(head_rows[cur]) < 3:
+			head_rows[cur].append(r)  # the column headings right under the title
+		sec_of[r] = cur
+	chunks, page, used = [], [], 0.0
+	for idx, r in enumerate(body_rows):
+		def span_w(x):  # a row that starts a block merged downwards goes with the whole block
+			return sum(weight[y] for y in range(x, span_end.get(x, x) + 1) if y in weight)
+
+		w = weight[r]
+		nxt = body_rows[idx + 1] if idx + 1 < len(body_rows) else None
+		# a title and its headings do not stay alone at the foot of a page
+		lead = (sum(weight[x] for x in head_rows.get(r, [r])) + (span_w(nxt) if nxt else 0)) if r in heads \
+			else span_w(r) if r in span_end else None
+		if page and (used + (lead or w) > room) and r not in cont_rows:
+			chunks.append(page)
+			page, used = [], 0.0
+			if r not in used_rows:  # the blank row between sections does not open a page
+				continue
+			sec = sec_of.get(r)
+			if sec and r not in head_rows.get(sec, []) and r not in heads:
+				page = list(head_rows[sec])  # the section goes on: its title and headings again
+				used = sum(weight[x] for x in page)
+		page.append(r)
+		used += w
+	if page:
+		chunks.append(page)
 	qr = qr_payload(doc)
 	img = ""
 	if qr:
@@ -1138,7 +1165,7 @@ def pages(name: str) -> list[str]:
 body {{ font-family: "Arial", "Noto Naskh Arabic", "Tahoma", sans-serif; color: #000; background: #fff;
   margin: 0; width: 279mm; font-size: 11pt; }}
 table.g {{ border-collapse: collapse; width: 100%; table-layout: fixed; }}
-table.g td {{ border: 0.6pt solid #000; height: 6.3mm; padding: 0 1mm; text-align: center; vertical-align: middle;
+table.g td {{ border: 1px solid #000; height: 6.3mm; padding: 0 1mm; text-align: center; vertical-align: middle;
   overflow: hidden; white-space: nowrap; }}
 table.g td.h {{ background: #d9d9d9; font-weight: bold; font-size: 10pt; text-align: right; }}
 table.g td.l {{ font-size: 9pt; font-weight: bold; white-space: normal; line-height: 1.15; padding: 0.5mm 0.6mm; }}
@@ -1148,7 +1175,7 @@ table.top {{ width: 100%; border-collapse: collapse; }}
 table.top td {{ border: none; vertical-align: top; }}
 img.qr {{ width: 25mm; height: 25mm; }}
 .pg {{ font-size: 10pt; text-align: center; margin-top: 2mm; }}
-.warn {{ font-size: 9pt; font-weight: bold; border: 0.6pt solid #000; padding: 1mm; margin-top: 2mm; }}
+.warn {{ font-size: 9pt; font-weight: bold; border: 1px solid #000; padding: 1mm; margin-top: 2mm; }}
 </style></head><body>
 <table class="top"><tr><td><table class="g">{cols}{top}</table></td>
 <td style="width:28mm; text-align:left">{img}</td></tr></table>
