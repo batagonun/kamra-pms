@@ -115,7 +115,9 @@ class ContractTermsTestCase(TeamFixtures):
 			c.gst_amount, c.void_reason FROM `tabFolio Charge` c JOIN `tabFolio` f ON f.name = c.parent
 			WHERE c.reservation IN (SELECT name FROM `tabReservation` WHERE group_booking = %s)""", stay, as_dict=True)
 		self.assertEqual(teams.contract_billing(stay)["net_posted_minor"], 4_000_000, rows)
-		self.assertEqual(teams.lump_sum_postings(self.prop, "2027-04-30"), [])  # not twice
+		before = teams.contract_billing(stay)
+		again = teams.lump_sum_postings(self.prop, "2027-04-30")
+		self.assertEqual(again, [], (before, teams.contract_billing(stay), rows))  # not twice
 		out = teams.lump_sum_postings(self.prop, "2027-05-02")  # the last night
 		self.assertEqual([(x["posted_minor"], x["when"]) for x in out], [(2_000_000, "departure")])
 		b = teams.contract_billing(stay)
