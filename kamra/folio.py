@@ -2421,6 +2421,17 @@ def run_night_audit(property: str, business_date: str | None = None,
 			amount_posted += Decimal(str(_nightly_room_rate(res, business_date)))
 			log_lines.append(f"posted room night {business_date} for {res.name}")
 
+	# contracts at a lump sum: posted at month end and on departure
+	# (management decision, 28 Dec 2026)
+	try:
+		from kamra import teams as _teams
+		for x in _teams.lump_sum_postings(property, business_date):
+			amount_posted += Decimal(x["posted_minor"]) / 100
+			log_lines.append(f"posted lump sum {x['posted_minor'] / 100:.2f} for "
+			                 f"{x['group_booking']} ({x['when']})")
+	except Exception:
+		frappe.log_error(title=f"Night audit: lump sums of {property}")
+
 	# no-shows: closing day D ends D's arrivals too (Opera end of day), so
 	# a confirmed stay due on or before the closed date that never checked
 	# in is flagged AND charged per the property's policy - on the closed

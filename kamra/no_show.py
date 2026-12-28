@@ -204,6 +204,11 @@ def fee_decision(res, pol) -> frappe._dict:
 	charge nothing, or waive it because an OTA collects?"""
 	if pol.charge == "None":
 		return frappe._dict(outcome="no_show", reason="", fee="none")
+	if res.get("group_booking") and frappe.db.get_value("Group Booking", res.group_booking, "group_contract"):
+		# a team or group room under a contract: what an unarrived room costs is
+		# the contract's term, billed on the team's bill, never the hotel's fee
+		# on top (management decision, 28 Dec 2026)
+		return frappe._dict(outcome="no_show", reason="billed by its contract", fee="none")
 	if pol.waive_ota and is_ota_booking(res):
 		return frappe._dict(outcome="no_show",
 		                    reason=f"{res.get('channel') or res.get('source') or 'OTA'} booking",

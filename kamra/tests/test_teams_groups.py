@@ -280,7 +280,8 @@ class TeamBillingTestCase(TeamFixtures):
 			m = self.members(t, stay, 3, CI, add_days(CI, 4))
 			self.room_up(m, self.rooms(2, next(starts)))
 			return teams.contract_billing(stay)
-		per_room = billed("Per room per night", rates=[{"room_type": self.rt, "accommodation_rate": 900}])
+		per_room = billed("Per room per night", no_show_rule="Billed as listed",
+		                  rates=[{"room_type": self.rt, "accommodation_rate": 900}])
 		self.assertEqual((per_room["room_nights"], per_room["due_minor"]), (8, 6 * 90_000))
 		per_day = billed("Per person per day", day_rule="Every day present, arrival and departure days both",
 		                 rates=[{"room_type": self.rt, "accommodation_rate": 300}])

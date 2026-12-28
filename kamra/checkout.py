@@ -931,6 +931,13 @@ def _deposit_mode(folio: str, modes: list[str]) -> str | None:
 EARLY_FEES = ("None", "One Night", "All Nights")
 
 
+def _team_contract(res):
+	"""The approved contract a team or group room is billed by, if any."""
+	gb = res.get("group_booking")
+	name = frappe.db.get_value("Group Booking", gb, "group_contract") if gb else None
+	return frappe.get_doc("Group Contract", name) if name else None
+
+
 def early_departure_plan(res) -> dict | None:
 	"""A guest in house checking out before the booked date: the nights they
 	won't use and what the property's early-departure charge
@@ -969,6 +976,11 @@ def early_departure_plan(res) -> dict | None:
 		line["nights"] += 1
 		line["amount"] = round(line["amount"] + rate, digits)
 	policy = get_setting(res.property, "early_departure_fee")
+	contract = _team_contract(res)
+	if contract is not None:
+		# a team room leaving early: no fee unless its contract provides one
+		# (management decision, 28 Dec 2026), whatever the hotel's own rule
+		policy = contract.get("early_departure_fee") or "None"
 	if policy not in EARLY_FEES:
 		policy = "All Nights"
 	from kamra.credit import can_override
@@ -977,6 +989,7 @@ def early_departure_plan(res) -> dict | None:
 		"new_check_out": str(new_out),
 		"unused_nights": len(unused),
 		"policy": policy,
+		"policy_from": "contract" if contract is not None else "property",
 		"fees": {"None": 0.0, "One Night": rates[0],
 		         "All Nights": round(sum(rates), digits)},
 		"lines": {"None": [],

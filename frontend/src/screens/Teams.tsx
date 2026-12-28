@@ -24,6 +24,8 @@ const TEAM_TYPES = [
 const BASES = ["Per person per night", "Per person per day", "Per room per night", "Lump sum"] as const
 const SCOPES = ["Accommodation only", "Full package"] as const
 const NIGHT_RULES = ["Night starting on the holiday", "Night ending on the holiday"] as const
+const NO_SHOW_RULES = ["Not billed", "Billed as listed"] as const
+const EARLY_FEES = ["None", "One Night", "All Nights"] as const
 const DAY_RULES = [
   "Every day present, arrival and departure days both", "Every day present, arrival day only",
 ] as const
@@ -234,6 +236,7 @@ export default function Teams() {
       day_rule: f.day_rule || null, exemption_scope: f.exemption_scope || null, night_rule: f.night_rule || null,
       lump_sum_amount: Number(f.lump_sum_amount || 0), lump_sum_holiday_rule: f.lump_sum_holiday_rule || null,
       lump_sum_deduction: Number(f.lump_sum_deduction || 0),
+      no_show_rule: f.no_show_rule || null, early_departure_fee: f.early_departure_fee || "None",
       rates: f.pricing_basis === "Lump sum" ? [] : [{
         room_type: f.room_type || null, accommodation_rate: Number(f.accommodation_rate || 0),
         meal_rate: Number(f.meal_rate || 0),
@@ -508,6 +511,15 @@ export default function Teams() {
               <select className={inputCls} data-testid="contract-night" value={contractForm.night_rule || ""} onChange={setF(setContractForm, "night_rule")}>
                 <option value="">{t("Not set yet")}</option>
                 {NIGHT_RULES.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></label>
+            {contractForm.pricing_basis !== "Lump sum" && (
+              <label className="text-sm">{t("A listed room or person that does not arrive")}
+                <select className={inputCls} data-testid="contract-no-show" value={contractForm.no_show_rule || ""} onChange={setF(setContractForm, "no_show_rule")}>
+                  <option value="">{t("Not set yet")}</option>
+                  {NO_SHOW_RULES.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></label>
+            )}
+            <label className="text-sm">{t("Fee when a room leaves early")}
+              <select className={inputCls} data-testid="contract-early" value={contractForm.early_departure_fee || "None"} onChange={setF(setContractForm, "early_departure_fee")}>
+                {EARLY_FEES.map((x) => <option key={x} value={x}>{t(x)}</option>)}</select></label>
             <div className="flex gap-2 sm:col-span-3">
               <Button onClick={saveContract} disabled={busy} data-testid="contract-save">{t("Save")}</Button>
               <Button variant="ghost" onClick={() => setContractForm(null)}>{t("Cancel")}</Button>

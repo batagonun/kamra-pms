@@ -8635,5 +8635,14 @@
   "meal L": "الغداء",
   "meal D": "العشاء",
   "Hotel daily form": "نموذج اليومية الفندقية",
-  "04: the daily of layout L1. 05: the approved design of 28 Dec 2026 (layout U1), agreed with WAFY. A hotel issues one form a day, never both.": "04: اليومية بالتخطيط L1. و05: التصميم المعتمد في 28 ديسمبر 2026 (التخطيط U1) المتفق عليه مع WAFY. الفندق يصدر نموذجًا واحدًا في اليوم، لا الاثنين."
+  "04: the daily of layout L1. 05: the approved design of 28 Dec 2026 (layout U1), agreed with WAFY. A hotel issues one form a day, never both.": "04: اليومية بالتخطيط L1. و05: التصميم المعتمد في 28 ديسمبر 2026 (التخطيط U1) المتفق عليه مع WAFY. الفندق يصدر نموذجًا واحدًا في اليوم، لا الاثنين.",
+  "A listed room or person that does not arrive": "غرفة أو فرد مدرج لم يصل",
+  "Not billed": "لا يُحاسب",
+  "Billed as listed": "يُحاسب كما هو مدرج",
+  "Fee when a room leaves early": "رسوم المغادرة المبكرة للغرفة",
+  "whether a listed room whose guest does not arrive is billed": "هل تُحاسب الغرفة المدرجة التي لم يصل نزيلها",
+  "lump sum, on departure": "المبلغ الإجمالي، عند المغادرة",
+  "lump sum, {0} of {1} nights to month end": "المبلغ الإجمالي، {0} من {1} ليلة حتى نهاية الشهر",
+  "balance due by the contract": "الرصيد المستحق بموجب العقد",
+  "Contract {0}: {1}": "العقد {0}: {1}"
 }

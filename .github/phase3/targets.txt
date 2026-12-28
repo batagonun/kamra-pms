@@ -2,5 +2,6 @@ test_entitlement_category_management
 test_price_policy
 test_teams_groups
 test_independent_review
+test_contract_terms
 test_hotel_daily
 test_hotel_daily_u

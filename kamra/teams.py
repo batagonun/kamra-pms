@@ -219,7 +219,7 @@ def save_contract(data) -> str:
 	_contract_category(d.get("category"))
 	fields = ("property", "contract_party", "category", "valid_from", "valid_to", "decision_ref",
 	          "pricing_basis", "day_rule", "gst_rate", "lump_sum_amount", "lump_sum_holiday_rule",
-	          "lump_sum_deduction", "exemption_scope", "night_rule")
+	          "lump_sum_deduction", "exemption_scope", "night_rule", "no_show_rule", "early_departure_fee")
 	if d.get("name"):
 		doc = frappe.get_doc("Group Contract", d.name)
 		if doc.status != "Draft":
@@ -248,10 +248,23 @@ def save_contract(data) -> str:
 	return doc.name
 
 
+def billed_as_listed(contract) -> bool:
+	"""Does the contract bill a listed room or person that does not arrive
+	(management decision, 28 Dec 2026: as the contract says)? A per-room
+	contract approved before the term existed keeps billing its rooms as
+	listed; a per-person one bills only who arrived (Batagonun, 27 Dec)."""
+	rule = contract.get("no_show_rule")
+	if rule:
+		return rule == "Billed as listed"
+	return contract.pricing_basis == "Per room per night"
+
+
 def _contract_snapshot(doc) -> dict:
 	return {"pricing_basis": doc.pricing_basis, "exemption_scope": doc.exemption_scope,
 	        "night_rule": doc.night_rule, "lump_sum_amount": flt(doc.lump_sum_amount),
 	        "lump_sum_holiday_rule": doc.lump_sum_holiday_rule, "day_rule": doc.day_rule,
+	        "no_show_rule": doc.get("no_show_rule") or None,
+	        "early_departure_fee": doc.get("early_departure_fee") or "None",
 	        "rates": [{"room_type": r.room_type, "occupancy": cint(r.occupancy) or None,
 	                   "meal_plan_code": r.meal_plan_code,
 	                   "accommodation_rate": flt(r.accommodation_rate), "meal_rate": flt(r.meal_rate)}
@@ -283,6 +296,10 @@ def missing_terms(doc) -> list[str]:
 			out.append(_("a price by the number of persons only on a per-person contract"))
 	if basis == "Per person per day" and not doc.day_rule:
 		out.append(_("which days a per-day price counts"))
+	# a room listed for the stay whose guest never comes: as the contract says,
+	# never assumed (management decision, 28 Dec 2026)
+	if basis == "Per room per night" and not doc.get("no_show_rule"):
+		out.append(_("whether a listed room whose guest does not arrive is billed"))
 	if basis == "Lump sum":
 		if flt(doc.lump_sum_amount) <= 0:
 			out.append(_("the lump sum"))
@@ -786,15 +803,16 @@ def _night_rows(res, gb, contract, members) -> list[dict]:
 		if not res.is_new() and night in old and _charge_posted(res.name, "Room", night):
 			rows.append(old[night].as_dict())  # on the bill: as it was
 			continue
-		n = sum(1 for m in members if _counts(m, night))
 		basis = contract.pricing_basis
+		as_listed = billed_as_listed(contract)
+		n = sum(1 for m in members if _counts(m, night, planned=as_listed and basis != "Per room per night"))
 		if by_persons and basis != "Lump sum":
 			listed_now = sum(1 for m in members if _counts(m, night, planned=True))
 			rate = _rate_row(contract, res.room_type, listed_now or None)
 			acc, meal = flt(rate.accommodation_rate), flt(rate.meal_rate)
-		# a room priced as a room: whether it is billed does not depend on a
-		# trainee's arrival until management decides it (open question, 27 Dec)
-		listed = sum(1 for m in members if _counts(m, night, planned=True)) if basis == "Per room per night" else n
+		# a room priced as a room: billed as listed or only once its guest has
+		# arrived, as the contract says (management decision, 28 Dec 2026)
+		listed = sum(1 for m in members if _counts(m, night, planned=as_listed)) if basis == "Per room per night" else n
 		cnb = night in exempt and listed > 0
 		if basis == "Per room per night":
 			room_ref, meals_ref = (acc if listed else 0), meal * n
@@ -1331,14 +1349,16 @@ def contract_billing(group_booking: str) -> dict:
 	room_nights = exempt_room_nights = 0
 	ref = ex = 0.0
 	per_res: dict[str, set] = {}
+	as_listed = billed_as_listed(c)
 	for m in ms:
-		nights = [n for n in _nights(m.arrival_date, m.departure_date) if _counts(m, n)]
+		nights = [n for n in _nights(m.arrival_date, m.departure_date)
+		          if _counts(m, n, planned=as_listed and basis != "Per room per night")]
 		off = [n for n in nights if n in exempt]
 		member_nights += len(nights)
 		exempt_member_nights += len(off)
-		if basis == "Per room per night":  # rooms as listed, whatever the arrivals (open question)
+		if basis == "Per room per night":  # as listed, or as arrived: as the contract says
 			for n in _nights(m.arrival_date, m.departure_date):
-				if _counts(m, n, planned=True):
+				if _counts(m, n, planned=as_listed):
 					res = _night_room(m, n)[0]
 					if res:
 						per_res.setdefault(res, set()).add(n)
@@ -1394,6 +1414,7 @@ def contract_billing(group_booking: str) -> dict:
 	return {
 		"group_booking": group_booking, "contract": c.name, "pricing_basis": basis,
 		"exemption_scope": c.exemption_scope, "night_rule": c.night_rule,
+		"no_show_rule": c.get("no_show_rule") or None, "billed_as_listed": int(as_listed),
 		"prices_include_tax_and_service": 1,
 		"members": len(ms), "member_nights": member_nights,
 		"billed_member_nights": member_nights - exempt_member_nights,
@@ -1543,10 +1564,18 @@ def post_contract_balance(group_booking: str) -> dict:
 	nights did not post (a lump sum, the extra day of a per-day price) goes
 	on the group's bill as one line, once. Posting it again posts only a
 	difference."""
+	return _post_balance(group_booking)
+
+
+def _post_balance(group_booking: str, target_minor: int | None = None, why: str = "") -> dict:
+	"""Post on the group's bill what brings it to target_minor (the whole due
+	when None). A share (target given) never posts back: a bill already at or
+	above it is left as it is."""
 	gb = _stay(group_booking)
 	b = contract_billing(group_booking)
-	diff = b["due_minor"] - b["net_posted_minor"]
-	if not diff:
+	target = b["due_minor"] if target_minor is None else min(int(target_minor), b["due_minor"])
+	diff = target - b["net_posted_minor"]
+	if not diff or (target_minor is not None and diff < 0):
 		return {"posted_minor": 0, **b}
 	from kamra.folio import post_rate_lines
 	folio = group_folio(group_booking)
@@ -1556,16 +1585,61 @@ def post_contract_balance(group_booking: str) -> dict:
 	                     pluck="name", order_by="check_in_date asc", limit=1)
 	if not res:
 		frappe.throw(_("The team's stay has no room yet."))
+	label = why or _("balance due by the contract")
 	# the difference is at the contract's price, tax included: the line carries its net
 	post_rate_lines(frappe.get_doc("Reservation", res[0]), [{
 		"folio": folio, "night": _business_date(gb.property),
-		"description": _("Contract {0}: balance due by the contract").format(b["contract"]),
+		"description": _("Contract {0}: {1}").format(b["contract"], label),
 		"amount": round(diff / 100 / (1 + tax / 100), 6), "gst_rate": tax}])
 	frappe.db.set_value("Group Booking", group_booking, "contract_posted_minor",
 	                    cint(gb.contract_posted_minor) + diff, update_modified=False)
 	log_action("contract_balance_posted", "Group Booking", group_booking, gb.property,
-	           rationale=f"{diff / 100:.2f}")
+	           rationale=f"{diff / 100:.2f} {label}")
 	return {"posted_minor": diff, **contract_billing(group_booking)}
+
+
+def lump_sum_postings(property: str, business_date) -> list[dict]:
+	"""The night audit's step for contracts at a lump sum (management decision,
+	28 Dec 2026: posted at the end of each month and on departure). On the
+	last night of a month the bill is brought to the share of the sum for the
+	nights stayed so far; on the stay's last night the rest is posted. A
+	settlement approved later still goes through the adjustment path."""
+	bd = getdate(business_date)
+	month_end = getdate(add_days(bd, 1)).day == 1
+	out = []
+	rows = frappe.get_all("Group Booking", filters={
+		"property": property, "group_contract": ("is", "set"),
+		"check_in_date": ("<=", bd), "check_out_date": (">=", add_days(bd, -31))},
+		fields=["name", "group_contract", "check_in_date"])
+	for gb in rows:
+		if frappe.db.get_value("Group Contract", gb.group_contract, "pricing_basis") != "Lump sum":
+			continue
+		live = frappe.get_all("Reservation", filters={
+			"group_booking": gb.name, "status": ("in", ("Confirmed", "Checked In", "Checked Out"))},
+			fields=["check_in_date", "check_out_date", "status"])
+		if not live:
+			continue
+		first = min(getdate(r.check_in_date) for r in live)
+		out_date = max(getdate(r.check_out_date) for r in live)
+		departed = bd >= getdate(add_days(out_date, -1)) or all(r.status == "Checked Out" for r in live)
+		if not departed and not month_end:
+			continue
+		try:
+			if departed:
+				done = _post_balance(gb.name, why=_("lump sum, on departure"))
+			else:
+				total = max(date_diff(out_date, first), 1)
+				stayed = min(date_diff(bd, first) + 1, total)
+				b = contract_billing(gb.name)
+				share = round(b["due_minor"] * stayed / total)
+				done = _post_balance(gb.name, share, _("lump sum, {0} of {1} nights to month end").format(stayed, total))
+		except Exception:
+			frappe.log_error(title=f"Night audit: lump sum of {gb.name} not posted")
+			continue
+		if done["posted_minor"]:
+			out.append({"group_booking": gb.name, "posted_minor": done["posted_minor"],
+			            "when": "departure" if departed else "month end"})
+	return out
 
 
 @frappe.whitelist()

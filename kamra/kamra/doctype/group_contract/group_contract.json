@@ -22,6 +22,9 @@
   "lump_sum_amount",
   "lump_sum_holiday_rule",
   "lump_sum_deduction",
+  "sb_terms",
+  "no_show_rule",
+  "early_departure_fee",
   "sb_holidays",
   "exemption_scope",
   "night_rule",
@@ -136,6 +139,26 @@
    "label": "Deduction per exempt night or person-night"
   },
   {
+   "fieldname": "sb_terms",
+   "fieldtype": "Section Break",
+   "label": "Arrival and departure terms"
+  },
+  {
+   "fieldname": "no_show_rule",
+   "fieldtype": "Select",
+   "label": "A listed room or person that does not arrive",
+   "options": "\nNot billed\nBilled as listed",
+   "description": "As the contract says (management decision, 28 Dec 2026). Required on a per-room contract; a per-person contract left empty bills only who arrived."
+  },
+  {
+   "fieldname": "early_departure_fee",
+   "fieldtype": "Select",
+   "label": "Fee when a room leaves early",
+   "options": "None\nOne Night\nAll Nights",
+   "default": "None",
+   "description": "No fee unless the contract provides one (management decision, 28 Dec 2026)."
+  },
+  {
    "fieldname": "sb_holidays",
    "fieldtype": "Section Break",
    "label": "Contractual holidays"
@@ -180,7 +203,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-27 20:00:00.000000",
+ "modified": "2026-12-28 07:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Group Contract",
