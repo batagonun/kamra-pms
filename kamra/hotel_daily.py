@@ -691,6 +691,10 @@ def approve_daily(name: str) -> dict:
 		frappe.throw(_("Daily {0} is {1}.").format(name, doc.status))
 	values = _values(doc)
 	broken = checks(values)
+	from kamra import hotel_daily_u1 as u1
+	if u1.uses_u1(doc.property):  # the hotel issues spec 05: its own conditions too
+		unified = {k: tuple(x) for k, x in ((_unified_of(doc) or {}).get("values") or {}).items()}
+		broken += u1.checks(unified, frappe.defaults.get_global_default("kamra_daily_adj_basis") or "POSTING")
 	if broken:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
 	user = frappe.session.user
@@ -741,7 +745,9 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	for key, val in changes.items():
 		if key.startswith(("ID.", "AP.", "TOT.")):
 			frappe.throw(_("{0} is not corrected by hand.").format(key))
-		if key in values:
+		from kamra import hotel_daily_u1 as u1
+		on_u1 = u1.uses_u1(doc.property)  # a hotel on spec 05 corrects its U1 figures, never the 04 ones
+		if key in values and not on_u1:
 			if str(values[key][0]) != str(val):
 				values[key] = (val, values[key][1])
 				changed.append(key)

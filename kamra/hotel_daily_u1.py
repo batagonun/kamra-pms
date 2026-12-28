@@ -125,6 +125,44 @@ def totals(values: dict) -> dict:
 	return out
 
 
+def checks(values: dict, adj_basis: str = "POSTING") -> list[str]:
+	"""The conditions WAFY checks on every channel (spec 05.1, 17), checked
+	by KAMRA before it approves, so no daily that fails them leaves it."""
+	from kamra.hotel_daily_u import STANDARD
+	bad = []
+
+	def g(k):
+		v = values.get(k, (None,))[0]
+		return int(v) if isinstance(v, int | float) or (isinstance(v, str) and v.lstrip("-").isdigit()) else 0
+	for t in STANDARD:
+		if g(f"RM.PHY.{t}") != sum(g(f"RM.{x}.{t}") for x in ("OOO", "HU", "OCC", "VAC", "BLOCKED_OTHER")):
+			bad.append(f"RM.PHY.{t} != OOO + HU + OCC + VAC + BLOCKED_OTHER")
+		if g(f"RM.OCC.{t}") != sum(g(k) for k in values if k.startswith(f"CAT.R.{t}.") and k.count(".") == 3
+		                           and k.split(".")[3] in _columns()):
+			bad.append(f"RM.OCC.{t} != the rooms of its categories")
+		if g(f"RM.ARRIVALS.{t}") != g(f"RM.ARRIVED.{t}") + g(f"RM.ARR_PENDING.{t}"):
+			bad.append(f"RM.ARRIVALS.{t} != ARRIVED + ARR_PENDING")
+		for k in ("OOO", "COMP", "CNB"):
+			listed = sum(1 for key in values if key.startswith(f"SR.{k}.") and key.endswith(".STD")
+			             and values[key][0] == t)
+			if listed != g(f"RM.{k}.{t}"):
+				bad.append(f"SR.{k} rooms of {t} != RM.{k}.{t}")
+	gross = g("REV.HOTEL_GROSS")
+	for k in ("REV.HOTEL_EX_TAX", "REV.HOTEL_EX_FB"):
+		if g(k) > gross:
+			bad.append(f"{k} > REV.HOTEL_GROSS")
+	posted = g("REC.POSTED_TODAY")
+	want = gross if adj_basis == "POSTING" else gross + g("REV.ADJ_PRIOR_POSTED")
+	if "REC.POSTED_TODAY" in values and posted != want:
+		bad.append("REC.POSTED_TODAY != the printed gross and its settlements")
+	return sorted(set(bad))
+
+
+def _columns() -> set:
+	from kamra.hotel_daily_u import category_columns
+	return set(category_columns()) | {"NOCAT"}
+
+
 def _cairo(dt) -> str | None:
 	if not dt:
 		return None
