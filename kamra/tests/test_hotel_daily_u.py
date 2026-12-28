@@ -316,7 +316,7 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 			self.assertNotIn(md.full_name, text)
 			self.assertNotIn(md.id_number, text)
 		# the hotel on 05 downloads U1, never 04 for the same day
-		self.assertTrue(self.as_user(APPROVER, hd.daily_xlsx, name)["fname"].startswith("WAFY05_U1_"))
+		self.assertTrue(hd.daily_xlsx(name)["fname"].startswith("WAFY05_U1_"))
 
 	def test_a_correction_of_a_u1_figure_is_a_new_revision_and_the_approved_one_stays(self):
 		name = self.approved()
