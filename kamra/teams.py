@@ -1576,7 +1576,7 @@ def _post_balance(group_booking: str, target_minor: int | None = None, why: str 
 	target = b["due_minor"] if target_minor is None else min(int(target_minor), b["due_minor"])
 	diff = target - b["net_posted_minor"]
 	if not diff or (target_minor is not None and diff < 0):
-		return {"posted_minor": 0, **b}
+		return {**b, "posted_now_minor": 0}
 	from kamra.folio import post_rate_lines
 	folio = group_folio(group_booking)
 	tax = flt(frappe.db.get_value("Group Contract", b["contract"], "gst_rate"))
@@ -1595,7 +1595,8 @@ def _post_balance(group_booking: str, target_minor: int | None = None, why: str 
 	                    cint(gb.contract_posted_minor) + diff, update_modified=False)
 	log_action("contract_balance_posted", "Group Booking", group_booking, gb.property,
 	           rationale=f"{diff / 100:.2f} {label}")
-	return {"posted_minor": diff, **contract_billing(group_booking)}
+	# what this call posted, apart from posted_minor (what the bill carries)
+	return {**contract_billing(group_booking), "posted_now_minor": diff}
 
 
 def lump_sum_postings(property: str, business_date) -> list[dict]:
@@ -1636,8 +1637,8 @@ def lump_sum_postings(property: str, business_date) -> list[dict]:
 		except Exception:
 			frappe.log_error(title=f"Night audit: lump sum of {gb.name} not posted")
 			continue
-		if done["posted_minor"]:
-			out.append({"group_booking": gb.name, "posted_minor": done["posted_minor"],
+		if done["posted_now_minor"]:
+			out.append({"group_booking": gb.name, "posted_minor": done["posted_now_minor"],
 			            "when": "departure" if departed else "month end"})
 	return out
 
