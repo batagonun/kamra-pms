@@ -608,7 +608,9 @@ def _take_unified(property: str, business_date: str) -> dict:
 		frappe.log_error(title=f"Unified daily figures {property} {business_date}")
 		return {"error": "not read; see the error log", "values": {}, "alerts": []}
 	alerts = u.pop("__alerts__")[0]
-	return {"values": {k: [val, t] for k, (val, t) in u.items()}, "alerts": alerts}
+	catalog = u.pop("__catalog__")[0]
+	return {"values": {k: [val, t] for k, (val, t) in u.items()}, "alerts": alerts,
+	        "catalog": [list(r) for r in catalog]}
 
 
 def take_snapshot(property: str, business_date: str, audit: str | None = None, closed_at=None) -> str:
@@ -733,16 +735,22 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 		frappe.throw(_("Give the reason and the decision number of the correction."))
 	changes = json.loads(changes) if isinstance(changes, str) else (changes or {})
 	values = {k: x for k, x in _values(doc).items() if not k.startswith(("AP.", "ID.ISSUED_AT"))}
+	unified = json.loads(json.dumps(_unified_of(doc) or {}))  # a copy: the approved revision stays as it was
+	u_values = unified.get("values") or {}
 	changed = []
 	for key, val in changes.items():
 		if key.startswith(("ID.", "AP.", "TOT.")):
 			frappe.throw(_("{0} is not corrected by hand.").format(key))
-		kind = values.get(key, (None, None))[1]
-		if kind is None:
+		if key in values:
+			if str(values[key][0]) != str(val):
+				values[key] = (val, values[key][1])
+				changed.append(key)
+		elif key in u_values:  # a figure of the approved design (spec 05.1)
+			if str(u_values[key][0]) != str(val):
+				u_values[key] = [val, u_values[key][1]]
+				changed.append(key)
+		else:
 			frappe.throw(_("{0} is not a field of this daily.").format(key))
-		if str(values[key][0]) != str(val):
-			values[key] = (val, kind)
-			changed.append(key)
 	if not changed:
 		frappe.throw(_("Nothing changes."))
 	if _meta(doc):
@@ -761,12 +769,14 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	                      "prepared_at": now_datetime(), "supersedes": doc.name,
 	                      "correction_ref": f"{decision_ref.strip()}: {reason.strip()}"[:140],
 	                      "correction_reason": reason.strip(),
-	                      "correction_fields": ", ".join(sorted(changed)), "snapshot": _store(values, _meta(doc), _unified_of(doc))})
+	                      "correction_fields": ", ".join(sorted(changed)),
+	                      "snapshot": _store(values, _meta(doc), unified or None)})
 	_write(new)
 	from kamra.savings import log_action
+	before_l1, before_u = _values(doc), (_unified_of(doc) or {}).get("values") or {}
 	log_action("hotel_daily_correction", "Hotel Daily", new.name, doc.property, rationale=reason,
-	           before_snapshot={k: _values(doc)[k][0] for k in changed},
-	           after_snapshot={k: values[k][0] for k in changed})
+	           before_snapshot={k: (before_l1.get(k) or before_u.get(k))[0] for k in changed},
+	           after_snapshot={k: (values.get(k) or u_values.get(k))[0] for k in changed})
 	return new.name
 
 
@@ -1424,6 +1434,9 @@ def _fname(doc, ext: str) -> str:
 @require_perm("Night Audit Run", "read")
 def daily_xlsx(name: str) -> dict:
 	doc = _approved(name)
+	from kamra import hotel_daily_u1 as u1
+	if u1.uses_u1(doc.property):  # the approved design, spec 05.1 (U1)
+		return _file(u1.files(name)["xlsx"], u1.fname(doc, "xlsx"))
 	return _file(to_xlsx(name), _fname(doc, "xlsx"))
 
 
@@ -1431,6 +1444,9 @@ def daily_xlsx(name: str) -> dict:
 @require_perm("Night Audit Run", "read")
 def daily_pdf(name: str) -> dict:
 	doc = _approved(name)
+	from kamra import hotel_daily_u1 as u1
+	if u1.uses_u1(doc.property):  # the approved design, spec 05.1 (U1)
+		return _file(u1.files(name)["pdf"], u1.fname(doc, "pdf"))
 	return _file(to_pdf(name), _fname(doc, "pdf"))
 
 
@@ -1438,6 +1454,9 @@ def daily_pdf(name: str) -> dict:
 @require_perm("Night Audit Run", "read")
 def daily_png(name: str) -> list[dict]:
 	doc = _approved(name)
+	from kamra import hotel_daily_u1 as u1
+	if u1.uses_u1(doc.property):
+		return [_file(u1.files(name)["png"], u1.fname(doc, "png"))]
 	return [_file(p, _fname(doc, f"p{i + 1}.png")) for i, p in enumerate(to_png(name))]
 
 

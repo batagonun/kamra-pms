@@ -121,8 +121,14 @@ def _guest_kind(s) -> str:
 	return "SOLD"
 
 
+def note(alerts: list, text: str) -> None:
+	"""A line the page's notes carry, in the spec's fixed words (05.0, 11)."""
+	alerts.append(text)
+
+
 def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
-	"""The main table, the category matrix and the special rooms."""
+	"""The main table, the category matrix and the special rooms (spec 05.0,
+	sections 4 to 6 and 9)."""
 	from kamra.room_night_history import out_of_order_on, out_of_service_on
 	types = room_types(property)
 	rooms = frappe.get_all("Room", filters={"property": property}, fields=["name", "room_number", "room_type"])
@@ -138,6 +144,7 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 	on_room = defaultdict(list)
 	for s in stays:
 		on_room[s.room or f"no-room:{s.name}"].append(s)
+	number = {r.name: r.room_number or r.name for r in rooms}
 
 	state = {}  # room -> OCC, HU, OOO, OOS, HUB, VIP, VAC
 	kind = {}   # guest room -> SOLD, COMP, CNB
@@ -150,12 +157,8 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 			kinds = {_guest_kind(s) for s in guests}
 			kind[r.name] = "SOLD" if "SOLD" in kinds or len(kinds) > 1 else kinds.pop()
 			lead[r.name] = sorted(guests, key=lambda s: (-_persons(s), str(s.check_in_date), s.name))[0]
-			if r.name in ooo:
-				alerts.append(f"الغرفة {r.room_number} عليها إقامة ومسجلة خارج الخدمة، فحُسبت مشغولة")
 		elif here:
 			state[r.name] = "HU"
-			if r.name in ooo:
-				alerts.append(f"الغرفة {r.room_number} عليها استخدام داخلي ومسجلة خارج الخدمة، فحُسبت استخدامًا داخليًا")
 		elif r.name in ooo:
 			state[r.name] = "OOO"
 		elif r.name in oos:
@@ -166,177 +169,173 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 			state[r.name] = "VIP"
 		else:
 			state[r.name] = "VAC"
+		if here and r.name in ooo:  # lived in, so counted as lived in (KAMRA's reply, objection a)
+			put(f"RM.CONFLICT.{number[r.name]}", "OOO", "code")
+			note(alerts, f"غرفة {number[r.name]} مسجلة خارج الخدمة وعليها إقامة، فحُسبت مشغولة")
 	for key in on_room:
 		if key.startswith("no-room:"):
-			alerts.append(f"إقامة {key.split(':', 1)[1]} بلا غرفة مخصصة، ولم تُحسب في الغرف")
+			note(alerts, f"إقامة بلا غرفة مخصصة لم تُحسب في الغرف: {key.split(':', 1)[1]}")
 
-	# ---- the main table, by standard row and by local type
-	row = {}
-	unmapped = set()
+	# ---- the main table: the five standard rows, and every local type in the detail
+	std_of = {}
+	local_of = {}
 	for r in rooms:
-		t = types.get(r.room_type) or frappe._dict(local=r.room_type, central="", std=None)
-		row[r.name] = t.std
-		if not t.std:
-			unmapped.add(t.local)
+		t = types.get(r.room_type) or frappe._dict(local=r.room_type, std=None)
+		std_of[r.name], local_of[r.name] = t.std, t.local
 	counts = defaultdict(lambda: defaultdict(int))
-	local = defaultdict(lambda: defaultdict(int))
 	for r in rooms:
 		st = state[r.name]
-		t = types.get(r.room_type)
-		lc = t.local if t else r.room_type
-		for c in (counts[row[r.name] or "UNMAPPED"], local[lc]):
+		for key in ([std_of[r.name]] if std_of[r.name] else []) + [f"L:{local_of[r.name]}"]:
+			c = counts[key]
 			c["PHY"] += 1
 			c[st] += 1
 			if st == "OCC":
 				c[kind[r.name]] += 1
-	for c in sorted(unmapped):
-		alerts.append(f"نوع الغرفة {c} غير مربوط بنوع معياري في الكتالوج المركزي، وغرفه محفوظة إلكترونيًا بكوده")
-	for std in STANDARD + (("UNMAPPED",) if unmapped else ()):
-		c = counts[std]
-		_room_fields(put, f"{std}", c)
-	for lc in sorted(local):
-		_room_fields(put, f"LOCAL.{lc}", local[lc], prefix="RMX")
+	unmapped = sorted({local_of[r.name] for r in rooms if not std_of[r.name]})
+	for lc in unmapped:
+		c = counts[f"L:{lc}"]
+		note(alerts, f"نوع غير مربوط {lc}: PHY {c['PHY']} OCC {c['OCC']}")
+	put("ID.UNMAPPED_TYPES", ",".join(unmapped) or None, "code")
+	for key in list(STANDARD) + sorted(k for k in counts if k.startswith("L:")):
+		_room_fields(put, key, counts[key])
 
 	# ---- the categories: a guest room once, under its lead stay's category
 	columns = category_columns()
 	cat = defaultdict(lambda: [0, 0, 0, 0])  # rooms, persons, adults, children
 	use = defaultdict(lambda: [0, 0])
-	other = set()
+	outside = defaultdict(lambda: [0, 0])     # a category outside the columns, by its own code
+
+	def column(cc):
+		return cc if cc in columns or cc == "NOCAT" else "NOCAT"
+
 	for r in rooms:
 		if state[r.name] != "OCC":
 			continue
-		std = row[r.name] or "UNMAPPED"
+		std = std_of[r.name] or f"L:{local_of[r.name]}"
 		cc = lead[r.name].entitlement_category or "NOCAT"
-		col = cc if cc in columns or cc == "NOCAT" else "NOCAT"
-		if col != cc:
-			other.add(cc)
-		cat[(std, col)][0] += 1
+		cat[(std, column(cc))][0] += 1
+		if column(cc) != cc:
+			outside[(std, cc)][0] += 1
 		if kind[r.name] in ("COMP", "CNB"):
-			use[(std, col, kind[r.name])][0] += 1
+			use[(std, column(cc), kind[r.name])][0] += 1
 		for s in on_room[r.name]:
 			if _guest_kind(s) == "HU":
 				continue
 			scc = s.entitlement_category or "NOCAT"
-			scol = scc if scc in columns or scc == "NOCAT" else "NOCAT"
-			if scol != scc:
-				other.add(scc)
 			p = _persons(s)
-			cat[(std, scol)][1] += p
 			contract = s.price_status == "contract"
-			cat[(std, scol)][2] += p if contract else cint(s.adults)
-			cat[(std, scol)][3] += 0 if contract else cint(s.children)
+			row = cat[(std, column(scc))]
+			row[1] += p
+			row[2] += p if contract else cint(s.adults)
+			row[3] += 0 if contract else cint(s.children)
+			if column(scc) != scc:
+				outside[(std, scc)][1] += p
 			if _guest_kind(s) in ("COMP", "CNB"):
-				use[(std, scol, _guest_kind(s))][1] += p
-	for cc in sorted(other):
-		alerts.append(f"الفئة {cc} خارج أعمدة اليومية، فطُبعت في «بلا فئة» ومحفوظة بكودها إلكترونيًا")
+				use[(std, column(scc), _guest_kind(s))][1] += p
 	for (std, col), (r_, p, a, ch) in sorted(cat.items()):
 		put(f"CAT.R.{std}.{col}", r_, "int")
 		put(f"CAT.P.{std}.{col}", p, "int")
-		put(f"CATX.A.{std}.{col}", a, "int")
-		put(f"CATX.C.{std}.{col}", ch, "int")
+		put(f"CAT.A.{std}.{col}", a, "int")
+		put(f"CAT.C.{std}.{col}", ch, "int")
+	by_code = defaultdict(lambda: [0, 0])
+	for (std, cc), (r_, p) in sorted(outside.items()):
+		put(f"CAT.R.{std}.{cc}", r_, "int")
+		put(f"CAT.P.{std}.{cc}", p, "int")
+		by_code[cc][0] += r_
+		by_code[cc][1] += p
+	for cc, (r_, p) in sorted(by_code.items()):
+		note(alerts, f"فئة {cc} ضمن بلا فئة: {r_} غرف {p} أفراد")
 	for (std, col, k), (r_, p) in sorted(use.items()):
 		put(f"USE.R.{std}.{col}.{k}", r_, "int")
 		put(f"USE.P.{std}.{col}.{k}", p, "int")
-	# the categories each stay really carries, outside the columns too
-	by_code = defaultdict(lambda: [0, 0])
-	for r in rooms:
-		if state[r.name] == "OCC":
-			for s in on_room[r.name]:
-				if _guest_kind(s) != "HU":
-					by_code[s.entitlement_category or "NOCAT"][1] += _persons(s)
-			by_code[lead[r.name].entitlement_category or "NOCAT"][0] += 1
-	for cc, (r_, p) in sorted(by_code.items()):
-		put(f"CATX.CODE.{cc}.R", r_, "int")
-		put(f"CATX.CODE.{cc}.P", p, "int")
-	hu_persons = sum(_persons(s) for s in stays if _guest_kind(s) == "HU" and s.room)
-	put("RMX.HU_PERSONS", hu_persons, "int")
+	put("RM.HU_PERSONS", sum(_persons(s) for s in stays if _guest_kind(s) == "HU" and s.room), "int")
 
 	# ---- the rooms in special states, by their operating numbers
-	number = {r.name: r.room_number or r.name for r in rooms}
 	sr = {"OOO": [r for r in state if state[r] == "OOO"],
 	      "COMP": [r for r in state if state[r] == "OCC" and kind[r] == "COMP"],
 	      "CNB": [r for r in state if state[r] == "OCC" and kind[r] == "CNB"]}
 	seen = {}
 	for k, lst in sr.items():
 		for r in lst:
-			if r in seen:
-				frappe.throw(f"Room {number[r]} is both {seen[r]} and {k} on {date}.")
-			seen[r] = k
-		put(f"SR.{k}", _numbers(number[r] for r in lst) or None, "text")
-		put(f"SRX.{k}.COUNT", len(lst), "int")
-	_ooo_history(property, date, [(r, number[r], row[r] or "UNMAPPED") for r in sr["OOO"]], put)
+			if number[r] in seen:
+				frappe.throw(f"Room number {number[r]} is listed as {seen[number[r]]} and as {k} on {date}.")
+			seen[number[r]] = k
+		put(f"SR.{k}", _numbers(number[r] for r in lst) or None, "rooms")
+		for r in lst:
+			put(f"SR.{k}.{number[r]}.STD", std_of[r], "code")
+			put(f"SR.{k}.{number[r]}.LOCAL", local_of[r], "code")
+	_ooo_history(property, date, [(r, number[r]) for r in sr["OOO"]], put)
 	return stays
 
 
-def _room_fields(put, key, c, prefix="RM"):
-	put(f"{prefix}.PHY.{key}", c["PHY"], "int")
-	put(f"{prefix}.OOO.{key}", c["OOO"], "int")
-	put(f"{prefix}.HU.{key}", c["HU"], "int")
-	put(f"{prefix}.OCC.{key}", c["OCC"], "int")
-	put(f"{prefix}.VAC.{key}", c["VAC"], "int")
-	x = "RMX" if prefix == "RM" else prefix
-	put(f"{x}.OOS.{key}", c["OOS"], "int")
-	put(f"{x}.HUB.{key}", c["HUB"], "int")
-	put(f"{x}.VIP.{key}", c["VIP"], "int")
-	put(f"{x}.BLOCKED_OTHER.{key}", c["OOS"] + c["HUB"] + c["VIP"], "int")
-	put(f"{x}.SOLD.{key}", c["SOLD"], "int")
-	put(f"{x}.COMP.{key}", c["COMP"], "int")
-	put(f"{x}.CNB.{key}", c["CNB"], "int")
-	put(f"{x}.OCC_ACTUAL.{key}", c["OCC"] + c["HU"], "int")
-	put(f"{x}.CAP.{key}", c["PHY"] - c["OOO"], "int")
+def _room_fields(put, t, c):
+	put(f"RM.PHY.{t}", c["PHY"], "int")
+	put(f"RM.OOO.{t}", c["OOO"], "int")
+	put(f"RM.HU.{t}", c["HU"], "int")
+	put(f"RM.OCC.{t}", c["OCC"], "int")
+	put(f"RM.VAC.{t}", c["VAC"], "int")
+	put(f"RM.OOS.{t}", c["OOS"], "int")
+	put(f"RM.HUB.{t}", c["HUB"], "int")
+	put(f"RM.VIP.{t}", c["VIP"], "int")
+	put(f"RM.BLOCKED_OTHER.{t}", c["OOS"] + c["HUB"] + c["VIP"], "int")
+	put(f"RM.SOLD.{t}", c["SOLD"], "int")
+	put(f"RM.COMP.{t}", c["COMP"], "int")
+	put(f"RM.CNB.{t}", c["CNB"], "int")
+	put(f"RM.OCC_ACTUAL.{t}", c["OCC"] + c["HU"], "int")
+	put(f"RM.CAP.{t}", c["PHY"] - c["OOO"], "int")
 
 
 def _ooo_history(property, date, rooms, put) -> None:
 	"""For each room out of order: the first night of its unbroken run in the
 	night audit's record (or its maintenance block), its reason and the date
 	it is due back. WAFY keeps the history by room number."""
-	for n, (room, num, std) in enumerate(sorted(rooms, key=lambda x: _natural(x[1])), start=1):
-		nights = set(str(d) for d in frappe.get_all(
+	from frappe.utils import add_days
+	for room, num in rooms:
+		nights = {str(d) for d in frappe.get_all(
 			"Room Night Status", filters={"property": property, "room": room, "status": "Out of Order",
-			                              "business_date": ("<=", date)}, pluck="business_date"))
+			                              "business_date": ("<=", date)}, pluck="business_date")}
 		block = frappe.db.sql(
 			"""SELECT from_date, to_date, IFNULL(note, '') AS note FROM `tabRoom Block`
 			WHERE property = %(p)s AND room = %(r)s AND reason = 'Maintenance' AND block_status = 'Active'
 			  AND from_date <= %(d)s AND to_date > %(d)s ORDER BY from_date LIMIT 1""",
 			{"p": property, "r": room, "d": date}, as_dict=True)
 		since = getdate(date)
-		from frappe.utils import add_days
 		while str(add_days(since, -1)) in nights:
 			since = getdate(add_days(since, -1))
 		if block and getdate(block[0].from_date) < since:
 			since = getdate(block[0].from_date)
 		reason = (block[0].note if block else None) or frappe.db.get_value("Room", room, "service_reason")
 		until = str(block[0].to_date) if block else frappe.db.get_value("Room", room, "service_until")
-		put(f"SRX.OOO.{n}.ROOM", num, "text")
-		put(f"SRX.OOO.{n}.TYPE", std, "code")
-		put(f"SRX.OOO.{n}.SINCE", str(since), "date")
-		put(f"SRX.OOO.{n}.REASON", reason or None, "text")
-		put(f"SRX.OOO.{n}.UNTIL", str(until) if until else None, "date")
+		put(f"SR.OOO.{num}.SINCE", str(since), "date")
+		put(f"SR.OOO.{num}.REASON", reason or None, "text")
+		put(f"SR.OOO.{num}.UNTIL", str(until) if until else None, "date")
 
 
 def arrivals(property: str, date: str, put) -> None:
-	"""Today's arrivals (حجز اليوم): the confirmed bookings due on the date,
-	whether or not the guest came by the close; a booking is one room in
-	KAMRA. The ones who came and the ones still due are kept apart. Day use
-	is not a stay. Never added to occupancy."""
+	"""Today's arrivals (حجز اليوم, spec 05.0, 5.4): the rooms of the
+	confirmed bookings due on the date, whether the guest came by the close
+	or not; one who did not come became a no-show at the close and is still
+	one who was due. A booking is one room in KAMRA. Day use is not a stay,
+	and a booking cancelled is not due. Never added to occupancy."""
 	types = room_types(property)
 	rows = frappe.db.sql(
 		"""SELECT room_type, status FROM `tabReservation`
 		WHERE property = %(p)s AND check_in_date = %(d)s AND IFNULL(is_day_use, 0) = 0
-		  AND status IN ('Confirmed', 'Checked In', 'Checked Out')""",
+		  AND status IN ('Confirmed', 'No Show', 'Checked In', 'Checked Out')""",
 		{"p": property, "d": date}, as_dict=True)
-	due, came = defaultdict(int), defaultdict(int)
+	pending, came = defaultdict(int), defaultdict(int)
 	for r in rows:
 		t = types.get(r.room_type)
-		std = (t.std if t else None) or "UNMAPPED"
-		if r.status == "Confirmed":
-			due[std] += 1
-		else:
-			came[std] += 1
-	for std in STANDARD + (("UNMAPPED",) if (due.get("UNMAPPED") or came.get("UNMAPPED")) else ()):
-		put(f"RM.ARRIVALS.{std}", due[std] + came[std], "int")
-		put(f"RMX.ARRIVALS_DUE.{std}", due[std], "int")
-		put(f"RMX.ARRIVALS_CAME.{std}", came[std], "int")
+		keys = ([t.std] if t and t.std else []) + [f"L:{t.local if t else r.room_type}"]
+		for key in keys:
+			if r.status in ("Confirmed", "No Show"):
+				pending[key] += 1
+			else:
+				came[key] += 1
+	for key in list(STANDARD) + sorted({k for k in (*pending, *came) if k.startswith("L:")}):
+		put(f"RM.ARRIVALS.{key}", pending[key] + came[key], "int")
+		put(f"RM.ARRIVED.{key}", came[key], "int")
+		put(f"RM.ARR_PENDING.{key}", pending[key], "int")
 
 
 def _lines(property: str, date: str) -> list:
@@ -352,25 +351,28 @@ def _lines(property: str, date: str) -> list:
 		""", {"p": property, "d": date}, as_dict=True)
 
 
-def revenue(property: str, date: str, put) -> None:
-	"""The hotel's revenue for the day as its books carry it.
+def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED") -> None:
+	"""The hotel's revenue for the day as its books carry it (spec 05.0, 7).
 
 	The gross is every line posted on the business date: the stay, the
 	package meals, food and drink, the extras, day use, no-show fees, the
-	service and the tax, a settlement of an earlier night on the day it was
-	posted (its recognition date is unchanged), plus the outlets' bills that
-	never went on a room's folio and the functions held. A bill posted to a
-	room from an outlet is on the folio and is counted there once.
+	service and the tax, plus the outlets' bills that never went on a room's
+	folio and the functions held. A bill posted to a room from an outlet is
+	on the folio and is counted there once. A settlement of an earlier night
+	is in the gross on the day it was posted, the day the books recognise it,
+	so the printed totals are the day's books; it stays out of the stay's own
+	revenue, the only base of ADR and RevPAR (KAMRA's reply, objection c).
 
 	Food and drink carries its own service and tax (levy_link), so the total
-	without it is gross less all of it. The stay's own revenue is kept apart
-	and is the only base of ADR and RevPAR; the gross never is."""
+	without it is gross less all of it."""
 	from frappe.utils import nowdate
 	adj = {a.name: a for a in frappe.get_all("Contract Adjustment", filters={
-		"property": property, "status": "Approved", "posting_date": date}, fields=["name", "amount_minor"])}
+		"property": property, "status": "Approved", "posting_date": date},
+		fields=["name", "amount_minor", "nights"])}
 	lines = _lines(property, date)
 	parent_of = {l.levy_link: l for l in lines if l.levy_link and l.charge_type != "Room Levy"}
 	g = defaultdict(float)
+	settled = defaultdict(float)
 	for l in lines:
 		amt, tax = flt(l.amount), flt(l.tax)
 		g["TAX"] += tax
@@ -378,26 +380,26 @@ def revenue(property: str, date: str, put) -> None:
 		if l.charge_type == "Room Levy":
 			g["SERVICE"] += amt
 			head = parent_of.get(l.levy_link) or l
-		settlement = l.charge_type == "Rate Adjustment" and any(a in l.description for a in adj)
-		fb = head.charge_type in FB_TYPES
-		if fb:
+		if head.charge_type in FB_TYPES:
 			g["FB_GROSS"] += amt + tax
 			g["FB_TAX"] += tax
+			if l.charge_type != "Room Levy":
+				g["FB_NET"] += amt
 		if head.du:
-			g["DU_GROSS"] += amt + tax
+			g["DU_POSTED"] += amt + tax
 		if l.charge_type == "Room Levy":
 			continue
-		if settlement:
-			g["SETTLEMENT_PRIOR"] += amt + tax
+		ref = next((a for a in adj if a in l.description), None) if l.charge_type == "Rate Adjustment" else None
+		if ref:
+			settled[ref] += amt + tax
 		elif l.charge_type in ("Room", "Rate Adjustment", "Extra Guests", "Discount", "Allowance"):
-			key = "NO_SHOW" if l.ns else ("DU_NET" if l.du else "STAY_NET")
-			g[key] += amt
+			key = "NO_SHOW" if l.ns else (None if l.du else "STAY_NET")
+			if key:
+				g[key] += amt
 		elif l.charge_type == "Meal Plan":
-			g["MEALS_NET"] += amt
-		elif l.charge_type in FB_TYPES:
-			g["FB_NET_FOLIO"] += amt
-		else:
-			g["EXTRAS_NET"] += amt
+			g["PKG_MEALS"] += amt
+		elif l.charge_type not in FB_TYPES:
+			g["EXTRAS"] += amt
 	folio = sum(flt(l.amount) + flt(l.tax) for l in lines)
 	# outlet bills paid at the outlet: on no folio, so not counted above
 	pos = frappe.db.sql(
@@ -407,33 +409,49 @@ def revenue(property: str, date: str, put) -> None:
 		WHERE o.property = %(p)s AND o.status = 'Delivered' AND IFNULL(o.nc, 0) = 0
 		  AND IFNULL(o.posted_to_folio, 0) = 0 AND COALESCE(o.business_date, DATE(o.creation)) = %(d)s""",
 		{"p": property, "d": date}, as_dict=True)
-	pos_gross = pos_tax = pos_fb = pos_fb_tax = 0.0
+	outlet = outlet_tax = outlet_fb = outlet_fb_tax = outlet_fb_net = 0.0
 	for o in pos:
-		pos_gross += flt(o.order_total)
-		pos_tax += flt(o.tax)
+		outlet += flt(o.order_total)
+		outlet_tax += flt(o.tax)
 		if o.outlet_type in FB_OUTLETS:
-			pos_fb += flt(o.order_total)
-			pos_fb_tax += flt(o.tax)
+			outlet_fb += flt(o.order_total)
+			outlet_fb_tax += flt(o.tax)
+			outlet_fb_net += flt(o.order_total) - flt(o.tax) - flt(o.levy)
 	events = frappe.db.sql(
-		"""SELECT COALESCE(SUM(grand_total), 0) AS gross, COALESCE(SUM(tax_amount), 0) AS tax
+		"""SELECT COALESCE(SUM(grand_total), 0) AS gross, COALESCE(SUM(tax_amount), 0) AS tax,
+		          COALESCE(SUM(service_charge), 0) AS service
 		FROM `tabVenue Booking` WHERE property = %(p)s AND IFNULL(folio, '') = '' AND event_date = %(d)s
 		  AND (status = 'Completed' OR (status = 'Confirmed' AND event_date <= %(t)s))""",
 		{"p": property, "d": date, "t": nowdate()}, as_dict=True)[0]
-	gross = folio + pos_gross + flt(events.gross)
-	tax = g["TAX"] + pos_tax + flt(events.tax)
-	fb = g["FB_GROSS"] + pos_fb + flt(events.gross)
-	put("REV.HOTEL_GROSS", minor(gross), "minor")
-	put("REV.HOTEL_EX_TAX", minor(gross - tax), "minor")
-	put("REV.HOTEL_EX_FB", minor(gross - fb), "minor")
-	put("REV.DU_GROSS", minor(g["DU_GROSS"]), "minor")
-	for k in ("STAY_NET", "MEALS_NET", "EXTRAS_NET", "DU_NET", "NO_SHOW", "SERVICE", "SETTLEMENT_PRIOR"):
-		put(f"REVX.{k}", minor(g[k]), "minor")
-	put("REVX.TAX", minor(tax), "minor")
-	put("REVX.FOLIO_GROSS", minor(folio), "minor")
-	put("REVX.FB_GROSS", minor(fb), "minor")
-	put("REVX.FB_TAX", minor(g["FB_TAX"] + pos_fb_tax + flt(events.tax)), "minor")
-	put("REVX.POS_DIRECT_GROSS", minor(pos_gross), "minor")
-	put("REVX.EVENTS_GROSS", minor(flt(events.gross)), "minor")
+	posted = folio + outlet + flt(events.gross)
+	gross = posted
+	tax = g["TAX"] + outlet_tax + flt(events.tax)
+	fb = g["FB_GROSS"] + outlet_fb + flt(events.gross)
+	put("REV.HOTEL_GROSS", minor(gross), "money")
+	put("REV.HOTEL_EX_TAX", minor(gross - tax), "money")
+	put("REV.HOTEL_EX_FB", minor(gross - fb), "money")
+	put("ID.DU_BASIS", du_basis, "code")
+	put("REV.DU_POSTED", minor(g["DU_POSTED"]), "money")
+	put("REV.STAY_NET", minor(g["STAY_NET"]), "money")
+	put("REV.PKG_MEALS", minor(g["PKG_MEALS"]), "money")
+	put("REV.FB_GROSS", minor(fb), "money")
+	put("REV.FB_NET", minor(g["FB_NET"] + outlet_fb_net + flt(events.gross) - flt(events.tax) - flt(events.service)),
+	    "money")
+	put("REV.EXTRAS", minor(g["EXTRAS"]), "money")
+	put("REV.NO_SHOW", minor(g["NO_SHOW"]), "money")
+	put("REV.SERVICE", minor(g["SERVICE"]), "money")
+	put("REV.TAX", minor(tax), "money")
+	put("REV.OUTLET_DIRECT", minor(outlet), "money")
+	put("REV.EVENTS", minor(flt(events.gross)), "money")
+	put("REV.ADJ_PRIOR_POSTED", minor(sum(settled.values())), "money")
+	for n, (ref, amount) in enumerate(sorted(settled.items()), start=1):
+		nights = json.loads(adj[ref].nights or "[]")
+		put(f"REV.ADJ_PRIOR.{n}.REF", ref, "code")
+		put(f"REV.ADJ_PRIOR.{n}.NIGHTS", ",".join(sorted(k.split("|")[-1] for k in nights)) or None, "text")
+		put(f"REV.ADJ_PRIOR.{n}.AMOUNT", minor(amount), "money")
+	if settled:
+		note(alerts, f"منها تسويات عن ليالٍ سابقة: {sum(settled.values()):.2f}")
+	put("REC.POSTED_TODAY", minor(posted), "money")
 	# collections, apart from revenue: what came in on the day
 	pay = frappe.db.sql(
 		"""SELECT IFNULL(r.is_day_use, 0) AS du,
@@ -442,15 +460,17 @@ def revenue(property: str, date: str, put) -> None:
 		LEFT JOIN `tabReservation` r ON r.name = f.reservation
 		WHERE f.property = %(p)s AND fp.posting_date = %(d)s AND fp.payment_kind != 'Security Deposit'
 		GROUP BY IFNULL(r.is_day_use, 0)""", {"p": property, "d": date}, as_dict=True)
-	put("PAY.DAY", minor(sum(flt(x.amount) for x in pay)), "minor")
-	put("PAY.DU", minor(sum(flt(x.amount) for x in pay if x.du)), "minor")
+	put("PAY.DAY", minor(sum(flt(x.amount) for x in pay)), "money")
+	put("PAY.DU", minor(sum(flt(x.amount) for x in pay if x.du)), "money")
+	put("REV.DU_PRINTED", minor(g["DU_POSTED"]) if du_basis == "POSTED" else
+	    minor(sum(flt(x.amount) for x in pay if x.du)), "money")
 	put("RM.DU_ROOMS", cint(frappe.db.sql(
 		"""SELECT COUNT(*) FROM `tabReservation` WHERE property = %(p)s AND IFNULL(is_day_use, 0) = 1
 		AND status IN ('Checked In', 'Checked Out') AND check_in_date = %(d)s""",
 		{"p": property, "d": date})[0][0]), "int")
 
 
-def _party(s) -> tuple[str | None, str | None, object]:
+def _party(s) -> tuple:
 	"""The contract party of a stay, by its central code, with its contract."""
 	if s.group_booking:
 		gb = frappe.db.get_value("Group Booking", s.group_booking, ["company", "group_contract"], as_dict=True)
@@ -469,29 +489,33 @@ def _party(s) -> tuple[str | None, str | None, object]:
 
 def _contract_price(s, contract) -> dict:
 	"""What the contract makes the room worth for the night, service and tax
-	included, with the meals of its plan; a contract that prices the person
-	gives the person's price times the persons listed in the room."""
+	included, with the meals of its plan. A contract that prices the person:
+	the person's price times the persons counted in the room that night (who
+	came and has not left), so rooms with different numbers have different
+	prices and the page says «متعدد» (KAMRA's reply, objection d). An exempt
+	night keeps the contract's price; what is due on it is zero."""
 	comp = json.loads(s.components or "{}") if s.components else {}
 	c = comp.get("contract") or {}
 	persons = cint(s.members) or _persons(s)
 	if c:
 		value = flt(c.get("room_reference")) + flt(c.get("meals_reference"))
-		basis = contract.pricing_basis if contract else "contract"
-		per_person = round(value / persons, 2) if persons and basis and basis.startswith("Per person") else None
+		basis = "PERSON" if contract and (contract.pricing_basis or "").startswith("Per person") else "ROOM"
+		per_person = round(value / persons, 2) if persons and basis == "PERSON" else None
 		return {"price": value, "per_person": per_person, "persons": persons, "basis": basis,
 		        "due": flt(c.get("room")) + flt(c.get("meals"))}
 	value = cint(s.reference_minor or s.approved_minor or s.agreed_minor) / 100
-	return {"price": value, "per_person": None, "persons": persons, "basis": "Per room per night",
+	return {"price": value, "per_person": None, "persons": persons, "basis": "ROOM",
 	        "due": cint(s.approved_minor or s.agreed_minor) / 100}
 
 
-def contracts(property: str, date: str, stays: list, put, alerts: list) -> None:
-	"""The contract parties by room type: rooms, meal plan and the room's
-	contract price. Prices that differ within a party and a type are never
-	averaged: the cell says so and each price is kept with its rooms."""
+def contracts(property: str, date: str, stays: list, put, alerts: list) -> int:
+	"""The contract parties by room type (spec 05.0, 8): rooms, meal plan and
+	the room's contract price. Prices or plans that differ within a party and
+	a type are never averaged: the cell says MULTI and each group is kept
+	with its rooms. Every party is kept; the page shows three."""
 	types = room_types(property)
-	groups = defaultdict(lambda: defaultdict(lambda: [0, 0]))  # (party, std) -> (plan, price, basis, pp) -> rooms, persons
-	names, dues, exempt = {}, defaultdict(float), defaultdict(int)
+	groups = defaultdict(lambda: defaultdict(lambda: [0, 0, 0.0, 0]))
+	names, contract_of = {}, {}
 	seen = set()
 	for s in stays:
 		if not s.room or s.market_segment == "House Use":
@@ -499,12 +523,14 @@ def contracts(property: str, date: str, stays: list, put, alerts: list) -> None:
 		party, code, contract = _party(s)
 		if not party:
 			continue
-		key = code or f"LOCAL:{party}"
-		if not code:
-			alerts.append(f"الجهة {party} بلا كود مركزي، ومحفوظة بكودها المحلي")
+		key = code or f"LOCAL-{party}"
+		if not code and key not in names:
+			note(alerts, f"جهة بلا كود مركزي محفوظة بكودها المحلي: {party}")
 		names[key] = frappe.db.get_value("Corporate Account", party, "company_name") or party
+		if contract:
+			contract_of[key] = contract
 		t = types.get(s.room_type)
-		std = (t.std if t else None) or "UNMAPPED"
+		std = (t.std if t else None) or f"L:{t.local if t else s.room_type}"
 		meal = frappe.db.get_value("Meal Plan", s.meal_plan, "code") if s.meal_plan else None
 		plan = PLAN.get((meal or "").upper(), meal or "RO")
 		p = _contract_price(s, contract)
@@ -512,43 +538,50 @@ def contracts(property: str, date: str, stays: list, put, alerts: list) -> None:
 		if (key, s.room) not in seen:
 			g[0] += 1
 			seen.add((key, s.room))
+			if s.billing_status == "CNB":
+				g[3] += 1
 		g[1] += p["persons"]
-		dues[(key, std)] += p["due"]
-		if s.billing_status == "CNB":
-			exempt[(key, std)] += 1
+		g[2] += p["due"]
 	parties = defaultdict(int)
 	for (key, _std), gs in groups.items():
 		parties[key] += sum(x[0] for x in gs.values())
 	order = sorted(parties, key=lambda k: (-parties[k], k))
-	if len(order) > PARTY_ROWS:
-		alerts.append(f"الجهات المتعاقدة {len(order)} والصفحة تتسع لـ{PARTY_ROWS}: الباقي محفوظ كاملًا بالتفصيل الإلكتروني لليومية")
-	for i, key in enumerate(order, start=1):
-		put(f"CTR.{i}.CODE", key, "code")
-		put(f"CTR.{i}.NAME", names[key], "text")
-		put(f"CTR.{i}.PRINTED", 1 if i <= PARTY_ROWS else 0, "int")
-		for std in (*STANDARD, "UNMAPPED"):
-			gs = groups.get((key, std))
-			if not gs:
-				continue
+	for slot, key in enumerate(order, start=1):
+		put(f"CT.{slot}.NAME", names[key], "text")
+		put(f"CT.{slot}.CODE", key, "code")
+		c = contract_of.get(key)
+		if c:
+			put(f"CTR.{key}.CONTRACT", c.contract_no or c.name, "text")
+			put(f"CTR.{key}.FROM", str(c.valid_from) if c.valid_from else None, "date")
+			put(f"CTR.{key}.TO", str(c.valid_to) if c.valid_to else None, "date")
+		stds = [k for k in (*STANDARD, *sorted({s for (p, s) in groups if p == key and s.startswith("L:")}))
+		        if (key, k) in groups]
+		cnb = 0
+		for std in stds:
+			gs = groups[(key, std)]
 			rooms = sum(x[0] for x in gs.values())
 			plans = {k[0] for k in gs}
 			prices = {k[1] for k in gs}
-			put(f"CTR.{i}.ROOMS.{std}", rooms, "int")
-			put(f"CTR.{i}.PLAN.{std}", plans.pop() if len(plans) == 1 else "متعدد", "text")
-			put(f"CTR.{i}.PRICE.{std}", minor(prices.pop()) if len(prices) == 1 else None, "minor")
-			if len(prices) > 1 or len({k[0] for k in gs}) > 1:
-				put(f"CTR.{i}.MULTI.{std}", 1, "int")
-				alerts.append(f"الجهة {key} في النوع {std} بأكثر من سعر أو نوع إقامة: التفصيل محفوظ إلكترونيًا دون متوسط")
-			put(f"CTRX.{i}.DUE.{std}", minor(dues[(key, std)]), "minor")
-			put(f"CTRX.{i}.CNB_ROOMS.{std}", exempt[(key, std)], "int")
-			for n, ((plan, price, basis, pp), (r_, persons)) in enumerate(sorted(gs.items(), key=str), start=1):
-				put(f"CTRX.{i}.{std}.{n}.ROOMS", r_, "int")
-				put(f"CTRX.{i}.{std}.{n}.PLAN", plan, "code")
-				put(f"CTRX.{i}.{std}.{n}.PRICE", minor(price), "minor")
-				put(f"CTRX.{i}.{std}.{n}.PERSONS", persons, "int")
-				put(f"CTRX.{i}.{std}.{n}.BASIS", basis, "text")
-				put(f"CTRX.{i}.{std}.{n}.PER_PERSON", minor(pp) if pp is not None else None, "minor")
-	put("CTRX.COUNT", len(order), "int")
+			if not std.startswith("L:"):
+				put(f"CT.{slot}.ROOMS.{std}", rooms, "int")
+				put(f"CT.{slot}.PLAN.{std}", plans.pop() if len(plans) == 1 else "MULTI", "code")
+				put(f"CT.{slot}.PRICE.{std}", minor(prices.pop()) if len(prices) == 1 else "MULTI", "money")
+			if len({k[1] for k in gs}) > 1 or len({k[0] for k in gs}) > 1:
+				note(alerts, f"{names[key]} {std}: أسعار متعددة، التفصيل إلكتروني")
+			for n, ((plan, price, basis, pp), (r_, persons, due, ex)) in enumerate(sorted(gs.items(), key=str),
+			                                                                       start=1):
+				base = f"CTR.{key}.{std}.{n}"
+				put(f"{base}.ROOMS", r_, "int")
+				put(f"{base}.PLAN", plan, "code")
+				put(f"{base}.PRICE", minor(price), "money")
+				put(f"{base}.PERSONS", persons, "int")
+				put(f"{base}.BASIS", basis, "code")
+				put(f"{base}.PER_PERSON", minor(pp) if pp is not None else None, "money")
+				put(f"{base}.CNB", ex, "int")
+				put(f"{base}.DUE", minor(due), "money")
+				cnb += ex
+		put(f"CTR.{key}.CNB_ROOMS", cnb, "int")
+	return max(len(order) - PARTY_ROWS, 0)
 
 
 def _full_name(user: str | None) -> str | None:
@@ -557,12 +590,14 @@ def _full_name(user: str | None) -> str | None:
 	return frappe.db.get_value("User", user, "full_name") or user
 
 
-def exceptions(property: str, date: str, stays: list, put, alerts: list) -> None:
-	"""The price exceptions in force on the night: each from its approved
-	record, with the room, the guest's category, the room type, the discount
-	on the night and the person who decided it. The name alone proves
-	nothing: the record, its decision number and its approval are kept with
-	it."""
+def exceptions(property: str, date: str, stays: list, put, alerts: list) -> int:
+	"""The price exceptions in force on the night (spec 05.0, 10): each from
+	its approved record, with the room, the guest's category, the room type,
+	the discount on the night and the person who decided it. The name alone
+	proves nothing: the record, its decision number and its approval go with
+	it. An exception that made a room complimentary or house use is linked to
+	its room, not printed here."""
+	from kamra.hotel_daily import _role, _role_ar
 	types = room_types(property)
 	rows = []
 	for s in stays:
@@ -570,43 +605,50 @@ def exceptions(property: str, date: str, stays: list, put, alerts: list) -> None
 			continue
 		px = frappe.db.get_value("Price Exception", s.price_exception,
 		                         ["name", "kind", "status", "approved_by", "approved_on", "decision_ref",
-		                          "requested_by", "price_minor", "category"], as_dict=True)
-		if not px or px.status not in ("Approved", "Used") or px.kind != "Stay price":
+		                          "requested_by", "category"], as_dict=True)
+		if not px or px.status not in ("Approved", "Used"):
+			continue
+		if px.kind != "Stay price":
+			put(f"PX.LINKED.{s.room_number or s.room}", px.name, "code")
 			continue
 		reference = cint(s.reference_minor)
 		approved = cint(s.approved_minor or s.agreed_minor)
 		disc = max(reference - approved, 0)
 		t = types.get(s.room_type)
 		rows.append({"room": s.room_number or s.room, "cat": s.entitlement_category or px.category or "NOCAT",
-		             "type": (t.std if t else None) or "UNMAPPED", "pct": round(disc * 100 / reference, 2) if reference else None,
-		             "amount": disc, "approver": _full_name(px.approved_by), "ref": px.name,
-		             "decision": px.decision_ref, "approved_by": px.approved_by,
-		             "approved_on": str(px.approved_on) if px.approved_on else None, "reference": reference,
-		             "approved": approved, "requested_by": px.requested_by})
+		             "type": (t.std if t else None) or f"L:{t.local if t else s.room_type}",
+		             "pct": round(disc * 100 / reference, 2) if reference else None, "amount": disc,
+		             "approver": _full_name(px.approved_by), "px": px, "reference": reference, "approved": approved})
 	rows.sort(key=lambda x: _natural(x["room"]))
-	if len(rows) > EXCEPTION_ROWS:
-		alerts.append(f"الاستثناءات السعرية {len(rows)} والصفحة تتسع لـ{EXCEPTION_ROWS}: الباقي محفوظ كاملًا بالتفصيل الإلكتروني لليومية")
 	for n, x in enumerate(rows, start=1):
-		put(f"PX.{n}.ROOM", x["room"], "text")
+		px = x["px"]
+		put(f"PX.{n}.ROOM", x["room"], "code")
 		put(f"PX.{n}.CAT", x["cat"], "code")
 		put(f"PX.{n}.TYPE", x["type"], "code")
-		put(f"PX.{n}.PCT", x["pct"], "dec")
-		put(f"PX.{n}.AMOUNT", x["amount"], "minor")
+		put(f"PX.{n}.PCT", x["pct"], "pct")
+		put(f"PX.{n}.AMOUNT", x["amount"], "money")
 		put(f"PX.{n}.APPROVER", x["approver"], "text")
-		put(f"PX.{n}.PRINTED", 1 if n <= EXCEPTION_ROWS else 0, "int")
-		put(f"PXX.{n}.REF", x["ref"], "text")
-		put(f"PXX.{n}.DECISION_REF", x["decision"], "text")
-		put(f"PXX.{n}.APPROVED_BY", x["approved_by"], "code")
-		put(f"PXX.{n}.APPROVED_ON", x["approved_on"], "time")
-		put(f"PXX.{n}.REQUESTED_BY", x["requested_by"], "code")
-		put(f"PXX.{n}.REFERENCE", x["reference"], "minor")
-		put(f"PXX.{n}.APPROVED", x["approved"], "minor")
-	put("PXX.COUNT", len(rows), "int")
+		put(f"PX.{n}.KAMRA_ID", px.name, "code")
+		put(f"PX.{n}.DECISION_REF", px.decision_ref or None, "text")
+		put(f"PX.{n}.APPROVER_USER", px.approved_by, "code")
+		put(f"PX.{n}.APPROVER_ROLE", _role_ar(_role(px.approved_by)) if px.approved_by else None, "text")
+		put(f"PX.{n}.APPROVED_AT", _utc(px.approved_on), "time")
+		put(f"PX.{n}.REF_PRICE", x["reference"], "money")
+		put(f"PX.{n}.APPROVED_PRICE", x["approved"], "money")
+		put(f"PX.{n}.REQUESTED_BY", px.requested_by, "code")
+	return max(len(rows) - EXCEPTION_ROWS, 0)
 
 
-def extract(property: str, date: str) -> dict:
+def _utc(dt) -> str | None:
+	from kamra.hotel_daily import _utc as utc
+	return utc(dt)
+
+
+def extract(property: str, date: str, du_basis: str = "POSTED") -> dict:
 	"""Every figure of the night for the approved design, printed and
-	electronic, with the alerts the page's notes carry."""
+	electronic (spec 05.0), with the lines the page's notes carry. The
+	overflow line names the daily by {DAILY_CODE}, filled in when the daily
+	takes its number."""
 	date = str(getdate(date))
 	v: dict = {}
 	alerts: list[str] = []
@@ -618,8 +660,35 @@ def extract(property: str, date: str) -> dict:
 
 	stays = rooms_and_categories(property, date, put, alerts)
 	arrivals(property, date, put)
-	revenue(property, date, put)
-	contracts(property, date, stays, put, alerts)
-	exceptions(property, date, stays, put, alerts)
+	revenue(property, date, put, alerts, du_basis)
+	ct_over = contracts(property, date, stays, put, alerts)
+	px_over = exceptions(property, date, stays, put, alerts)
+	put("ID.OVERFLOW", f"CT:{ct_over};PX:{px_over}" if (ct_over or px_over) else None, "code")
+	if ct_over or px_over:
+		note(alerts, f"جهات غير مطبوعة: {ct_over}، استثناءات غير مطبوعة: {px_over}، التفصيل مع اليومية {{DAILY_CODE}}")
 	v["__alerts__"] = (list(dict.fromkeys(alerts)), "meta")
+	v["__catalog__"] = (catalog_rows(property, v), "meta")
 	return v
+
+
+def catalog_rows(property: str, v: dict) -> list:
+	"""The _catalog sheet (spec 05.1, 13): the hotel's room types with their
+	standard rows, the categories, the parties of the night and every room by
+	its number, so the reader checks each number against the hotel."""
+	from kamra.central_catalog import wafy_label
+	types = room_types(property)
+	rows = []
+	for t in sorted(types.values(), key=lambda t: t.local):
+		rows.append(("room_type", t.central or t.local, wafy_label("TYPE", t.central) or t.local, t.std or "", t.local))
+	for c in frappe.get_all("Entitlement Category", filters={"status": "Approved"}, fields=["name", "category_name"],
+	                        order_by="creation asc"):
+		rows.append(("category", c.name, wafy_label("CAT", c.name) or c.category_name or c.name, "", ""))
+	for k, (val, _t) in sorted(v.items()):
+		if k.startswith("CT.") and k.endswith(".CODE"):
+			name = v.get(k.replace(".CODE", ".NAME"), (None,))[0]
+			rows.append(("party", val, wafy_label("ACCT", val) or name or val, "", ""))
+	for r in sorted(frappe.get_all("Room", filters={"property": property}, fields=["room_number", "room_type"]),
+	                key=lambda r: _natural(r.room_number)):
+		t = types.get(r.room_type)
+		rows.append(("room", r.room_number, "", (t.std if t else "") or "", t.local if t else r.room_type))
+	return rows

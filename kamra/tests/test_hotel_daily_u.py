@@ -10,8 +10,9 @@ from frappe.utils import add_days, today
 from kamra import hotel_daily as hd
 from kamra import hotel_daily_u as hu
 from kamra import teams
+from kamra.settings import clear_cache, write_kv
 from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room, make_room_type
-from kamra.tests.test_hotel_daily import DailyFixtures
+from kamra.tests.test_hotel_daily import NIGHT_AUDITOR, DailyFixtures
 from kamra.tests.test_teams_groups import APPROVER, DESK, TeamFixtures
 
 
@@ -62,13 +63,13 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 		v = self.extract()
 		got = {k: _val(v, f"RM.{k}.DBL") for k in ("PHY", "OOO", "HU", "OCC", "VAC")}
 		self.assertEqual(got, {"PHY": 10, "OOO": 1, "HU": 1, "OCC": 3, "VAC": 2})
-		self.assertEqual(_val(v, "RMX.BLOCKED_OTHER.DBL"), 3)  # OOS, the empty house-use block, VIP hold
-		self.assertEqual(_val(v, "RMX.HUB.DBL"), 1)
-		self.assertEqual(_val(v, "RMX.SOLD.DBL"), 2)
-		self.assertEqual(_val(v, "RMX.COMP.DBL"), 1)
-		self.assertEqual(_val(v, "RMX.OCC_ACTUAL.DBL"), 4)
-		self.assertEqual(_val(v, "RMX.CAP.DBL"), 9)
-		self.assertEqual(sum(got[k] for k in ("OOO", "HU", "OCC", "VAC")) + _val(v, "RMX.BLOCKED_OTHER.DBL"), 10)
+		self.assertEqual(_val(v, "RM.BLOCKED_OTHER.DBL"), 3)  # OOS, the empty house-use block, VIP hold
+		self.assertEqual(_val(v, "RM.HUB.DBL"), 1)
+		self.assertEqual(_val(v, "RM.SOLD.DBL"), 2)
+		self.assertEqual(_val(v, "RM.COMP.DBL"), 1)
+		self.assertEqual(_val(v, "RM.OCC_ACTUAL.DBL"), 4)
+		self.assertEqual(_val(v, "RM.CAP.DBL"), 9)
+		self.assertEqual(sum(got[k] for k in ("OOO", "HU", "OCC", "VAC")) + _val(v, "RM.BLOCKED_OTHER.DBL"), 10)
 		# the categories hold the guest rooms only, house use left out
 		rooms_by_cat = sum(x[0] for k, x in v.items() if k.startswith("CAT.R.DBL."))
 		self.assertEqual(rooms_by_cat, got["OCC"])
@@ -76,7 +77,7 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 		self.assertEqual(_val(v, "SR.COMP"), "109")
 		self.assertEqual(_val(v, "SR.OOO"), "106")
 		self.assertNotIn(r[8], _val(v, "SR.COMP"))
-		self.assertEqual(_val(v, "SRX.OOO.1.SINCE"), str(add_days(self.d, -1)))
+		self.assertEqual(_val(v, "SR.OOO.106.SINCE"), str(add_days(self.d, -1)))
 		self.assertIsNone(_val(v, "SR.CNB"))
 
 	def test_a_shared_room_takes_the_category_of_its_largest_party_and_persons_stay_with_their_own(self):
@@ -91,8 +92,8 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 		self.assertEqual(_val(v, "CAT.P.DBL.PO"), 2)
 		self.assertEqual(_val(v, "CAT.P.DBL.GAF"), 1)
 		# adults and children together on the page, each kept apart electronically
-		self.assertEqual(_val(v, "CATX.A.DBL.PO"), 2)
-		self.assertEqual(_val(v, "CATX.C.DBL.PO"), 0)
+		self.assertEqual(_val(v, "CAT.A.DBL.PO"), 2)
+		self.assertEqual(_val(v, "CAT.C.DBL.PO"), 0)
 
 	# brief item 9: the standard row comes from the catalogue, never from the code's letters
 	def test_a_room_type_is_placed_by_the_catalogue_and_std_is_not_taken_for_sgl(self):
@@ -102,14 +103,15 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 		frappe.defaults.set_global_default("kamra_wafy_std:STD", "")
 		v = self.extract()
 		self.assertEqual(_val(v, "RM.PHY.SGL"), 0)
-		self.assertEqual(_val(v, "RM.PHY.UNMAPPED"), 1)
-		self.assertEqual(_val(v, "RMX.PHY.LOCAL.STD"), 1)
-		self.assertTrue(any("STD" in a for a in v["__alerts__"][0]))
+		self.assertEqual(_val(v, "RM.PHY.DBL"), 0)
+		self.assertEqual(_val(v, "RM.PHY.L:STD"), 1)  # kept, under its own code, on no printed row
+		self.assertEqual(_val(v, "ID.UNMAPPED_TYPES"), "STD")
+		self.assertIn("نوع غير مربوط STD: PHY 1 OCC 0", v["__alerts__"][0])
 		frappe.defaults.set_global_default("kamra_wafy_std:STD", "DBL")  # what the catalogue says it is
 		v = self.extract()
 		self.assertEqual(_val(v, "RM.PHY.DBL"), 1)
 		self.assertEqual(_val(v, "RM.PHY.SGL"), 0)
-		self.assertNotIn("RM.PHY.UNMAPPED", v)
+		self.assertIsNone(_val(v, "ID.UNMAPPED_TYPES"))
 		frappe.defaults.set_global_default("kamra_wafy_std:STD", "")
 
 	# brief item 10: today's arrivals under their own identifier, never added to occupancy
@@ -118,10 +120,14 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 		self.guest(r[0], "PO")  # came today
 		make_reservation(self.prop, self.rt, self.d, add_days(self.d, 1), status="Confirmed")  # still due
 		make_reservation(self.prop, self.rt, add_days(self.d, 1), add_days(self.d, 2), status="Confirmed")  # tomorrow
+		ns = make_reservation(self.prop, self.rt, self.d, add_days(self.d, 1), status="Confirmed")
+		frappe.db.set_value("Reservation", ns.name, "status", "No Show")  # due, never came: still due today
+		gone = make_reservation(self.prop, self.rt, self.d, add_days(self.d, 1), status="Confirmed")
+		frappe.db.set_value("Reservation", gone.name, "status", "Cancelled")
 		v = self.extract()
-		self.assertEqual(_val(v, "RM.ARRIVALS.DBL"), 2)
-		self.assertEqual(_val(v, "RMX.ARRIVALS_DUE.DBL"), 1)
-		self.assertEqual(_val(v, "RMX.ARRIVALS_CAME.DBL"), 1)
+		self.assertEqual(_val(v, "RM.ARRIVALS.DBL"), 3)
+		self.assertEqual(_val(v, "RM.ARR_PENDING.DBL"), 2)
+		self.assertEqual(_val(v, "RM.ARRIVED.DBL"), 1)
 		self.assertEqual(_val(v, "RM.OCC.DBL"), 1)
 		self.assertFalse([k for k in v if k.startswith(("RM.ARR.", "RM.ADR"))])
 
@@ -162,12 +168,13 @@ class RevenueTestCase(UnifiedDailyFixtures):
 			  AND fc.charge_type != 'Opening Balance'""", (self.prop, self.d))[0]
 		gross = round((float(books[0]) + 114) * 100)
 		self.assertEqual(_val(v, "REV.HOTEL_GROSS"), gross)  # the settlement is in, on its posting day
+		self.assertEqual(_val(v, "REC.POSTED_TODAY"), gross)
 		self.assertEqual(_val(v, "REV.HOTEL_EX_TAX"), gross - round((float(books[1]) + 14) * 100))
 		self.assertEqual(_val(v, "REV.HOTEL_GROSS") - _val(v, "REV.HOTEL_EX_FB"), 36936)  # 255.36 + 114
 		# the night's room revenue alone, the base of ADR: no settlement, no service, no tax
-		self.assertEqual(_val(v, "REVX.STAY_NET"), 100000)
-		self.assertEqual(_val(v, "REVX.SETTLEMENT_PRIOR"), 34200)
-		self.assertEqual(_val(v, "REVX.POS_DIRECT_GROSS"), 11400)
+		self.assertEqual(_val(v, "REV.STAY_NET"), 100000)
+		self.assertEqual(_val(v, "REV.ADJ_PRIOR_POSTED"), 34200)
+		self.assertEqual(_val(v, "REV.OUTLET_DIRECT"), 11400)
 
 	def test_a_day_with_no_room_sold_still_carries_its_revenue(self):
 		outlet = frappe.get_doc({"doctype": "POS Outlet", "property": self.prop, "outlet_name": "UT bar",
@@ -179,7 +186,7 @@ class RevenueTestCase(UnifiedDailyFixtures):
 		self.assertEqual(_val(v, "RM.OCC.DBL"), 0)
 		self.assertEqual(_val(v, "REV.HOTEL_GROSS"), 22800)
 		self.assertEqual(_val(v, "REV.HOTEL_EX_FB"), 0)
-		self.assertEqual(_val(v, "REVX.STAY_NET"), 0)
+		self.assertEqual(_val(v, "REV.STAY_NET"), 0)
 
 
 class ContractsAndExceptionsTestCase(UnifiedDailyFixtures):
@@ -196,21 +203,22 @@ class ContractsAndExceptionsTestCase(UnifiedDailyFixtures):
 		for m in ms:
 			self.as_user(DESK, teams.check_in_member, m)
 		v = self.extract()
-		self.assertEqual(_val(v, "CTR.1.CODE"), "ACAD1")
-		self.assertEqual(_val(v, "CTR.1.ROOMS.DBL"), 2)
-		self.assertEqual(_val(v, "CTR.1.PLAN.DBL"), "FB")
-		self.assertIsNone(_val(v, "CTR.1.PRICE.DBL"))  # two prices: no average printed
-		self.assertEqual(_val(v, "CTR.1.MULTI.DBL"), 1)
-		groups = sorted((_val(v, f"CTRX.1.DBL.{n}.PRICE"), _val(v, f"CTRX.1.DBL.{n}.PERSONS"),
-		                 _val(v, f"CTRX.1.DBL.{n}.PER_PERSON")) for n in (1, 2))
+		self.assertEqual(_val(v, "CT.1.CODE"), "ACAD1")
+		self.assertEqual(_val(v, "CT.1.ROOMS.DBL"), 2)
+		self.assertEqual(_val(v, "CT.1.PLAN.DBL"), "FB")
+		self.assertEqual(_val(v, "CT.1.PRICE.DBL"), "MULTI")  # two prices: no average, no one of them
+		self.assertTrue(any("أسعار متعددة" in a for a in v["__alerts__"][0]))
+		groups = sorted((_val(v, f"CTR.ACAD1.DBL.{n}.PRICE"), _val(v, f"CTR.ACAD1.DBL.{n}.PERSONS"),
+		                 _val(v, f"CTR.ACAD1.DBL.{n}.PER_PERSON")) for n in (1, 2))
 		self.assertEqual(groups, [(60000, 1, 60000), (120000, 2, 60000)])
-		self.assertEqual(_val(v, "CTRX.1.DBL.1.BASIS"), "Per person per night")
+		self.assertEqual(_val(v, "CTR.ACAD1.DBL.1.BASIS"), "PERSON")
+		self.assertEqual(_val(v, "CTR.ACAD1.CONTRACT"), frappe.db.get_value("Group Contract", c, "contract_no") or c)
 		# one room only: one price, printed
 		frappe.db.set_value("Team Member", ms[2], "status", "Cancelled")
 		frappe.db.set_value("Reservation", frappe.db.get_value("Team Member", ms[2], "reservation"),
 		                    "status", "Cancelled")
 		v = self.extract()
-		self.assertEqual(_val(v, "CTR.1.PRICE.DBL"), 120000)
+		self.assertEqual(_val(v, "CT.1.PRICE.DBL"), 120000)
 
 	# brief items 7 and 11: each exception from its approved record, none dropped past six
 	def test_every_exception_is_kept_with_its_decision_and_the_seventh_is_not_cut(self):
@@ -228,15 +236,16 @@ class ContractsAndExceptionsTestCase(UnifiedDailyFixtures):
 			nr = frappe.db.get_value("Reservation Night Rate", {"parent": res, "stay_date": self.d}, "name")
 			frappe.db.set_value("Reservation Night Rate", nr, {"reference_minor": 100000, "approved_minor": 80000})
 		v = self.extract()
-		self.assertEqual(_val(v, "PXX.COUNT"), 7)
+		self.assertEqual(len([k for k in v if k.startswith("PX.") and k.endswith(".ROOM")]), 7)
 		self.assertEqual([_val(v, f"PX.{n}.ROOM") for n in range(1, 8)], [str(701 + i) for i in range(7)])
 		self.assertEqual(_val(v, "PX.1.PCT"), 20.0)
 		self.assertEqual(_val(v, "PX.1.AMOUNT"), 20000)
 		self.assertEqual(_val(v, "PX.1.APPROVER"), "UT Manager")
 		self.assertEqual(_val(v, "PX.1.TYPE"), "DBL")
-		self.assertEqual(_val(v, "PXX.1.DECISION_REF"), "UT-DEC-0")
-		self.assertEqual(_val(v, "PX.7.PRINTED"), 0)
-		self.assertTrue(any("الاستثناءات السعرية 7" in a for a in v["__alerts__"][0]))
+		self.assertEqual(_val(v, "PX.1.DECISION_REF"), "UT-DEC-0")
+		self.assertEqual(_val(v, "PX.7.KAMRA_ID") is not None, True)  # the seventh is kept, in the detail
+		self.assertEqual(_val(v, "ID.OVERFLOW"), "CT:0;PX:1")
+		self.assertTrue(any("استثناءات غير مطبوعة: 1" in a for a in v["__alerts__"][0]))
 		# no guest's name or ID anywhere in the night's figures
 		text = frappe.as_json(v)
 		for name in frappe.get_all("Reservation", filters={"property": self.prop}, pluck="guest_name"):
@@ -257,3 +266,63 @@ class SnapshotKeepsTheFiguresTestCase(DailyFixtures):
 		self.assertEqual(hd._unified_of(doc), before)
 		self.assertEqual(doc.hash, hd.fingerprint(hd._values(doc)))  # the L1 fingerprint is untouched
 		self.assertNotIn("__unified__", hd._values(doc))
+
+
+class UnifiedDailyFilesTestCase(DailyFixtures):
+	"""Brief of 28 Dec 2026, item 14 and the design's own terms: the Excel
+	and the PDF come from KAMRA itself, one A4 page, every field in its place,
+	the same figures whichever file is read."""
+
+	def approved(self):
+		name = self.snapshot()
+		self.as_user(APPROVER, hd.approve_daily, name)
+		write_kv(self.prop, "daily_version", "05")
+		clear_cache()
+		return name
+
+	def test_the_workbook_and_the_pdf_carry_the_same_daily_with_matching_fingerprints(self):
+		import re
+
+		from kamra import hotel_daily_u1 as u1
+		name = self.approved()
+		f = u1.files(name)
+		self.assertEqual(len(re.findall(rb"/Type\s*/Page[^s]", f["pdf"])), 1)  # one A4 page
+		back = u1.read_xlsx(f["xlsx"])
+		for fid, (val, kind) in f["printed"].items():
+			self.assertEqual(u1.canonical(back["printed"][fid][0], kind), u1.canonical(val, kind), fid)
+		self.assertEqual(back["ids"]["ID.HASH_P"], f["hash_p"])
+		self.assertEqual(back["ids"]["ID.HASH_D"], f["hash_d"])
+		ids = {k: (v, "code") for k, v in back["ids"].items()}
+		self.assertEqual(u1.hash_p({**back["printed"], **ids}), f["hash_p"])
+		self.assertEqual(u1.hash_d({**back["printed"], **{k: x[:2] for k, x in back["detail"].items()}}, ids),
+		                 f["hash_d"])
+		# every figure of the snapshot has a place: a printed cell or a detail line
+		snap = hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]
+		for k in snap:
+			self.assertTrue(k in f["printed"] or k in f["detail"] or k in f["ids"], k)
+		# the grey totals are the sums of the cells above them
+		self.assertEqual({k: v for k, v in u1.totals(f["printed"]).items()},
+		                 {k: f["printed"][k] for k in u1.totals(f["printed"])})
+		self.assertRegex(f["qr"], r"^W5H0UT\d{6}\d{6}R0[0-9A-F]{6}$")
+		self.assertEqual(f["printed"]["AP.APPROVED_BY"][0], frappe.db.get_value("User", APPROVER, "full_name"))
+		# no trainee's name or ID number in any sheet of the workbook
+		import io
+
+		from openpyxl import load_workbook
+		wb = load_workbook(io.BytesIO(f["xlsx"]))
+		text = " ".join(str(c) for ws in wb for row in ws.iter_rows(values_only=True) for c in row if c is not None)
+		for x in self.m:
+			md = frappe.db.get_value("Team Member", x, ["full_name", "id_number"], as_dict=True)
+			self.assertNotIn(md.full_name, text)
+			self.assertNotIn(md.id_number, text)
+		# the hotel on 05 downloads U1, never 04 for the same day
+		self.assertTrue(self.as_user(APPROVER, hd.daily_xlsx, name)["fname"].startswith("WAFY05_U1_"))
+
+	def test_a_correction_of_a_u1_figure_is_a_new_revision_and_the_approved_one_stays(self):
+		name = self.approved()
+		before = hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]["REV.EXTRAS"][0]
+		fix = self.as_user(NIGHT_AUDITOR, hd.request_correction, name, {"REV.EXTRAS": int(before) + 5000},
+		                   "UT laundry posted after the close", "UT-DEC-9")
+		self.assertEqual(hd._unified_of(frappe.get_doc("Hotel Daily", fix))["values"]["REV.EXTRAS"][0],
+		                 int(before) + 5000)
+		self.assertEqual(hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]["REV.EXTRAS"][0], before)
