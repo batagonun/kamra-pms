@@ -58,6 +58,19 @@ def _hotel(code, name, types):
 	return prop, rooms
 
 
+def _day_use_charge(res, ci, amount=600, tax=14):
+	"""The day-use room's charge on its bill, as the desk posts it: the DU
+	cell prints what is posted (Batagonun, 28 Dec 2026)."""
+	from kamra.folio import _recalculate, open_folio
+	from kamra.ledger import save_folio
+	folio = frappe.get_doc("Folio", open_folio(res))
+	folio.append("charges", {"posting_date": ci, "stay_date": ci, "charge_type": "Room", "reservation": res.name,
+	                         "description": "استخدام نهاري", "qty": 1, "rate": amount, "amount": amount,
+	                         "gst_rate": tax, "auto_posted": 1})
+	_recalculate(folio)
+	save_folio(folio)
+
+
 def _stay(prop, rt, room, ci, category, **fields):
 	from kamra.folio import post_room_night
 	from kamra.tests.audit_fixtures import make_reservation
@@ -131,8 +144,9 @@ def _night(prop, rooms, plan, ci):
 	for t, count in plan.get("day_use", {}).items():
 		from kamra.tests.audit_fixtures import make_reservation
 		for _i in range(count):
-			make_reservation(prop, rooms[t][0], ci, ci, status="Checked In",
-			                 room=next_room(t), is_day_use=1)
+			du = make_reservation(prop, rooms[t][0], ci, ci, status="Checked In",
+			                      room=next_room(t), is_day_use=1)
+			_day_use_charge(du, ci)
 	t_last = list(rooms)[-1]
 	for _i in range(plan.get("hu_block", 0)):
 		_block(prop, next_room("STD"), "House Use", ci)
