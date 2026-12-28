@@ -1,6 +1,7 @@
 """Three synthetic hotels of different sizes, each with one closed night and
-its hotel daily (WAFY 04.4, layout L1), written as XLSX, PDF and PNG for the WAFY side's
-import test (acceptance test 10) and for the review. Run on a test site only:
+its hotel daily in the approved design (spec 05.1, layout U1), written as
+XLSX, PDF and PNG from KAMRA itself for the WAFY side's import test and for
+the review. Run on a test site only:
 
     bench --site <test site> execute kamra.tests.hotel_daily_samples.build --kwargs "{'out': '/tmp/daily'}"
 
@@ -17,16 +18,20 @@ from frappe.utils import add_days, today
 HOTELS = [
 	# code, name, rooms per type, categories sold, what the night holds
 	("HS01", "فندق الواحة (صغير)", {"STD": 8, "DBL": 4}, ["PO", "RPO", "CIV"],
-	 {"paid": {"STD": [("PO", 4), ("RPO", 2)], "DBL": [("CIV", 1)]}, "hu_block": 1, "vip": 1, "ooo": 1}),
+	 {"paid": {"STD": [("PO", 4), ("RPO", 2)], "DBL": [("CIV", 1)]}, "hu_block": 1, "vip": 1, "ooo": 1,
+	  "pending": 1}),
 	("HM02", "فندق النخيل (متوسط)", {"STD": 20, "DBL": 15, "STE": 5}, ["PO", "RPO", "GAF", "GRP", "TRN"],
 	 {"paid": {"STD": [("PO", 9), ("RPO", 4), ("GAF", 2)], "DBL": [("GRP", 5)], "STE": [("PO", 2)]},
-	  "team": {"type": "DBL", "members": 8, "cnb": True}, "comp": 1, "hu": 1, "oos": 1, "ooo": 2}),
-	("HL03", "فندق البحر الكبير (كبير)", {"STD": 60, "DBL": 40, "STE": 15, "FAM": 5},
+	  "team": {"type": "DBL", "members": 8, "cnb": True}, "comp": 1, "hu": 1, "oos": 1, "ooo": 2,
+	  "exceptions": [("STD", "RPO", 80000, 70000)], "pending": 2, "outlet": (45600, 5600)}),
+	("HL03", "فندق البحر الكبير (كبير)", {"STD": 60, "DBL": 40, "TRPL": 10, "STE": 15, "FAM": 5},
 	 ["PO", "RPO", "GAF", "CIV", "TA", "SPT", "TRN", "MED"],
 	 {"paid": {"STD": [("PO", 25), ("RPO", 10), ("TA", 8), ("MED", 3)], "DBL": [("GAF", 6), ("SPT", 6)],
-	           "STE": [("CIV", 4), ("PO", 3)], "FAM": [("PO", 2)]},
+	           "STE": [("CIV", 4), ("PO", 3)], "FAM": [("PO", 2)], "TRPL": [("PO", 4)]},
 	  "team": {"type": "DBL", "members": 20, "cnb": False}, "comp": 2, "hu": 1, "hu_nocat": True,
-	  "day_use": {"STD": 3}, "hu_block": 2, "vip": 2, "oos": 2, "ooo": 3, "correct": True}),
+	  "day_use": {"STD": 3}, "hu_block": 2, "vip": 2, "oos": 2, "ooo": 3, "correct": True,
+	  "exceptions": [("STD", "PO", 100000, 85000), ("STE", "CIV", 180000, 150000)], "pending": 3, "no_show": 1,
+	  "outlet": (114000, 14000)}),
 ]
 
 
@@ -40,6 +45,7 @@ def _hotel(code, name, types):
 	                                       "room_levy_taxable": 1, "rates_include_levy": 1,
 	                                       "rates_include_tax": 1})
 	write_kv(prop, "central_property_code", code)
+	write_kv(prop, "daily_version", "05")  # the hotel issues the approved design
 	clear_cache()
 	rooms = {}
 	n = 100
@@ -139,6 +145,31 @@ def _night(prop, rooms, plan, ci):
 		_block(prop, room, "Maintenance", ci, note=["إصلاح تكييف", "تسرب مياه", "تجديد حمام"][i % 3])
 	if plan.get("team"):
 		_team(prop, rooms, plan["team"], ci)
+	from kamra.tests.audit_fixtures import ensure_user, make_reservation
+	boss = ensure_user("sample.rm@test.local", ["Revenue Manager", "Hotel Admin"])
+	for i, (t, cat, ref, approved) in enumerate(plan.get("exceptions", []), start=1):
+		res = _stay(prop, rooms[t][0], next_room(t), ci, cat)
+		px = frappe.get_doc({"doctype": "Price Exception", "property": prop, "kind": "Stay price", "reservation": res,
+		                     "stay_from": ci, "stay_to": add_days(ci, 2), "category": cat, "price_minor": approved,
+		                     "reason": "عرض إقامة طويلة", "status": "Approved", "decision_ref": f"PX-{prop[-4:]}-{i}",
+		                     "requested_by": "sample.audit@test.local", "approved_by": boss})
+		px.db_insert()
+		frappe.db.set_value("Reservation", res, "price_exception", px.name)
+		nr = frappe.db.get_value("Reservation Night Rate", {"parent": res, "stay_date": ci}, "name")
+		frappe.db.set_value("Reservation Night Rate", nr, {"reference_minor": ref, "approved_minor": approved})
+	first = rooms[next(iter(rooms))][0]
+	for _i in range(plan.get("pending", 0)):  # due today, not come by the close
+		make_reservation(prop, first, ci, add_days(ci, 2), status="Confirmed")
+	for _i in range(plan.get("no_show", 0)):
+		ns = make_reservation(prop, first, ci, add_days(ci, 1), status="Confirmed")
+		frappe.db.set_value("Reservation", ns.name, "status", "No Show")
+	if plan.get("outlet"):
+		total, tax = plan["outlet"]
+		outlet = frappe.get_doc({"doctype": "POS Outlet", "property": prop, "outlet_name": "مقهى اللوبي",
+		                         "outlet_type": "Restaurant"})
+		outlet.db_insert()
+		frappe.get_doc({"doctype": "POS Order", "property": prop, "outlet": outlet.name, "status": "Delivered",
+		                "order_total": total / 100, "menu_tax": tax / 100, "business_date": ci}).db_insert()
 
 
 def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
@@ -152,6 +183,11 @@ def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
 		                "kind": "Entitlement", "pricing_rule": "Independent", "status": "Approved"}).insert(ignore_permissions=True)
 	auditor = ensure_user("sample.audit@test.local", ["Hotel Admin", "Front Desk"])
 	approver = ensure_user("sample.gm@test.local", ["Hotel Admin"])
+	rm = ensure_user("sample.rm@test.local", ["Revenue Manager", "Hotel Admin"])
+	for u, first, last in ((auditor, "سامح", "المراجع"), (approver, "هالة", "المديرة"), (rm, "كريم", "الإيرادات")):
+		frappe.db.set_value("User", u, {"first_name": first, "last_name": last, "full_name": f"{first} {last}"})
+	# WAFY's catalogue: the local type STD is the standard single row (never assumed from its letters)
+	frappe.defaults.set_global_default("kamra_wafy_std:STD", "SGL")
 	os.makedirs(out, exist_ok=True)
 	ci = today()
 	written = []
@@ -177,26 +213,28 @@ def build(out: str = "/tmp/hotel-daily-samples") -> list[str]:
 		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- sample build
 		names = [daily]
 		if plan.get("correct"):
-			v = hd._values(frappe.get_doc("Hotel Daily", daily))
+			u = hd._unified_of(frappe.get_doc("Hotel Daily", daily))["values"]
+			add = {"REV.EXTRAS": 10000, "REV.TAX": 1400, "REV.HOTEL_GROSS": 11400, "REV.HOTEL_EX_TAX": 10000,
+			       "REV.HOTEL_EX_FB": 11400, "REC.POSTED_TODAY": 11400}
 			frappe.set_user(auditor)  # nosemgrep: frappe-setuser
 			with patch.object(hd, "now_datetime", lambda: closed + timedelta(hours=26)):
-				fix = hd.request_correction(daily, {"REV.EXTRAS_NET": int(v["REV.EXTRAS_NET"][0]) + 12000,
-			                                     "REV.GROSS": int(v["REV.GROSS"][0]) + 12000},
-			                            "مبيعات مقهى رُحّلت بعد الإقفال", "DEC-2027-014")
+				fix = hd.request_correction(daily, {k: int(u[k][0]) + d for k, d in add.items()},
+				                            "خدمة غسيل رُحّلت بعد الإقفال", "DEC-2027-014")
 			frappe.set_user(approver)  # nosemgrep: frappe-setuser
 			with patch.object(hd, "now_datetime", lambda: closed + timedelta(hours=28)):
 				hd.approve_daily(fix)
 			frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
 			names.append(fix)
+		from kamra import hotel_daily_u1 as u1
 		for n in names:
 			doc = frappe.get_doc("Hotel Daily", n)
-			base = f"{out}/WAFY04_{code}_{doc.business_date}_r{doc.revision}"
-			open(base + ".xlsx", "wb").write(hd.to_xlsx(n))
-			open(base + ".pdf", "wb").write(hd.to_pdf(n))
-			for i, png in enumerate(hd.to_png(n), start=1):
-				open(f"{base}_p{i}.png", "wb").write(png)
-			open(base + ".hash.txt", "w").write(f"ID.HASH {doc.hash}\nID.HASH_N {doc.hash_n}\n")
-			written += [f for f in sorted(os.listdir(out)) if f.startswith(os.path.basename(base))]
+			base = f"{out}/" + u1.fname(doc, "x")[:-2]
+			f = u1.files(n)
+			open(base + ".xlsx", "wb").write(f["xlsx"])
+			open(base + ".pdf", "wb").write(f["pdf"])
+			open(base + ".png", "wb").write(f["png"])
+			open(base + ".hash.txt", "w").write(f"ID.HASH_P {f['hash_p']}\nID.HASH_D {f['hash_d']}\nQR {f['qr']}\n")
+			written += [x for x in sorted(os.listdir(out)) if x.startswith(os.path.basename(base))]
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a test site's sample build keeps its data
 	return written
 
