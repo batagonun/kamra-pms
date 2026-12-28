@@ -33,7 +33,6 @@ from frappe.utils import cint, flt, getdate
 from kamra.entitlement_engine import minor
 
 STANDARD = ("SGL", "DBL", "TRPL", "FAM", "STE")
-CATEGORY_COLUMNS = ("PO", "RPO", "GAF", "CIV", "GRP", "TA", "SPT", "TRN")
 PARTY_ROWS = 3
 EXCEPTION_ROWS = 6
 # KAMRA's meal plan codes in the words of the page (RO, BB, HB, FB, AI)
@@ -41,6 +40,18 @@ PLAN = {"EP": "RO", "CP": "BB", "MAP": "HB", "AP": "FB", "RO": "RO", "BB": "BB",
         "AI": "AI"}
 FB_TYPES = ("Meal Plan", "Food & Beverage", "Minibar")
 FB_OUTLETS = ("Restaurant", "Room Service", "Bar")
+
+
+def category_columns() -> tuple:
+	"""The category columns of the page, in their order: what the shared
+	spec or WAFY's catalogue gave (kamra_daily_columns), else the approved
+	categories in the order the catalogue made them. Never a list kept in the
+	program."""
+	given = frappe.defaults.get_global_default("kamra_daily_columns")
+	if given:
+		return tuple(json.loads(given))
+	return tuple(frappe.get_all("Entitlement Category", filters={"status": "Approved", "kind": ("!=", "Historic")},
+	                            order_by="creation asc", pluck="name"))
 
 
 def standard_of(central_code: str | None) -> str | None:
@@ -187,6 +198,7 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 		_room_fields(put, f"LOCAL.{lc}", local[lc], prefix="RMX")
 
 	# ---- the categories: a guest room once, under its lead stay's category
+	columns = category_columns()
 	cat = defaultdict(lambda: [0, 0, 0, 0])  # rooms, persons, adults, children
 	use = defaultdict(lambda: [0, 0])
 	other = set()
@@ -195,7 +207,7 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 			continue
 		std = row[r.name] or "UNMAPPED"
 		cc = lead[r.name].entitlement_category or "NOCAT"
-		col = cc if cc in CATEGORY_COLUMNS or cc == "NOCAT" else "NOCAT"
+		col = cc if cc in columns or cc == "NOCAT" else "NOCAT"
 		if col != cc:
 			other.add(cc)
 		cat[(std, col)][0] += 1
@@ -205,7 +217,7 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 			if _guest_kind(s) == "HU":
 				continue
 			scc = s.entitlement_category or "NOCAT"
-			scol = scc if scc in CATEGORY_COLUMNS or scc == "NOCAT" else "NOCAT"
+			scol = scc if scc in columns or scc == "NOCAT" else "NOCAT"
 			if scol != scc:
 				other.add(scc)
 			p = _persons(s)

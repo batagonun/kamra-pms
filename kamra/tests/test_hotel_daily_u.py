@@ -7,9 +7,11 @@ from __future__ import annotations
 import frappe
 from frappe.utils import add_days, today
 
+from kamra import hotel_daily as hd
 from kamra import hotel_daily_u as hu
 from kamra import teams
 from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room, make_room_type
+from kamra.tests.test_hotel_daily import DailyFixtures
 from kamra.tests.test_teams_groups import APPROVER, DESK, TeamFixtures
 
 
@@ -213,7 +215,7 @@ class ContractsAndExceptionsTestCase(UnifiedDailyFixtures):
 	# brief items 7 and 11: each exception from its approved record, none dropped past six
 	def test_every_exception_is_kept_with_its_decision_and_the_seventh_is_not_cut(self):
 		boss = ensure_user("hdu.boss@test.local", ["Hotel Admin"])
-		frappe.db.set_value("User", boss, {"first_name": "UT", "last_name": "Manager"})
+		frappe.db.set_value("User", boss, {"first_name": "UT", "last_name": "Manager", "full_name": "UT Manager"})
 		rooms = self.rooms(7, 701)
 		for i, room in enumerate(rooms):
 			res = self.guest(room, "CIV")
@@ -240,3 +242,18 @@ class ContractsAndExceptionsTestCase(UnifiedDailyFixtures):
 		for name in frappe.get_all("Reservation", filters={"property": self.prop}, pluck="guest_name"):
 			if name:
 				self.assertNotIn(name, text)
+
+
+class SnapshotKeepsTheFiguresTestCase(DailyFixtures):
+	# brief items 1, 2 and 13: the close's snapshot, approval by another and the L1 daily kept as it was
+	def test_the_figures_are_taken_at_the_close_and_kept_through_approval(self):
+		name = self.snapshot()
+		before = hd._unified_of(frappe.get_doc("Hotel Daily", name))
+		self.assertNotIn("error", before)
+		self.assertIn("RM.PHY.DBL", before["values"])
+		make_reservation(self.prop, self.rt, self.ci, add_days(self.ci, 1), status="Confirmed")  # after the close
+		self.as_user(APPROVER, hd.approve_daily, name)
+		doc = frappe.get_doc("Hotel Daily", name)
+		self.assertEqual(hd._unified_of(doc), before)
+		self.assertEqual(doc.hash, hd.fingerprint(hd._values(doc)))  # the L1 fingerprint is untouched
+		self.assertNotIn("__unified__", hd._values(doc))

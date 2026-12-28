@@ -584,11 +584,31 @@ def _values(doc) -> dict:
 	return {k: tuple(x) for k, x in json.loads(doc.snapshot or "{}").items() if not k.startswith("__")}
 
 
-def _store(values: dict, catalog: dict | None = None) -> str:
+def _store(values: dict, catalog: dict | None = None, unified: dict | None = None) -> str:
 	out = {k: [val, t] for k, (val, t) in values.items() if not k.startswith("__")}
 	if catalog is not None:
 		out["__catalog__"] = catalog
+	if unified is not None:
+		out["__unified__"] = unified
 	return json.dumps(out, ensure_ascii=False)
+
+
+def _unified_of(doc) -> dict | None:
+	"""The night's figures for the approved design of 28 Dec 2026, taken
+	with the snapshot and kept with every revision (outside the L1
+	fingerprint until the shared spec gives them their cells)."""
+	return json.loads(doc.snapshot or "{}").get("__unified__")
+
+
+def _take_unified(property: str, business_date: str) -> dict:
+	from kamra import hotel_daily_u
+	try:
+		u = hotel_daily_u.extract(property, business_date)
+	except Exception:
+		frappe.log_error(title=f"Unified daily figures {property} {business_date}")
+		return {"error": "not read; see the error log", "values": {}, "alerts": []}
+	alerts = u.pop("__alerts__")[0]
+	return {"values": {k: [val, t] for k, (val, t) in u.items()}, "alerts": alerts}
 
 
 def take_snapshot(property: str, business_date: str, audit: str | None = None, closed_at=None) -> str:
@@ -618,7 +638,8 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None, c
 	                      "daily_no": no, "revision": 1, "status": "Prepared", "spec_rev": SPEC_REV,
 	                      "daily_key": key, "number_key": f"{property}|{no}|1", "audit": audit,
 	                      "closed_at": closed, "prepared_by": user, "prepared_role": _role(user),
-	                      "prepared_at": now_datetime(), "snapshot": _store(values, catalog)})
+	                      "prepared_at": now_datetime(),
+	                      "snapshot": _store(values, catalog, _take_unified(property, business_date))})
 	try:
 		_write(doc)
 	except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
@@ -685,7 +706,7 @@ def approve_daily(name: str) -> dict:
 		values["AP.CORRECTION_REF"] = (doc.correction_ref, "text")
 		values["AP.CORRECTION_FIELDS"] = (doc.correction_fields, "text")
 	values["ID.ISSUED_AT"] = (_utc(at), "time")
-	doc.snapshot = _store(values, _meta(doc))
+	doc.snapshot = _store(values, _meta(doc), _unified_of(doc))
 	doc.hash, doc.hash_n = fingerprint(values), fingerprint(values, figures_only=True)
 	doc.status, doc.approved_by, doc.approved_role, doc.approved_at = "Approved", user, _role(user), at
 	doc.issued_at = at
@@ -740,7 +761,7 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	                      "prepared_at": now_datetime(), "supersedes": doc.name,
 	                      "correction_ref": f"{decision_ref.strip()}: {reason.strip()}"[:140],
 	                      "correction_reason": reason.strip(),
-	                      "correction_fields": ", ".join(sorted(changed)), "snapshot": _store(values, _meta(doc))})
+	                      "correction_fields": ", ".join(sorted(changed)), "snapshot": _store(values, _meta(doc), _unified_of(doc))})
 	_write(new)
 	from kamra.savings import log_action
 	log_action("hotel_daily_correction", "Hotel Daily", new.name, doc.property, rationale=reason,
