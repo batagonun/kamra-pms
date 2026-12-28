@@ -17,6 +17,9 @@ on:
       - "frontend/src/screens/Teams.tsx"
       - "kamra/teams.py"
       - "kamra/hotel_daily.py"
+      - "kamra/hotel_daily_u.py"
+      - "kamra/hotel_daily_u1.py"
+      - "kamra/hotel_daily_layouts/**"
       - "kamra/tests/hotel_daily_samples.py"
       - ".github/workflows/phase3-ui.yml"
   workflow_dispatch:
