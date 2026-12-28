@@ -122,6 +122,9 @@ MODULES: tuple[Module, ...] = (
 				       "it is approved only as a documented exception."),
 				S("central_property_code", "This hotel's code in WAFY", "text", "",
 				  hint="Like H001. A catalogue from WAFY is received only for this code."),
+				S("daily_version", "Hotel daily form", "select", "04", options=("04", "05"),
+				  hint="04: the daily of layout L1. 05: the approved design of 28 Dec 2026 (layout U1), "
+				       "agreed with WAFY. A hotel issues one form a day, never both."),
 			)),
 			Section("policy", "Policy pricing", "", (
 				S("entitlement_policy_from", "New bookings follow the policy from", "date", "",
