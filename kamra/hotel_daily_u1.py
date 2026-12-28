@@ -395,14 +395,21 @@ def to_pdf(page: str) -> bytes:
 		return open(out, "rb").read()
 
 
-def to_png(pdf: bytes, dpi: int = 200) -> bytes:
+def to_png(page: str) -> bytes:
+	"""A picture of the page, about 200 dots per inch, drawn from the same
+	HTML as the PDF by wkhtmltoimage (installed with wkhtmltopdf)."""
 	import subprocess
 	import tempfile
+
+	from kamra.hotel_daily import _binary, _env
+	binary = _binary("wkhtmltoimage")
 	with tempfile.TemporaryDirectory() as d:
-		open(f"{d}/u1.pdf", "wb").write(pdf)
-		subprocess.run(["pdftoppm", "-r", str(dpi), "-png", "-singlefile", f"{d}/u1.pdf", f"{d}/u1"],
-		               check=True, timeout=120, capture_output=True)
-		return open(f"{d}/u1.png", "rb").read()
+		src, out = f"{d}/u1.html", f"{d}/u1.png"
+		open(src, "w", encoding="utf-8").write(page)
+		subprocess.run([binary, "--quiet", "--encoding", "utf-8", "--width", "2339", "--height", "1654", "--zoom",
+		                "2.0833", "--disable-smart-width", "--format", "png", src, out],
+		               check=True, timeout=120, capture_output=True, env=_env())
+		return open(out, "rb").read()
 
 
 # ---------------------------------------------------------------- Excel
@@ -596,7 +603,7 @@ def files(name: str) -> dict:
 	catalog = (hd._unified_of(doc) or {}).get("catalog") or []
 	page = page_html(printed, qr, logo)
 	pdf = to_pdf(page)
-	return {"xlsx": to_xlsx(printed, detail, ids, catalog, qr, logo), "pdf": pdf, "png": to_png(pdf),
+	return {"xlsx": to_xlsx(printed, detail, ids, catalog, qr, logo), "pdf": pdf, "png": to_png(page),
 	        "html": page, "hash_p": ids["ID.HASH_P"][0], "hash_d": ids["ID.HASH_D"][0], "qr": qr,
 	        "printed": printed, "detail": detail, "ids": ids}
 

@@ -116,7 +116,7 @@ class RoomsAndCategoriesTestCase(UnifiedDailyFixtures):
 
 	# brief item 10: today's arrivals under their own identifier, never added to occupancy
 	def test_todays_arrivals_are_the_confirmed_bookings_due_today_kept_apart_from_occupancy(self):
-		r = self.rooms(2, 401)
+		r = self.rooms(6, 401)
 		self.guest(r[0], "PO")  # came today
 		make_reservation(self.prop, self.rt, self.d, add_days(self.d, 1), status="Confirmed")  # still due
 		make_reservation(self.prop, self.rt, add_days(self.d, 1), add_days(self.d, 2), status="Confirmed")  # tomorrow
