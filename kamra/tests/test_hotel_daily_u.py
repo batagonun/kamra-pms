@@ -308,7 +308,7 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 		ws = wb["اليومية"]
 		pairs = {}
 		for fid, cell, kind, derived in wb["_map"].iter_rows(min_row=2, values_only=True):
-			if not derived:
+			if derived == "no":
 				val = ws[cell].value
 				val = "MULTI" if val == "متعدد" else round(float(val) * 100) if kind == "money" and val is not None else val
 				pairs[fid] = u1.canonical(val, kind)
