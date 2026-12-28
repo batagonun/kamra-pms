@@ -96,7 +96,9 @@ def hash_d(values: dict, ids: dict) -> str:
 	pf = printed_fields()
 	pairs = {}
 	for fid, (val, kind) in values.items():
-		if fid.startswith("__") or fid.startswith("ID.") or (fid in pf and pf[fid]["derived"]):
+		# every field of _map, the hotel's name included (spec 05.2, 14.1(3));
+		# an identity key off the page comes from _id below
+		if fid.startswith("__") or (fid.startswith("ID.") and fid not in pf) or (fid in pf and pf[fid]["derived"]):
 			continue
 		pairs[fid] = canonical(val, kind)
 	for fid, (val, kind) in ids.items():

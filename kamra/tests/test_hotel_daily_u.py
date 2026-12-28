@@ -4,7 +4,12 @@ brief it proves. Synthetic data only."""
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
+
 import frappe
+from openpyxl import load_workbook
 from frappe.utils import add_days, today
 
 from kamra import hotel_daily as hd
@@ -296,6 +301,25 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 		self.assertEqual(u1.hash_p({**back["printed"], **ids}), f["hash_p"])
 		self.assertEqual(u1.hash_d({**back["printed"], **{k: x[:2] for k, x in back["detail"].items()}}, ids),
 		                 f["hash_d"])
+		# spec 05.2, 14.1(3) read on its own, from the workbook alone, as WAFY reads it:
+		# every field of _map that is not derived, every line of _detail, every _id key
+		# but the two fingerprints (WAFY's test of 28 Dec found the hotel's name missing)
+		wb = load_workbook(io.BytesIO(f["xlsx"]), data_only=True)
+		ws = wb["اليومية"]
+		pairs = {}
+		for fid, cell, kind, derived in wb["_map"].iter_rows(min_row=2, values_only=True):
+			if not derived:
+				val = ws[cell].value
+				val = "MULTI" if val == "متعدد" else round(float(val) * 100) if kind == "money" and val is not None else val
+				pairs[fid] = u1.canonical(val, kind)
+		for fid, val, kind, _printed in wb["_detail"].iter_rows(min_row=2, values_only=True):
+			pairs[fid] = u1.canonical(val, kind)
+		for key, val in wb["_id"].iter_rows(min_row=2, values_only=True):
+			if key not in ("ID.HASH_P", "ID.HASH_D"):
+				pairs[key] = None if val in (None, "") else str(val)
+		self.assertIn("ID.HOTEL_NAME", pairs)
+		self.assertEqual(hashlib.sha256(json.dumps(pairs, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+		                                .encode()).hexdigest(), f["hash_d"])
 		# every figure of the snapshot has a place: a printed cell or a detail line
 		snap = hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]
 		for k in snap:
@@ -312,9 +336,6 @@ class UnifiedDailyFilesTestCase(DailyFixtures):
 		self.assertIsNone(u1.qr_payload({}, long_code))  # more than 61: no code at all, never a bigger one
 		self.assertEqual(f["printed"]["AP.APPROVED_BY"][0], frappe.db.get_value("User", APPROVER, "full_name"))
 		# no trainee's name or ID number in any sheet of the workbook
-		import io
-
-		from openpyxl import load_workbook
 		wb = load_workbook(io.BytesIO(f["xlsx"]))
 		text = " ".join(str(c) for ws in wb for row in ws.iter_rows(values_only=True) for c in row if c is not None)
 		for x in self.m:
