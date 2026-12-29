@@ -126,12 +126,19 @@ def note(alerts: list, text: str) -> None:
 	alerts.append(text)
 
 
-def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
+def printed_code(room) -> str:
+	"""The room's code on the daily in spec 06: its own printed code where the
+	hotel's numbers need one (the building before the number), else the number."""
+	return room.daily_code or room.room_number or room.name
+
+
+def rooms_and_categories(property: str, date: str, put, alerts: list, spec: str = "05") -> list:
 	"""The main table, the category matrix and the special rooms (spec 05.0,
 	sections 4 to 6 and 9)."""
 	from kamra.room_night_history import out_of_order_on, out_of_service_on
 	types = room_types(property)
-	rooms = frappe.get_all("Room", filters={"property": property}, fields=["name", "room_number", "room_type"])
+	rooms = frappe.get_all("Room", filters={"property": property},
+	                       fields=["name", "room_number", "room_type", "daily_code"])
 	ooo = set(out_of_order_on(property, date))
 	oos = set(out_of_service_on(property, date))
 	blocks = defaultdict(set)
@@ -144,7 +151,10 @@ def rooms_and_categories(property: str, date: str, put, alerts: list) -> list:
 	on_room = defaultdict(list)
 	for s in stays:
 		on_room[s.room or f"no-room:{s.name}"].append(s)
-	number = {r.name: r.room_number or r.name for r in rooms}
+	number = {r.name: printed_code(r) if spec == "06" else r.room_number or r.name for r in rooms}
+	if spec == "06":
+		for s in stays:  # the price exceptions print the same code
+			s.room_number = number.get(s.room)
 
 	state = {}  # room -> OCC, HU, OOO, OOS, HUB, VIP, VAC
 	kind = {}   # guest room -> SOLD, COMP, CNB
@@ -351,7 +361,7 @@ def _lines(property: str, date: str) -> list:
 		""", {"p": property, "d": date}, as_dict=True)
 
 
-def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED") -> None:
+def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED", spec: str = "05") -> None:
 	"""The hotel's revenue for the day as its books carry it (spec 05.0, 7).
 
 	The gross is every line posted on the business date: the stay, the
@@ -462,12 +472,61 @@ def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED
 		GROUP BY IFNULL(r.is_day_use, 0)""", {"p": property, "d": date}, as_dict=True)
 	put("PAY.DAY", minor(sum(flt(x.amount) for x in pay)), "money")
 	put("PAY.DU", minor(sum(flt(x.amount) for x in pay if x.du)), "money")
+	if spec == "06":  # 06.0, 4.1: the page prints PAY.DU and the posted value stays beside it
+		return
 	put("REV.DU_PRINTED", minor(g["DU_POSTED"]) if du_basis == "POSTED" else
 	    minor(sum(flt(x.amount) for x in pay if x.du)), "money")
 	put("RM.DU_ROOMS", cint(frappe.db.sql(
 		"""SELECT COUNT(*) FROM `tabReservation` WHERE property = %(p)s AND IFNULL(is_day_use, 0) = 1
 		AND status IN ('Checked In', 'Checked Out') AND check_in_date = %(d)s""",
 		{"p": property, "d": date})[0][0]), "int")
+
+
+def day_use_rooms(property: str, date: str, put, alerts: list) -> None:
+	"""The day-use rooms in spec 06.0 (4.2): each room once however often it
+	was used, with how many times, by its printed code. A use with no room on
+	it is kept in the detail and said in the notes, never given a number."""
+	types = room_types(property)
+	uses = defaultdict(int)
+	bare = 0
+	for r in frappe.get_all("Reservation", filters={"property": property, "is_day_use": 1, "check_in_date": date,
+	                                                "status": ("in", ("Checked In", "Checked Out"))}, fields=["room"]):
+		if r.room:
+			uses[r.room] += 1
+		else:
+			bare += 1
+	rooms = {r.name: r for r in frappe.get_all("Room", filters={"name": ("in", list(uses) or [""])},
+	                                           fields=["name", "room_number", "daily_code", "room_type"])}
+	put("RM.DU_ROOMS", len(uses), "int")
+	put("RM.DU_USES", sum(uses.values()) + bare, "int")
+	put("RM.DU_NO_ROOM", bare, "int")
+	if bare:
+		note(alerts, f"استخدام نهاري بلا غرفة مخصصة: {bare}")
+	put("SR.DU", _numbers(printed_code(rooms[r]) for r in uses) or None, "rooms")
+	for r, n in uses.items():
+		t = types.get(rooms[r].room_type) or frappe._dict(local=rooms[r].room_type, std=None)
+		base = f"SR.DU.{printed_code(rooms[r])}"
+		put(f"{base}.STD", t.std, "code")
+		put(f"{base}.LOCAL", t.local, "code")
+		put(f"{base}.USES", n, "int")
+
+
+def vips(property: str, stays: list) -> list:
+	"""The VIPs who slept in the hotel that night (06.0, 4.5), in the order of
+	their rooms: the code of the room, the name and the position. They are
+	among the guests already counted, so nothing is added anywhere. Kept apart
+	from the figures: only Permission Type view_vip opens them."""
+	out = []
+	for s in stays:
+		doc = frappe.db.get_value("Reservation", s.name, "guest")
+		people = [doc] + frappe.get_all("Stay Occupant", filters={"parent": s.name, "parenttype": "Reservation",
+		                                                          "guest": ("is", "set")}, pluck="guest")
+		for g in frappe.get_all("Guest", filters={"name": ("in", [p for p in people if p] or [""]), "vip": 1},
+		                        fields=["full_name", "position"], order_by="full_name asc"):
+			row = {"ROOM": s.room_number if s.room else None, "NAME": g.full_name, "POSITION": g.position or None}
+			if row not in out:
+				out.append(row)
+	return sorted(out, key=lambda x: (x["ROOM"] is None, _natural(x["ROOM"]), x["NAME"] or ""))
 
 
 def _party(s) -> tuple:
@@ -644,11 +703,14 @@ def _utc(dt) -> str | None:
 	return utc(dt)
 
 
-def extract(property: str, date: str, du_basis: str = "POSTED") -> dict:
+def extract(property: str, date: str, du_basis: str = "POSTED", spec: str = "05") -> dict:
 	"""Every figure of the night for the approved design, printed and
 	electronic (spec 05.0), with the lines the page's notes carry. The
 	overflow line names the daily by {DAILY_CODE}, filled in when the daily
-	takes its number."""
+	takes its number. In spec 06 the rooms go by their printed codes, day use
+	by its rooms and what was collected, and the VIPs come apart (__vip__)."""
+	if spec == "06":
+		du_basis = "COLLECTED"
 	date = str(getdate(date))
 	v: dict = {}
 	alerts: list[str] = []
@@ -658,20 +720,24 @@ def extract(property: str, date: str, du_basis: str = "POSTED") -> dict:
 			frappe.throw(f"{key} is written twice.")
 		v[key] = (value, kind)
 
-	stays = rooms_and_categories(property, date, put, alerts)
+	stays = rooms_and_categories(property, date, put, alerts, spec)
 	arrivals(property, date, put)
-	revenue(property, date, put, alerts, du_basis)
+	revenue(property, date, put, alerts, du_basis, spec)
+	if spec == "06":
+		day_use_rooms(property, date, put, alerts)
 	ct_over = contracts(property, date, stays, put, alerts)
 	px_over = exceptions(property, date, stays, put, alerts)
 	put("ID.OVERFLOW", f"CT:{ct_over};PX:{px_over}" if (ct_over or px_over) else None, "code")
 	if ct_over or px_over:
 		note(alerts, f"جهات غير مطبوعة: {ct_over}، استثناءات غير مطبوعة: {px_over}، التفصيل مع اليومية {{DAILY_CODE}}")
 	v["__alerts__"] = (list(dict.fromkeys(alerts)), "meta")
-	v["__catalog__"] = (catalog_rows(property, v), "meta")
+	v["__catalog__"] = (catalog_rows(property, v, spec), "meta")
+	if spec == "06":
+		v["__vip__"] = (vips(property, stays), "meta")
 	return v
 
 
-def catalog_rows(property: str, v: dict) -> list:
+def catalog_rows(property: str, v: dict, spec: str = "05") -> list:
 	"""The _catalog sheet (spec 05.1, 13): the hotel's room types with their
 	standard rows, the categories, the parties of the night and every room by
 	its number, so the reader checks each number against the hotel."""
@@ -687,8 +753,9 @@ def catalog_rows(property: str, v: dict) -> list:
 		if k.startswith("CT.") and k.endswith(".CODE"):
 			name = v.get(k.replace(".CODE", ".NAME"), (None,))[0]
 			rows.append(("party", val, wafy_label("ACCT", val) or name or val, "", ""))
-	for r in sorted(frappe.get_all("Room", filters={"property": property}, fields=["room_number", "room_type"]),
-	                key=lambda r: _natural(r.room_number)):
+	for r in sorted(frappe.get_all("Room", filters={"property": property},
+	                               fields=["name", "room_number", "room_type", "daily_code"]),
+	                key=lambda r: _natural(printed_code(r) if spec == "06" else r.room_number)):
 		t = types.get(r.room_type)
-		rows.append(("room", r.room_number, "", (t.std if t else "") or "", t.local if t else r.room_type))
+		rows.append(("room", printed_code(r) if spec == "06" else r.room_number, "", (t.std if t else "") or "", t.local if t else r.room_type))
 	return rows

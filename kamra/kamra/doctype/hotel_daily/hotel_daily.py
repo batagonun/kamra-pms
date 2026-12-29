@@ -16,7 +16,8 @@ class HotelDaily(Document):
 		if before and before.status in ("Approved", "Superseded"):
 			frappe.throw(_("Daily {0} is {1}. Correct it with a new revision.").format(self.name, before.status))
 		if before and any(str(before.get(f) or "") != str(self.get(f) or "") for f in (
-				"snapshot", "status", "hash", "hash_n", "approved_by", "revision", "daily_no", "business_date")):
+				"snapshot", "vip_list", "vip_count", "status", "hash", "hash_n", "approved_by", "revision", "daily_no",
+				"business_date")):
 			frappe.throw(_("The daily changes only through its own steps."))
 
 	def on_trash(self):

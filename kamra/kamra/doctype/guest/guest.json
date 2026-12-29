@@ -15,6 +15,7 @@
   "phone",
   "email",
   "vip",
+  "position",
   "guest_category",
   "date_of_birth",
   "gender",
@@ -229,6 +230,13 @@
    "label": "Visa Document"
   },
   {
+   "depends_on": "vip",
+   "description": "The post a VIP holds, as the hotel daily prints it.",
+   "fieldname": "position",
+   "fieldtype": "Data",
+   "label": "Position"
+  },
+  {
    "fieldname": "guest_category",
    "fieldtype": "Select",
    "label": "Guest Category",
@@ -277,7 +285,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-12 18:00:00.000000",
+ "modified": "2026-12-29 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Guest",

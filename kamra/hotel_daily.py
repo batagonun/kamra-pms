@@ -600,16 +600,52 @@ def _unified_of(doc) -> dict | None:
 	return json.loads(doc.snapshot or "{}").get("__unified__")
 
 
-def _take_unified(property: str, business_date: str) -> dict:
+def _version(property: str) -> str:
+	"""The form the hotel issues: 04, 05 (layout U1) or 06 (layout U2)."""
+	from kamra.settings import get_setting
+	return str(get_setting(property, "daily_version") or "04").strip()
+
+
+def _version_of(doc) -> str:
+	"""The form of one daily. A daily taken in 06 stays in 06, and one taken
+	before the hotel moved to it stays in the form the hotel had then."""
+	from kamra.settings import read_kv
+	if str(doc.spec_rev or "").startswith("06"):
+		return "06"
+	version = _version(doc.property)
+	return str(read_kv(doc.property, "daily_version_before_06") or "04") if version == "06" else version
+
+
+def renumber_prepared(property: str) -> None:
+	"""The start record was corrected before any 06 daily was approved: the
+	prepared ones take the numbers it now gives their nights."""
+	from kamra.hotel_daily_u2 import SPEC_REV as SPEC_06
+	from kamra.hotel_daily_u2 import number_for
+	docs = [frappe.get_doc("Hotel Daily", n) for n in frappe.get_all(
+		"Hotel Daily", filters={"property": property, "spec_rev": SPEC_06, "status": "Prepared"}, pluck="name")]
+	for doc in docs:  # first out of the way, so two dailies may exchange numbers
+		frappe.db.set_value("Hotel Daily", doc.name, "number_key", f"{doc.name}|moving", update_modified=False)
+	for doc in docs:
+		values = _values(doc)
+		doc.reload()
+		doc.daily_no = number_for(property, doc.business_date)
+		doc.number_key = f"{property}|{doc.daily_no}|{doc.revision}"
+		values["ID.DAILY_NO"] = (doc.daily_no, "int")
+		doc.snapshot = _store(values, _meta(doc), _unified_of(doc))
+		_write(doc)
+
+
+def _take_unified(property: str, business_date: str, spec: str = "05") -> dict:
 	from kamra import hotel_daily_u
 	try:
-		u = hotel_daily_u.extract(property, business_date)
+		u = hotel_daily_u.extract(property, business_date, spec=spec)
 	except Exception:
 		frappe.log_error(title=f"Unified daily figures {property} {business_date}")
 		return {"error": "not read; see the error log", "values": {}, "alerts": []}
 	alerts = u.pop("__alerts__")[0]
 	catalog = u.pop("__catalog__")[0]
-	return {"values": {k: [val, t] for k, (val, t) in u.items()}, "alerts": alerts,
+	vip = {"vip": u.pop("__vip__")[0]} if "__vip__" in u else {}
+	return {**vip, "values": {k: [val, t] for k, (val, t) in u.items()}, "alerts": alerts,
 	        "catalog": [list(r) for r in catalog]}
 
 
@@ -623,9 +659,21 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None, c
 	if have:
 		return have
 	frappe.db.sql("SELECT name FROM `tabProperty` WHERE name = %s FOR UPDATE", property)
-	last = frappe.db.sql("""SELECT COALESCE(MAX(daily_no), 0) FROM `tabHotel Daily`
-		WHERE property = %s AND revision = 1""", property)[0][0]
-	no = cint(last) + 1
+	spec, spec_rev = "05", SPEC_REV
+	start = None
+	if _version(property) == "06":  # the night's own number, from the hotel's start record (06.0, 1)
+		from kamra.hotel_daily_u2 import SPEC_REV as SPEC_06
+		from kamra.hotel_daily_u2 import number_for
+		start = frappe.db.get_value("Hotel Daily Numbering", property, ["start_no", "start_night"], as_dict=True)
+		if not start or getdate(business_date) >= getdate(start.start_night):
+			spec, spec_rev, no = "06", SPEC_06, number_for(property, business_date)
+	if spec == "05":
+		last = frappe.db.sql("""SELECT COALESCE(MAX(daily_no), 0) FROM `tabHotel Daily`
+			WHERE property = %s AND revision = 1 AND IFNULL(spec_rev, '') != '06.0'""", property)[0][0]
+		no = cint(last) + 1
+		if start and no >= cint(start.start_no):  # a night before the start, in the form the hotel had then
+			frappe.throw(_("{0} is before the start of 06, and its number {1} would reach the start number {2}.")
+			             .format(business_date, no, start.start_no))
 	closed = now_datetime()
 	if audit:
 		closed = frappe.db.get_value("Night Audit Run", audit, "modified") or closed
@@ -636,12 +684,16 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None, c
 	values = build(property, business_date, no, 1, closed)
 	catalog = values.pop("__catalog__")[0]
 	values = complete(values, catalog)
+	unified = _take_unified(property, business_date, spec)
+	vip = unified.pop("vip", None)  # the names stay out of the snapshot every reader of the daily gets
 	doc = frappe.get_doc({"doctype": "Hotel Daily", "property": property, "business_date": business_date,
-	                      "daily_no": no, "revision": 1, "status": "Prepared", "spec_rev": SPEC_REV,
+	                      "daily_no": no, "revision": 1, "status": "Prepared", "spec_rev": spec_rev,
+	                      "vip_count": len(vip or []),
+	                      "vip_list": json.dumps(vip, ensure_ascii=False) if vip else None,
 	                      "daily_key": key, "number_key": f"{property}|{no}|1", "audit": audit,
 	                      "closed_at": closed, "prepared_by": user, "prepared_role": _role(user),
 	                      "prepared_at": now_datetime(),
-	                      "snapshot": _store(values, catalog, _take_unified(property, business_date))})
+	                      "snapshot": _store(values, catalog, unified)})
 	try:
 		_write(doc)
 	except (frappe.DuplicateEntryError, frappe.UniqueValidationError):
@@ -692,9 +744,15 @@ def approve_daily(name: str) -> dict:
 	values = _values(doc)
 	broken = checks(values)
 	from kamra import hotel_daily_u1 as u1
-	if u1.uses_u1(doc.property):  # the hotel issues spec 05: its own conditions too
+	version, warnings = _version_of(doc), []
+	if version == "05":  # the hotel issues spec 05: its own conditions too
 		unified = {k: tuple(x) for k, x in ((_unified_of(doc) or {}).get("values") or {}).items()}
 		broken += u1.checks(unified, u1.ADJ_BASIS)
+	elif version == "06":
+		from kamra import hotel_daily_u2 as u2
+		d = u2.daily(doc)
+		more, warnings = u2.checks(d["values"], d["ids"], d["lists"], json.loads(doc.vip_list or "[]"))
+		broken += more
 	if broken:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
 	user = frappe.session.user
@@ -702,6 +760,12 @@ def approve_daily(name: str) -> dict:
 	if doc.closed_at and get_datetime(at) < get_datetime(doc.closed_at):
 		frappe.throw(_("The night audit closed this date at {0}: the daily is approved after the close.")
 		             .format(doc.closed_at), title=_("Not closed yet"))
+	if version == "06":
+		if str(doc.business_date) >= u1._cairo(at)[:10]:
+			frappe.throw(_("The night of {0} is not over yet.").format(doc.business_date), title=_("Not closed yet"))
+		if not doc.closed_at or u1._cairo(doc.closed_at)[:10] <= str(doc.business_date):
+			# the central office does not take this close as proof (06.0, 12.2): two people there declare it
+			warnings.append(_("the audit closed before the night ended, so the central office asks for a closing declaration"))
 	values["AP.PREPARED_ROLE"] = (_role_ar(doc.prepared_role), "text")
 	values["AP.PREPARED_USER"] = (_user_code(doc.prepared_by), "code")
 	values["AP.PREPARED_AT"] = (_utc(doc.prepared_at), "time")
@@ -723,7 +787,8 @@ def approve_daily(name: str) -> dict:
 		_write(old)
 	from kamra.savings import log_action
 	log_action("hotel_daily_approved", "Hotel Daily", name, doc.property, rationale=doc.hash_n[:16])
-	return {"daily": name, "status": "Approved", "hash": doc.hash, "hash_n": doc.hash_n}
+	out = {"daily": name, "status": "Approved", "hash": doc.hash, "hash_n": doc.hash_n}
+	return {**out, "warnings": warnings} if version == "06" else out
 
 
 @frappe.whitelist(methods=["POST"])
@@ -742,11 +807,27 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	unified = json.loads(json.dumps(_unified_of(doc) or {}))  # a copy: the approved revision stays as it was
 	u_values = unified.get("values") or {}
 	changed = []
+	from kamra import hotel_daily_u1 as u1
+	from kamra import hotel_daily_u2 as u2
+	version = _version_of(doc)
+	vip_list, vip_count = doc.vip_list, cint(doc.vip_count)
+	if version == "06" and cint(doc.revision) - 1 >= u2.LAST_REV:
+		frappe.throw(_("A daily has {0} revisions at most.").format(u2.LAST_REV))
 	for key, val in changes.items():
 		if key.startswith(("ID.", "AP.", "TOT.")):
 			frappe.throw(_("{0} is not corrected by hand.").format(key))
-		from kamra import hotel_daily_u1 as u1
-		on_u1 = u1.uses_u1(doc.property)  # a hotel on spec 05 corrects its U1 figures, never the 04 ones
+		if version == "06":
+			if key == "VIP":  # the whole list, by someone who may see it
+				if not u2.may_see_vip():
+					frappe.throw(_("Changing the VIP list needs the permission to see it."), frappe.PermissionError)
+				rows = u2.vip_rows(val)
+				if rows != json.loads(vip_list or "[]"):
+					vip_list, vip_count = json.dumps(rows, ensure_ascii=False) if rows else None, len(rows)
+					changed.append(key)
+			elif u2.correct(u_values, unified.get("catalog") or [], key, val):
+				changed.append(key)
+			continue
+		on_u1 = version == "05"  # a hotel on spec 05 corrects its U1 figures, never the 04 ones
 		if key in values and not on_u1:
 			if str(values[key][0]) != str(val):
 				values[key] = (val, values[key][1])
@@ -768,7 +849,8 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	user = frappe.session.user
 	new = frappe.get_doc({"doctype": "Hotel Daily", "property": doc.property,
 	                      "business_date": doc.business_date, "daily_no": doc.daily_no, "revision": rev,
-	                      "status": "Prepared", "spec_rev": SPEC_REV,
+	                      "status": "Prepared", "spec_rev": doc.spec_rev if version == "06" else SPEC_REV,
+	                      "vip_count": vip_count, "vip_list": vip_list,
 	                      "daily_key": f"{doc.property}|{doc.business_date}|{rev}",
 	                      "number_key": f"{doc.property}|{doc.daily_no}|{rev}", "audit": doc.audit,
 	                      "closed_at": doc.closed_at, "prepared_by": user, "prepared_role": _role(user),
@@ -780,9 +862,13 @@ def request_correction(name: str, changes, reason: str, decision_ref: str) -> st
 	_write(new)
 	from kamra.savings import log_action
 	before_l1, before_u = _values(doc), (_unified_of(doc) or {}).get("values") or {}
+	# the log says how many VIPs, never who (06.0, 9.1)
+	was, now = {"VIP": [cint(doc.vip_count)]}, {"VIP": [vip_count]}
+	first, last = ({**before_l1, **before_u}, {**values, **u_values}) if version == "06" else (
+		{**before_u, **before_l1}, {**u_values, **values})
 	log_action("hotel_daily_correction", "Hotel Daily", new.name, doc.property, rationale=reason,
-	           before_snapshot={k: (before_l1.get(k) or before_u.get(k))[0] for k in changed},
-	           after_snapshot={k: (values.get(k) or u_values.get(k))[0] for k in changed})
+	           before_snapshot={k: (was.get(k) or first.get(k) or [None])[0] for k in changed},
+	           after_snapshot={k: (now.get(k) or last.get(k))[0] for k in changed})
 	return new.name
 
 
@@ -1440,8 +1526,15 @@ def _fname(doc, ext: str) -> str:
 @require_perm("Night Audit Run", "read")
 def daily_xlsx(name: str) -> dict:
 	doc = _approved(name)
+	version = _version_of(doc)
+	if version == "06":  # layout U2: the workbook has the VIPs' names
+		from kamra import hotel_daily_u2 as u2
+		if cint(doc.vip_count) and not u2.may_see_vip():
+			frappe.throw(_("The workbook carries the VIPs' names: it needs the permission to see them."),
+			             frappe.PermissionError)
+		return _file(u2.files(name, ("xlsx",))["xlsx"], u2.fname(doc, "xlsx"))
 	from kamra import hotel_daily_u1 as u1
-	if u1.uses_u1(doc.property):  # the approved design, spec 05.1 (U1)
+	if version == "05":  # the approved design, spec 05.1 (U1)
 		return _file(u1.files(name)["xlsx"], u1.fname(doc, "xlsx"))
 	return _file(to_xlsx(name), _fname(doc, "xlsx"))
 
@@ -1450,8 +1543,14 @@ def daily_xlsx(name: str) -> dict:
 @require_perm("Night Audit Run", "read")
 def daily_pdf(name: str) -> dict:
 	doc = _approved(name)
+	version = _version_of(doc)
+	if version == "06":  # the page, and the supplementary list when it has one: the page is not complete without it
+		from kamra import hotel_daily_u2 as u2
+		f = u2.files(name, ("pdf",))
+		annex = {"annex": _file(f["annex_pdf"], u2.fname(doc, "pdf", "_annex"))} if f["annex_pdf"] else {}
+		return {**_file(f["pdf"], u2.fname(doc, "pdf")), **annex}
 	from kamra import hotel_daily_u1 as u1
-	if u1.uses_u1(doc.property):  # the approved design, spec 05.1 (U1)
+	if version == "05":  # the approved design, spec 05.1 (U1)
 		return _file(u1.files(name)["pdf"], u1.fname(doc, "pdf"))
 	return _file(to_pdf(name), _fname(doc, "pdf"))
 
@@ -1460,8 +1559,14 @@ def daily_pdf(name: str) -> dict:
 @require_perm("Night Audit Run", "read")
 def daily_png(name: str) -> list[dict]:
 	doc = _approved(name)
+	version = _version_of(doc)
+	if version == "06":
+		from kamra import hotel_daily_u2 as u2
+		f = u2.files(name, ("png",))
+		return [_file(f["png"], u2.fname(doc, "png"))] + [
+			_file(p, u2.fname(doc, "png", f"_annex{i}")) for i, p in enumerate(f["annex_png"], start=1)]
 	from kamra import hotel_daily_u1 as u1
-	if u1.uses_u1(doc.property):
+	if version == "05":
 		return [_file(u1.files(name)["png"], u1.fname(doc, "png"))]
 	return [_file(p, _fname(doc, f"p{i + 1}.png")) for i, p in enumerate(to_png(name))]
 
@@ -1471,4 +1576,8 @@ def daily_png(name: str) -> list[dict]:
 def daily_print(name: str) -> dict:
 	"""The print preview: the same pages, for the browser's own print (fax)."""
 	doc = _doc(name)
+	if _version_of(doc) == "06":
+		from kamra import hotel_daily_u2 as u2
+		f = u2.files(name, ())
+		return {"name": name, "status": doc.status, "pages": [f["html"], *([f["annex_html"]] if f["annex_html"] else [])]}
 	return {"name": name, "status": doc.status, "pages": pages(name)}

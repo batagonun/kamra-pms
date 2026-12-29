@@ -14,6 +14,9 @@ class Room(Document):
 		if self.floor and (self.is_new() or self.has_value_changed("floor")):
 			ensure_floor(self.property, self.floor)
 		self.validate_connecting_room()
+		if self.is_new() or self.has_value_changed("room_number") or self.has_value_changed("daily_code"):
+			from kamra.hotel_daily_u2 import check_room
+			check_room(self)
 
 	def validate_connecting_room(self):
 		"""A connecting room is another room at the same property (#536)."""

@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-27 21:00:00.000000",
- "modified": "2026-12-27 21:00:00.000000",
+ "modified": "2026-12-29 21:00:00.000000",
  "doctype": "DocType",
  "editable_grid": 0,
  "engine": "InnoDB",
@@ -46,7 +46,10 @@
   "correction_reason",
   "correction_fields",
   "sb_values",
-  "snapshot"
+  "snapshot",
+  "sb_vip",
+  "vip_count",
+  "vip_list"
  ],
  "fields": [
   {
@@ -230,6 +233,30 @@
    "fieldtype": "Long Text",
    "label": "Values (JSON)",
    "read_only": 1
+  },
+  {
+   "fieldname": "sb_vip",
+   "fieldtype": "Section Break",
+   "label": "VIP"
+  },
+  {
+   "default": "0",
+   "fieldname": "vip_count",
+   "fieldtype": "Int",
+   "label": "VIPs in the hotel that night",
+   "read_only": 1
+  },
+  {
+   "description": "Names, positions and rooms. Closed to every role until Permission Type view_vip is given.",
+   "fieldname": "vip_list",
+   "fieldtype": "Long Text",
+   "hidden": 1,
+   "label": "VIP list (JSON)",
+   "no_copy": 1,
+   "permlevel": 1,
+   "print_hide": 1,
+   "read_only": 1,
+   "report_hide": 1
   }
  ],
  "permissions": [
