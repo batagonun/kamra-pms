@@ -151,6 +151,9 @@ class TestPackage(OfficialSiteCase):
 		setup = {"tables": {"HK Area": {"children": {}, "rows": [
 			{"name": "UT-AREA", area.options: "Reservation", area.fieldname: "RES-1"}]}}}
 		self.assertEqual(site.left_behind(setup), [f"HK Area UT-AREA: {area.fieldname} = RES-1"])
+		with patch.object(site, "left_behind", return_value=["HK Area UT-AREA"]):
+			with self.assertRaisesRegex(frappe.ValidationError, "UT-AREA"):
+				site.export_setup(PROP_A)
 
 	def test_only_the_system_manager(self):
 		ensure_user(GM, ["Hotel Admin"])
@@ -167,6 +170,17 @@ class TestTheNewSite(OfficialSiteCase):
 		out = self.take(package)
 		self.assertEqual(frappe.db.get_value("Room", self.room, "room_number"), "101")
 		self.assertEqual(site.fingerprint(site.collect(PROP_A)), out["hash"])
+
+	def test_a_value_changed_on_the_way_undoes_the_move(self):
+		package, insert = self.package(), site._insert
+
+		def spoil(dt, rows):
+			insert(dt, [{**r, "room_number": "110"} for r in rows] if dt == "Room" else rows)
+		with patch.object(site, "what_is_here", return_value=[]), patch.object(site, "set_kind") as marked, \
+		     patch.object(site, "_insert", spoil):
+			with self.assertRaisesRegex(frappe.ValidationError, f"Room {self.room}: room_number"):
+				site.import_setup(package)
+		marked.assert_not_called()
 
 	def test_a_changed_package_is_refused(self):
 		def cheaper(p):
