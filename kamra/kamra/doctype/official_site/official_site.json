@@ -9,7 +9,22 @@
   "marked_by",
   "setup_property",
   "setup_hash",
-  "archive_checks"
+  "archive_checks",
+  "training_site",
+  "training_state",
+  "wafy_code",
+  "start_no",
+  "start_night",
+  "first_number",
+  "trial_nights",
+  "opened_at",
+  "opened_by",
+  "start_sha256",
+  "start_file",
+  "cancelled_at",
+  "cancelled_by",
+  "cancel_reason",
+  "certificate"
  ],
  "fields": [
   {
@@ -17,7 +32,7 @@
    "fieldname": "kind",
    "fieldtype": "Select",
    "label": "Kind of site",
-   "options": "\nTraining\nPreparing\nOfficial\nArchive",
+   "options": "\nTraining\nPreparing\nOfficial\nArchive\nCancelled",
    "read_only": 1
   },
   {
@@ -48,6 +63,96 @@
    "fieldname": "archive_checks",
    "fieldtype": "Long Text",
    "label": "Counts and checksums when it was archived",
+   "read_only": 1
+  },
+  {
+   "fieldname": "training_site",
+   "fieldtype": "Data",
+   "label": "Training site beside it",
+   "read_only": 1
+  },
+  {
+   "fieldname": "training_state",
+   "fieldtype": "Data",
+   "label": "What became of the training site",
+   "read_only": 1
+  },
+  {
+   "fieldname": "wafy_code",
+   "fieldtype": "Data",
+   "label": "WAFY's short code",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_no",
+   "fieldtype": "Data",
+   "label": "Start",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_night",
+   "fieldtype": "Date",
+   "label": "Start night",
+   "read_only": 1
+  },
+  {
+   "fieldname": "first_number",
+   "fieldtype": "Data",
+   "label": "First daily's number",
+   "read_only": 1
+  },
+  {
+   "fieldname": "trial_nights",
+   "fieldtype": "Int",
+   "label": "Trial nights in WAFY",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_at",
+   "fieldtype": "Datetime",
+   "label": "Opened at",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_by",
+   "fieldtype": "Data",
+   "label": "Opened by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_sha256",
+   "fieldtype": "Data",
+   "label": "Fingerprint of the start file",
+   "read_only": 1
+  },
+  {
+   "fieldname": "start_file",
+   "fieldtype": "Long Text",
+   "label": "Start file",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_at",
+   "fieldtype": "Datetime",
+   "label": "Cancelled at",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancelled_by",
+   "fieldtype": "Data",
+   "label": "Cancelled by",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cancel_reason",
+   "fieldtype": "Small Text",
+   "label": "Why it was cancelled",
+   "read_only": 1
+  },
+  {
+   "fieldname": "certificate",
+   "fieldtype": "Long Text",
+   "label": "Certificate of no operation",
    "read_only": 1
   }
  ],

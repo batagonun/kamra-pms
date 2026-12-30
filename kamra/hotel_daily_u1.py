@@ -663,8 +663,8 @@ def files(name: str) -> dict:
 def uses_u1(property: str) -> bool:
 	"""Whether the hotel issues the daily in spec 05 (U1). A hotel issues one
 	version a day, never both (spec 05.1, 18)."""
-	from kamra.settings import get_setting
-	return str(get_setting(property, "daily_version") or "04").strip() == "05"
+	from kamra.hotel_daily import _version
+	return _version(property) == "05"
 
 
 def fname(doc, ext: str) -> str:

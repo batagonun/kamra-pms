@@ -26,7 +26,7 @@ from kamra import hotel_daily_u2 as u2
 from kamra.deposit import REFUND_REASON
 from kamra.folio import open_folio
 from kamra.golive import DEPOSIT_REF
-from kamra.settings import clear_cache, save_settings, write_kv
+from kamra.settings import clear_cache, write_kv
 from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room
 from kamra.tests.test_hotel_daily import NIGHT_AUDITOR
 from kamra.tests.test_hotel_daily_u import UnifiedDailyFixtures
@@ -133,8 +133,10 @@ class NumberTestCase(U2Fixtures):
 			with self.assertRaises(frappe.ValidationError, msg=bad):
 				self.start(bad)
 
-	def test_a_hotel_with_no_start_record_takes_no_06_daily(self):
-		with self.assertRaisesRegex(frappe.ValidationError, "start record"):
+	def test_the_official_site_takes_no_daily_without_its_start(self):
+		from kamra import official_site as site
+		with patch.object(site, "kind", return_value=site.OFFICIAL), \
+		     self.assertRaisesRegex(frappe.ValidationError, "start record"):
 			self.take()
 
 	def test_a_hotel_with_earlier_dailies_starts_after_its_last_number_and_night(self):
@@ -167,6 +169,26 @@ class NumberTestCase(U2Fixtures):
 		with self.assertRaises(frappe.ValidationError):
 			frappe.delete_doc("Hotel Daily Numbering", rec.name)
 
+	def test_a_real_site_issues_06_alone_whatever_was_set_before(self):
+		from kamra.settings import SETTINGS
+		self.assertNotIn("daily_version", SETTINGS)
+		write_kv(self.prop, "daily_version", "05")
+		clear_cache()
+		self.assertEqual(hd._version(self.prop), "05")  # this developer's site, for the tests of the old code
+		frappe.flags.site_kind_in_tests = True
+		self.addCleanup(frappe.flags.pop, "site_kind_in_tests", None)
+		self.assertEqual(hd._version(self.prop), "06")
+
+	def test_a_training_site_starts_counting_by_itself_after_its_older_dailies(self):
+		write_kv(self.prop, "daily_version", "05")
+		clear_cache()
+		self.take(add_days(self.d, -2))
+		write_kv(self.prop, "daily_version", "06")
+		clear_cache()
+		name = self.take(self.d)
+		self.assertEqual(frappe.db.get_value("Hotel Daily", name, ["daily_no", "spec_rev"]), (2, "06.0"))
+		self.assertEqual(frappe.db.get_value("Hotel Daily Numbering", self.prop, "source_ref"), "TRIAL")
+
 	def test_05_still_counts_from_its_highest_number(self):
 		write_kv(self.prop, "daily_version", "05")
 		clear_cache()
@@ -174,95 +196,49 @@ class NumberTestCase(U2Fixtures):
 		self.assertEqual([frappe.db.get_value("Hotel Daily", n, "daily_no") for n in (a, b)], [1, 2])
 
 
-# ------------------------------------------------------------ switching a hotel on
+# ------------------------------------------------------------ whether a hotel is ready
 
-class SwitchTestCase(U2Fixtures):
+class ReadyTestCase(U2Fixtures):
 	def setUp(self):
 		super().setUp()
 		write_kv(self.prop, "daily_version", "05")
 		clear_cache()
 
-	def switch(self, v="06"):
-		return save_settings(self.prop, "pricing_policy", {"daily_version": v})
-
-	def test_no_hotel_is_on_06_unless_it_is_switched_on(self):
-		from kamra.settings import SETTINGS, get_setting
-		self.assertEqual(SETTINGS["daily_version"][1].default, "04")
-		write_kv(self.prop, "daily_version", None)
-		clear_cache()
-		self.assertNotEqual(get_setting(self.prop, "daily_version"), "06")
-
-	def test_the_switch_needs_the_start_record(self):
-		with self.assertRaisesRegex(frappe.ValidationError, "start record"):
-			self.switch()
-		self.start()
-		self.switch()
-		from kamra.settings import get_setting
-		self.assertEqual(get_setting(self.prop, "daily_version"), "06")
-
-	def test_the_switch_needs_a_hotel_code_the_code_can_carry(self):
+	def test_it_needs_a_hotel_code_the_code_can_carry(self):
 		self.start()
 		for bad in ("", "H", "H00123", "h001", "ف1"):
 			write_kv(self.prop, "central_property_code", bad)
 			clear_cache()
 			self.assertTrue(u2.readiness(self.prop)["errors"], bad)
 
-	def test_the_switch_needs_every_room_code_acceptable_and_warns_of_codes_alike(self):
+	def test_it_needs_every_room_code_acceptable_and_warns_of_codes_alike(self):
 		self.start()
 		make_room(self.prop, self.rt, "101")
 		make_room(self.prop, self.rt, "0101")
 		r = u2.readiness(self.prop)
 		self.assertEqual(r["errors"], [])
 		self.assertIn("0101", " ".join(r["warnings"]))
-		small = make_room(self.prop, self.rt, "102a")  # not on 06 yet, so it was taken
+		small = make_room(self.prop, self.rt, "102a")  # a room from before the rule
 		self.assertIn("102a", " ".join(u2.readiness(self.prop)["errors"]))
-		with self.assertRaisesRegex(frappe.ValidationError, "102a"):
-			self.switch()
 		frappe.delete_doc("Room", small, force=True)
 		make_room(self.prop, self.rt, "غرفة 5")
-		with self.assertRaisesRegex(frappe.ValidationError, "غرفة 5"):
-			self.switch()
+		self.assertIn("غرفة 5", " ".join(u2.readiness(self.prop)["errors"]))
 
-	def test_the_switch_needs_every_room_type_on_one_of_the_five_rows(self):
+	def test_it_needs_every_room_type_on_one_of_the_five_rows(self):
 		self.start()
 		frappe.db.set_value("Room Type", self.rt, "central_code", "STD")
 		make_room(self.prop, self.rt, "101")
 		frappe.defaults.set_global_default("kamra_wafy_std:STD", "")
 		self.assertIn("DBL", " ".join(u2.readiness(self.prop)["errors"]))
 
-	def test_the_switch_looks_again_at_the_numbers_issued_since_the_start_was_recorded(self):
-		self.take(add_days(self.d, -3))
-		self.start(2, self.d)
-		self.take(add_days(self.d, -2))  # still in 05: it took number 2 itself
-		self.assertIn("2", " ".join(u2.readiness(self.prop)["errors"]))
-		with self.assertRaises(frappe.ValidationError):
-			self.switch()
-
-	def test_a_night_before_the_start_stays_in_the_form_before_and_never_reaches_the_start_number(self):
-		self.take(add_days(self.d, -4))
-		self.start(3, self.d)
-		self.switch()
-		early = self.take(add_days(self.d, -3))
-		self.assertEqual(frappe.db.get_value("Hotel Daily", early, ["daily_no", "spec_rev"]), (2, hd.SPEC_REV))
-		self.assertEqual(hd._version_of(frappe.get_doc("Hotel Daily", early)), "05")
-		with self.assertRaisesRegex(frappe.ValidationError, "start number"):
-			self.take(add_days(self.d, -2))  # its number would be 3, which is the start's
-		first = self.take(self.d)
-		self.assertEqual(frappe.db.get_value("Hotel Daily", first, ["daily_no", "spec_rev"]), (3, "06.0"))
-
-	def test_a_hotel_that_issued_06_does_not_go_back(self):
-		self.start()
-		self.switch()
-		self.take()
-		with self.assertRaisesRegex(frappe.ValidationError, "06"):
-			self.switch("05")
-
-	def test_dailies_taken_before_the_switch_stay_in_their_own_form(self):
+	def test_dailies_taken_before_06_stay_in_their_own_form(self):
 		old = self.take(add_days(self.d, -2))
 		self.approve(old)
 		before = u1.files(old)
 		self.start(2, add_days(self.d, -1))
-		self.switch()
+		frappe.flags.site_kind_in_tests = True  # as on a real site
+		self.addCleanup(frappe.flags.pop, "site_kind_in_tests", None)
+		self.assertEqual(hd._version_of(frappe.get_doc("Hotel Daily", old)), "05")
 		f = hd.daily_xlsx(old)
 		self.assertTrue(f["fname"].startswith("WAFY05_U1_"))
 		after = u1.files(old)
@@ -598,7 +574,7 @@ class AnnexTestCase(U2Fixtures):
 		self.assertRegex(f["qr"], r"\.R0\.X1\.[0-9A-F]{24}$")
 		self.assertTrue(f["printed"]["NOTES"][0].startswith("• أرقام غير مطبوعة: 1"))
 		self.assertEqual(f["lists"]["OOO"], [str(n) for n in range(101, 108)])  # whole, the printed ones too
-		self.assertRegex(f["annex_qr"], r"^W6\.K2\.TR11\.\d{6}\.\d{6}\.R0\.N7\.[0-9A-F]{24}$")
+		self.assertRegex(f["annex_qr"], r"^T6\.K2\.TR11\.\d{6}\.\d{6}\.R0\.N7\.[0-9A-F]{24}$")
 		self.assertEqual(f["annex_qr"].split(".")[2:6], f["qr"].split(".")[2:6])  # the same night and revision
 		self.assertTrue(f["annex_pdf"].startswith(b"%PDF"))
 		self.assertEqual(len(re.findall(rb"/Type\s*/Page[^s]", f["pdf"])), 1)
@@ -631,7 +607,7 @@ class AnnexTestCase(U2Fixtures):
 	def test_every_page_of_the_list_repeats_the_head_the_count_and_its_number(self):
 		full = [f"{n}" for n in range(1, 121)]
 		ids = {"ID.HOTEL": ("TR11", "code"), "ID.BUSINESS_DATE": ("2026-12-28", "date"), "ID.DAILY_NO": ("000028", "code"),
-		       "ID.REVISION": (0, "int"), "ID.UNPRINTED": (114, "int")}
+		       "ID.REVISION": (0, "int"), "ID.UNPRINTED": (114, "int"), "ID.START": ("TRIAL", "code")}
 		h = u2.annex_html(self.lists(OOO=full), ids, "فندق تجربة", None)
 		n = len(u2.annex_pages(self.lists(OOO=full)))
 		self.assertGreater(n, 1)
@@ -704,7 +680,7 @@ class FilesTestCase(U2Fixtures):
 		self.assertEqual(str(ws["AT4"].value)[:10], str(self.d))
 		self.assertEqual(ws["AT4"].number_format, "dd/mm/yyyy")
 		self.assertEqual(ws["G39"].value, "103")
-		self.assertIsNone(ws["B1"].value)  # the trial label is off unless asked for
+		self.assertEqual(ws["B1"].value, u2.TRIAL_NOTE)
 		self.assertEqual(len(ws._images), 2)  # the logo and the code
 		# as a reader of the file does it, from the sheets alone
 		ids = {k: None if v is None else str(v) for k, v in wb["_id"].iter_rows(min_row=2, values_only=True)}
@@ -720,7 +696,7 @@ class FilesTestCase(U2Fixtures):
 			every[fid] = x
 			if kind in ("int", "money", "code", "date", "rooms", "pct"):
 				p[fid] = x
-		for k in ("ID.LAYOUT", "ID.DAILY_NO", "ID.HOTEL", "ID.BUSINESS_DATE", "ID.REVISION", "ID.UNPRINTED"):
+		for k in ("ID.LAYOUT", "ID.DAILY_NO", "ID.HOTEL", "ID.BUSINESS_DATE", "ID.REVISION", "ID.UNPRINTED", "ID.START"):
 			p[k] = ids[k]
 
 		def sha(o):
@@ -734,11 +710,11 @@ class FilesTestCase(U2Fixtures):
 		every = {k: x for k, x in every.items() if not re.fullmatch(r"VIP\.\d+\.(NAME|POSITION)", k)}
 		self.assertEqual(sha(every), f["hash_d"])
 		self.assertEqual(f["qr"][-24:], f["hash_p"][:24].upper())
-		self.assertRegex(f["qr"], r"^W6\.U2\.TR11\.\d{6}\.000028\.R0\.[0-9A-F]{24}$")
+		self.assertRegex(f["qr"], r"^T6\.U2\.TR11\.\d{6}\.000028\.R0\.[0-9A-F]{24}$")
 
 	def test_the_longest_text_fits_the_code_and_nothing_longer_is_drawn(self):
 		ids = {"ID.HOTEL": ("AB123", "code"), "ID.BUSINESS_DATE": ("2026-12-28", "date"),
-		       "ID.DAILY_NO": ("999999", "code"), "ID.REVISION": (99, "int"), "ID.UNPRINTED": (1600, "int"),
+		       "ID.DAILY_NO": ("999999", "code"), "ID.REVISION": (99, "int"), "ID.UNPRINTED": (1600, "int"), "ID.START": ("GL-0001", "code"),
 		       "ID.HASH_P": ("a" * 64, "code")}
 		text = u2.qr_payload(ids, "1")
 		self.assertLessEqual(len(text), 61)
@@ -756,17 +732,25 @@ class FilesTestCase(U2Fixtures):
 			finally:
 				frappe.defaults.set_global_default("kamra_daily_qr", "1")
 
-	def test_the_trial_label_is_printed_when_asked_for(self):
+	def test_a_trial_daily_says_so_everywhere_and_a_real_one_carries_its_start(self):
+		from kamra import official_site as site
 		self.rooms(1, 101)
 		name = self.approved()
-		self.assertNotIn("رمز QR تجريبي", u2.files(name)["html"])
-		frappe.defaults.set_global_default("kamra_daily_trial", "1")
-		try:
-			f = u2.files(name)
-		finally:
-			frappe.defaults.set_global_default("kamra_daily_trial", "0")
-		self.assertIn("رمز QR تجريبي", f["html"])
-		self.assertEqual(load_workbook(io.BytesIO(f["xlsx"])).worksheets[0]["B1"].value, "رمز QR تجريبي")
+		trial = u2.files(name)
+		with patch.object(site, "kind", return_value=site.OFFICIAL), \
+		     patch.object(frappe.db, "get_single_value", return_value="GL-0001"):
+			real = u2.files(name)
+		self.assertEqual([f["ids"]["ID.START"][0] for f in (trial, real)], ["TRIAL", "GL-0001"])
+		self.assertEqual([f["qr"][:3] for f in (trial, real)], ["T6.", "W6."])
+		self.assertNotEqual(trial["hash_p"], real["hash_p"])
+		self.assertNotEqual(trial["hash_d"], real["hash_d"])
+		self.assertTrue(val(trial["printed"], "NOTES").endswith("• يومية تجريبية"))
+		self.assertTrue(val(real["printed"], "NOTES").endswith("• رقم البدء GL-0001"))
+		self.assertNotIn("تجريبية", real["html"])
+		b1 = [load_workbook(io.BytesIO(f["xlsx"])).worksheets[0]["B1"].value for f in (trial, real)]
+		self.assertEqual(b1, ["يومية تجريبية", None])
+		ids = dict(load_workbook(io.BytesIO(real["xlsx"]))["_id"].iter_rows(values_only=True))
+		self.assertEqual(ids["ID.START"], "GL-0001")
 
 	def test_the_endpoints_give_the_page_the_list_and_the_picture(self):
 		r = self.rooms(8, 101)
@@ -834,7 +818,7 @@ class ApprovalTestCase(U2Fixtures):
 		name = self.take()
 		self.assertNotIn(words, notes(name))  # prepared, not approved: still a draft
 		self.approve(name)
-		self.assertEqual(notes(name), f"• {words}")
+		self.assertEqual(notes(name), f"• {words} • {u2.TRIAL_NOTE}")
 		f = u2.files(name)
 		self.assertIn(words, f["html"])
 		ws = load_workbook(io.BytesIO(f["xlsx"]))["اليومية الفندقية"]
@@ -860,7 +844,7 @@ class ApprovalTestCase(U2Fixtures):
 		for room in r:
 			self.block(room, "Maintenance")
 		name = self.approved()
-		self.assertEqual(u2.files(name)["printed"]["NOTES"][0], f"• أرقام غير مطبوعة: 1 • {u2.CLOSED}")
+		self.assertEqual(u2.files(name)["printed"]["NOTES"][0], f"• أرقام غير مطبوعة: 1 • {u2.CLOSED} • {u2.TRIAL_NOTE}")
 
 	def test_a_list_over_400_stops_the_approval_and_loses_nothing(self):
 		self.rooms(1, 101)

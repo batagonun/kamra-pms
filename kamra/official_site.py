@@ -10,6 +10,8 @@ database and a mistake in a link cannot turn one into the other:
   Preparing  a new site that took the setup. Nothing is sold or posted on it.
   Official   the hotel's own site from its start.
   Archive    the training site after the start: read only, still openable.
+  Cancelled  an official site whose start was undone before anything real was
+             recorded: read only too, and kept.
 
 The setup moves as a package: every doctype of KAMRA is setup or operation
 (kamra.site_tables) and one that is neither stops the move. What arrives is
@@ -31,7 +33,8 @@ from frappe.utils import cint, now_datetime
 from kamra import site_tables as st
 from kamra.authz import require_it_admin
 
-TRAINING, PREPARING, OFFICIAL, ARCHIVE = "Training", "Preparing", "Official", "Archive"
+TRAINING, PREPARING, OFFICIAL, ARCHIVE, CANCELLED = "Training", "Preparing", "Official", "Archive", "Cancelled"
+READ_ONLY = (ARCHIVE, CANCELLED)
 DOCTYPE = "Official Site"
 FORMAT = "KAMRA-SETUP-1"
 NOT_COMPARED = ("modified", "modified_by", "_user_tags", "_comments", "_assign", "_liked_by", "_seen")
@@ -61,6 +64,14 @@ def set_kind(new: str, **values) -> None:
 	log_action("site_kind_changed", DOCTYPE, DOCTYPE, rationale=f"{before or '-'} > {new}")
 
 
+def set_fields(**values) -> None:
+	"""What the go-live steps note about this site, its kind staying as it is."""
+	doc = frappe.get_doc(DOCTYPE)
+	doc.update(values)
+	doc.flags.via_official_site = doc.flags.ignore_permissions = True
+	doc.save()
+
+
 def mark_training() -> None:
 	"""after_install and after_migrate: a site with no kind is a training one.
 	No hotel had gone live when kinds were added."""
@@ -84,15 +95,15 @@ def refuse_outside(what: str) -> None:
 def site_state() -> dict:
 	"""For the strip every screen shows on a site that is not the official one."""
 	k = kind()
-	return {"kind": k, "real": k == OFFICIAL, "read_only": k == ARCHIVE}
+	return {"kind": k, "real": k == OFFICIAL, "read_only": k in READ_ONLY}
 
 
 # ------------------------------------------------------------ hooks
 
 def keep_archive_read_only() -> None:
-	"""before_request: on an archive the database itself refuses a change,
-	whatever screen or endpoint asks for it."""
-	if getattr(frappe.local, "request", None) is None or _tests_running() or kind() != ARCHIVE:
+	"""before_request: on an archive, and on a site whose start was cancelled,
+	the database itself refuses a change, whatever screen or endpoint asks."""
+	if getattr(frappe.local, "request", None) is None or _tests_running() or kind() not in READ_ONLY:
 		return
 	from frappe.app import setup_read_only_mode
 	if frappe.db.transaction_writes:
@@ -110,19 +121,34 @@ def skip_job(method=None, kwargs=None, transaction_type=None) -> None:
 	if _tests_running():
 		return
 	k = kind()
-	if k == ARCHIVE or (k == PREPARING and str(method).startswith("kamra.")):
+	if k in READ_ONLY or (k == PREPARING and str(method).startswith("kamra.")):
 		frappe.local.job = None  # execute_job's cleanup doesn't run past a before_job raise
 		raise JobNotForThisSite(f"{method}: this site is {k}")
 
 
 def hold_before_the_start(doc, method=None) -> None:
-	"""before_insert: a site being prepared takes no operation of the hotel
-	before its start, except what the opening itself brings in."""
-	if doc.doctype not in st.OPERATION or doc.doctype in st.LOGS or doc.flags.via_opening:
+	"""before_insert and before_save: a site being prepared takes no operation
+	of the hotel before its start, except what the opening itself brings in.
+	On the official site each operation holds the kind of the site, shared, to
+	the end of its transaction: a cancellation at the same moment waits for it
+	and finds it, or closes the site first and this is refused."""
+	if doc.doctype not in st.OPERATION or doc.doctype in st.LOGS or _tests_running():
 		return
-	if not _tests_running() and kind() == PREPARING:
+	k = kind()
+	if k == OFFICIAL:
+		try:
+			row = frappe.db.sql("SELECT value FROM `tabSingles` WHERE doctype = %s AND field = 'kind' LOCK IN SHARE MODE", DOCTYPE)
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			# MariaDB ended this one so that the cancellation could go on
+			frappe.db.rollback()
+			frappe.throw(_("The state of this site is being changed at this moment, so this was not recorded. Try again."),
+			             title=_("Not recorded"))
+		k = row[0][0] if row else ""
+	if k == PREPARING and not (doc.flags.via_opening or frappe.flags.opening_entry):
 		frappe.throw(_("The official site has not started yet: nothing is recorded on it before Go Live."),
 		             title=_("Not started"))
+	if k == CANCELLED:
+		frappe.throw(_("The start of this site was cancelled: nothing more is recorded on it."), title=_("Start cancelled"))
 
 
 def hold_email(doc, method=None) -> None:
@@ -326,7 +352,7 @@ def export_setup(property: str) -> str:
 	from kamra.savings import log_action
 	digest = fingerprint(setup)
 	log_action("setup_exported", "Property", property, property, rationale=digest[:16])
-	return json.dumps({"format": FORMAT, "property": property, "versions": _versions(), "hash": digest,
+	return json.dumps({"format": FORMAT, "property": property, "site": frappe.local.site, "versions": _versions(), "hash": digest,
 	                   "made_at": str(now_datetime()), "made_by": frappe.session.user, "setup": setup,
 	                   "content": content}, ensure_ascii=False, default=str)
 
@@ -428,7 +454,8 @@ def import_setup(package: str) -> dict:
 		if fingerprint(now_here) != p["hash"]:
 			frappe.throw(_("What arrived differs from the package: {0}.")
 			             .format("; ".join(differences(setup, now_here)[:20])), title=_("Setup differs"))
-		set_kind(PREPARING, setup_property=p["property"], setup_hash=p["hash"])
+		set_kind(PREPARING, setup_property=p["property"], setup_hash=p["hash"],
+		         training_site=str(p.get("site") or ""))
 	except Exception:
 		for path in written:
 			os.remove(path)
@@ -482,12 +509,12 @@ def _operation_checks() -> dict:
 	return out
 
 
-def make_archive() -> None:
+def make_archive(start: str | None = None) -> None:
 	"""The training site after its hotel started on the official one. Nothing
 	is deleted. Called by the go-live step, never by a button of its own."""
 	if kind() != TRAINING:
 		frappe.throw(_("Only a training site becomes an archive."))
-	set_kind(ARCHIVE, archive_checks=json.dumps(_operation_checks()))
+	set_kind(ARCHIVE, start_no=start, archive_checks=json.dumps(_operation_checks()))
 
 
 @frappe.whitelist()

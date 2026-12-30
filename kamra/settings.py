@@ -122,10 +122,6 @@ MODULES: tuple[Module, ...] = (
 				       "it is approved only as a documented exception."),
 				S("central_property_code", "This hotel's code in WAFY", "text", "",
 				  hint="Like H001. A catalogue from WAFY is received only for this code."),
-				S("daily_version", "Hotel daily form", "select", "04", options=("04", "05", "06"),
-				  hint="04: the daily of layout L1. 05: the approved design of 28 Dec 2026 (layout U1), "
-				       "agreed with WAFY. 06: the design of 29 Dec 2026 (layout U2, draft spec 06.0), only after the "
-				       "hotel's start record and room codes are complete. A hotel issues one form a day, never both."),
 			)),
 			Section("policy", "Policy pricing", "", (
 				S("entitlement_policy_from", "New bookings follow the policy from", "date", "",
@@ -1185,10 +1181,6 @@ def save_settings(property: str, module: str, changes) -> dict:
 		if not owner or owner[0].id != module:
 			frappe.throw(_("{0} isn't a setting on this page.").format(key))
 		clean[key] = _validate(owner[1], val)
-	warnings = []
-	if "daily_version" in clean:
-		from kamra.hotel_daily_u2 import switch
-		warnings = switch(property, before_all.get("daily_version"), clean["daily_version"])
 	# The name is the property's ID (the doctype is named from this field), so
 	# Frappe puts a plain edit back on every save. Rename it instead, last.
 	new_name = clean.pop("property_name", None)

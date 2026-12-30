@@ -57,10 +57,28 @@ def get_context(context):
 	# Inject before the module script so the token is set before the app boots.
 	html = html.replace("</head>", f'<script nonce="{nonce}">{boot}</script></head>', 1)
 	html = _with_meta(html, path)
+	if not booking:
+		html = html.replace("</body>", _site_strip() + "</body>", 1)
 
 	context.spa_html = html
 	context.no_cache = 1
 	return context
+
+
+_STRIP = {"Training": "تدريب: كل ما يُسجل هنا تجريبي", "Preparing": "الموقع الرسمي قيد التجهيز، ولم يبدأ بعد",
+          "Archive": "أرشيف التدريب: للقراءة فقط", "Cancelled": "موقع أُلغيت بدايته: للقراءة فقط"}
+
+
+def _site_strip() -> str:
+	"""A strip over every staff screen of a site that is not the hotel's real
+	one. It comes with the page itself, so no screen can be without it."""
+	from kamra.official_site import _tests_running, kind
+	words = None if _tests_running() else _STRIP.get(kind())
+	if not words:
+		return ""
+	return ('<div id="kamra-site-kind" dir="rtl" role="status" style="position:fixed;inset-inline:0;bottom:0;z-index:2147483000;'
+	        "pointer-events:none;background:#000;color:#fff;text-align:center;font:600 13px/22px 'Noto Sans Arabic',Tahoma,sans-serif"
+	        f'">{words}</div>')
 
 
 # Guest booking pages: GA4 and Meta Pixel load here after consent (lib/tracking.ts).

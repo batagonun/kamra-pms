@@ -1,0 +1,129 @@
+{
+ "about": "The signed files of Go Live, for the tests of both programs. Invented data; the keys were made for this file and thrown away.",
+ "rules": {
+  "content": "signed as it stands, UTF-8, byte for byte",
+  "key": "P-256 public point, X then Y, 64 bytes, base64",
+  "signature": "ECDSA with SHA-256 over content, r then s, 64 bytes, base64",
+  "short_code": "SHA-256 of 'WAFY-KAMRA-KEY-1' and the 64 bytes of the key, first 10 bytes, 16 characters of 0123456789ABCDEFGHJKMNPQRSTVWXYZ, in fours",
+  "directory": "SHA-256 of CODE|TYPE and a line feed for each room, in the order of the codes' bytes"
+ },
+ "directory": {
+  "rooms": [
+   [
+    "0101",
+    "DBL"
+   ],
+   [
+    "101",
+    "DBL"
+   ],
+   [
+    "101A",
+    "SGL"
+   ],
+   [
+    "1204",
+    "STE"
+   ],
+   [
+    "A-12",
+    "FAM"
+   ]
+  ],
+  "sha256": "e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0"
+ },
+ "start_file": {
+  "format": "WAFY-START-1",
+  "code": "EQ3H-M9B3-HW6W-X1E3",
+  "sha256": "4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238",
+  "content": {
+   "start": "GL-0001",
+   "hotel": "TR11",
+   "hotel_name": "فندق تجربة النيل",
+   "start_night": "2027-02-01",
+   "first_number": "000001",
+   "spec": "06.0",
+   "layout": "U2",
+   "decided_by": "admin",
+   "decided_at": "2027-01-28T09:15:00Z",
+   "trial_nights": 14,
+   "rooms": [
+    [
+     "0101",
+     "DBL"
+    ],
+    [
+     "101",
+     "DBL"
+    ],
+    [
+     "101A",
+     "SGL"
+    ],
+    [
+     "1204",
+     "STE"
+    ],
+    [
+     "A-12",
+     "FAM"
+    ]
+   ],
+   "rooms_count": 5,
+   "rooms_sha256": "e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0",
+   "prices_ref": "CAT-2027-01",
+   "night_close": "03:00",
+   "send_due": "10:00",
+   "issued_at": "2027-01-28T09:15:01Z"
+  },
+  "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\", \"signature\": \"ZgD8emfOjgQAQ3uZQMRR6Z9msnCoztydDVUfwreQRJSMMs08qa5jbs0K5Ta5kwxoebDBskEPY+ISrVV/kLUP4g==\"}"
+ },
+ "certificate": {
+  "format": "KAMRA-NO-OPERATION-1",
+  "code": "QA2S-27XG-RV1A-ZW5B",
+  "sha256": "5c7cba02d2162ab1b58a7768120c9a9a41097b6be2cd00b3849504cd358aebbe",
+  "content": {
+   "start": "GL-0001",
+   "hotel": "TR11",
+   "start_night": "2027-02-01",
+   "start_sha256": "4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238",
+   "opened_at": "2027-02-01T05:00:00Z",
+   "checked_at": "2027-02-01T06:30:00Z",
+   "result": "NONE",
+   "first": null,
+   "asked_by": "admin",
+   "reason": "تأجيل البداية"
+  },
+  "file": "{\"format\": \"KAMRA-NO-OPERATION-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"start_sha256\\\":\\\"4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238\\\",\\\"opened_at\\\":\\\"2027-02-01T05:00:00Z\\\",\\\"checked_at\\\":\\\"2027-02-01T06:30:00Z\\\",\\\"result\\\":\\\"NONE\\\",\\\"first\\\":null,\\\"asked_by\\\":\\\"admin\\\",\\\"reason\\\":\\\"تأجيل البداية\\\"}\", \"sha256\": \"5c7cba02d2162ab1b58a7768120c9a9a41097b6be2cd00b3849504cd358aebbe\", \"key\": \"Xoa54RJIae0VUCO8MbImqMY9dq6gibuoAGrW/QK6iO7MSELRx2xYP4R8oPZJOtf8Cy9KaiPMYYg1+kawRSXr1g==\", \"signature\": \"BRWar7sS+d18HU95a+GpR3EAq/3TQhHJfifuwHnAz1LLq42c43HYUik2FIGVJWFqKAiFlhETT6esoIcIQRsuoA==\"}"
+ },
+ "refused": [
+  {
+   "why": "the date changed, the fingerprint worked out again",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-03-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"89e4a90f0e2d275573236e8e5403bae3b5343352e1079f175c242295aa1ecc6c\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\", \"signature\": \"ZgD8emfOjgQAQ3uZQMRR6Z9msnCoztydDVUfwreQRJSMMs08qa5jbs0K5Ta5kwxoebDBskEPY+ISrVV/kLUP4g==\"}"
+  },
+  {
+   "why": "signed by another program",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-03-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"89e4a90f0e2d275573236e8e5403bae3b5343352e1079f175c242295aa1ecc6c\", \"key\": \"o1D1EtunmtgM+ksMS0Do6zYKySThOg15kQpDWn0jIcBc88AqsMjWADmRMCxNoCj/CPJoGgaU19O8rQUONtdjrQ==\", \"signature\": \"WQWA16TUyI/ONpAbZTrmWQWigUYIMRgN6grWUeRi43EuA+kLAG3VM3h+1hkS49ynbvqlyU5jhS0tzEIlxBZgvA==\"}"
+  },
+  {
+   "why": "another program's signature under WAFY's key",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-03-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"89e4a90f0e2d275573236e8e5403bae3b5343352e1079f175c242295aa1ecc6c\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\", \"signature\": \"WQWA16TUyI/ONpAbZTrmWQWigUYIMRgN6grWUeRi43EuA+kLAG3VM3h+1hkS49ynbvqlyU5jhS0tzEIlxBZgvA==\"}"
+  },
+  {
+   "why": "no signature",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\"}"
+  },
+  {
+   "why": "one letter of the content changed",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR12\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\", \"signature\": \"ZgD8emfOjgQAQ3uZQMRR6Z9msnCoztydDVUfwreQRJSMMs08qa5jbs0K5Ta5kwxoebDBskEPY+ISrVV/kLUP4g==\"}"
+  },
+  {
+   "why": "the fingerprint alone changed",
+   "file": "{\"format\": \"WAFY-START-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"hotel_name\\\":\\\"فندق تجربة النيل\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"first_number\\\":\\\"000001\\\",\\\"spec\\\":\\\"06.0\\\",\\\"layout\\\":\\\"U2\\\",\\\"decided_by\\\":\\\"admin\\\",\\\"decided_at\\\":\\\"2027-01-28T09:15:00Z\\\",\\\"trial_nights\\\":14,\\\"rooms\\\":[[\\\"0101\\\",\\\"DBL\\\"],[\\\"101\\\",\\\"DBL\\\"],[\\\"101A\\\",\\\"SGL\\\"],[\\\"1204\\\",\\\"STE\\\"],[\\\"A-12\\\",\\\"FAM\\\"]],\\\"rooms_count\\\":5,\\\"rooms_sha256\\\":\\\"e6b55e573b6e47795e998c9f3040ddcba15c6ee3ed609d81793d5c699b815bb0\\\",\\\"prices_ref\\\":\\\"CAT-2027-01\\\",\\\"night_close\\\":\\\"03:00\\\",\\\"send_due\\\":\\\"10:00\\\",\\\"issued_at\\\":\\\"2027-01-28T09:15:01Z\\\"}\", \"sha256\": \"0000000000000000000000000000000000000000000000000000000000000000\", \"key\": \"hiS4ZphgTeLf2pyTuV396nzkn7K87/SI76LrKXI8PmSdIwa/kkeWm1nPkEFaQcLSiXQZDyBIxrsqzzfrm8eRHg==\", \"signature\": \"ZgD8emfOjgQAQ3uZQMRR6Z9msnCoztydDVUfwreQRJSMMs08qa5jbs0K5Ta5kwxoebDBskEPY+ISrVV/kLUP4g==\"}"
+  },
+  {
+   "why": "KAMRA's certificate in its place",
+   "file": "{\"format\": \"KAMRA-NO-OPERATION-1\", \"content\": \"{\\\"start\\\":\\\"GL-0001\\\",\\\"hotel\\\":\\\"TR11\\\",\\\"start_night\\\":\\\"2027-02-01\\\",\\\"start_sha256\\\":\\\"4d8b783dd34f35e101bfa873ec058961fa1b2de36ae837567c1b352c4767b238\\\",\\\"opened_at\\\":\\\"2027-02-01T05:00:00Z\\\",\\\"checked_at\\\":\\\"2027-02-01T06:30:00Z\\\",\\\"result\\\":\\\"NONE\\\",\\\"first\\\":null,\\\"asked_by\\\":\\\"admin\\\",\\\"reason\\\":\\\"تأجيل البداية\\\"}\", \"sha256\": \"5c7cba02d2162ab1b58a7768120c9a9a41097b6be2cd00b3849504cd358aebbe\", \"key\": \"Xoa54RJIae0VUCO8MbImqMY9dq6gibuoAGrW/QK6iO7MSELRx2xYP4R8oPZJOtf8Cy9KaiPMYYg1+kawRSXr1g==\", \"signature\": \"BRWar7sS+d18HU95a+GpR3EAq/3TQhHJfifuwHnAz1LLq42c43HYUik2FIGVJWFqKAiFlhETT6esoIcIQRsuoA==\"}"
+  }
+ ]
+}

@@ -53,7 +53,7 @@
   [285.46, 543.87, 556.32, 567.94, 0.75],
   [556.32, 543.87, 827.17, 567.94, 0.75]
  ],
- "trial": {"text": "رمز QR تجريبي", "xlsx": "B1:H2", "box": [660, 16, 762, 34], "align": "right", "size": 7, "bold": false},
+ "trial": {"text": "يومية تجريبية", "xlsx": "B1:H2", "box": [660, 16, 762, 34], "align": "right", "size": 7, "bold": false},
  "static": [
   {"text": "غرف", "xlsx": "W7:Y7", "box": [512.2, 89.46, 538.38, 106.45], "align": "center", "size": 7.6, "bold": true, "fill": "F5F5F5", "border": true},
   {"text": "اسم الجهة", "xlsx": "A23:C23", "box": [722.41, 319.08, 827.17, 336.91], "align": "center", "size": 7.8, "bold": true, "fill": "F5F5F5", "border": true},

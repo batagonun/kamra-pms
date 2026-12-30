@@ -114,7 +114,7 @@ def build(out: str = "/tmp/hotel-daily-u2") -> list[str]:
 	from kamra import hotel_daily as hd
 	from kamra import hotel_daily_u2 as u2
 	from kamra.entitlement_categories import seed_categories
-	from kamra.settings import clear_cache, save_settings, write_kv
+	from kamra.settings import clear_cache, write_kv
 	from kamra.tests.audit_fixtures import ensure_user
 	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- a test site's sample build
 	seed_categories()
@@ -124,7 +124,6 @@ def build(out: str = "/tmp/hotel-daily-u2") -> list[str]:
 	for u, first, last in ((auditor, "سامح", "المراجع"), (approver, "هالة", "المديرة"), (rm, "كريم", "الإيرادات")):
 		frappe.db.set_value("User", u, {"first_name": first, "last_name": last, "full_name": f"{first} {last}"})
 	frappe.defaults.set_global_default("kamra_wafy_std:STD", "SGL")
-	frappe.defaults.set_global_default("kamra_daily_trial", "1")  # samples say on the page that the code is on trial
 	os.makedirs(out, exist_ok=True)
 	written = []
 
@@ -138,44 +137,44 @@ def build(out: str = "/tmp/hotel-daily-u2") -> list[str]:
 	def at(moment, fn, *a):
 		with patch.object(hd, "now_datetime", lambda: moment):
 			return fn(*a)
-	try:
-		for code, name, types, start_no, start_night, nights, plan, vip in HOTELS:
-			prop, rooms = base._hotel(code, name, types)
-			write_kv(prop, "daily_version", "04")
-			clear_cache()
-			for ci in nights:
-				with freeze_time(f"{ci} 10:00:00.123456", tick=True):  # the day itself: a booking is not made for a past date
-					if ci == (nights[0] if code == "TR44" else nights[-1]):
-						base._night(prop, rooms, plan, ci)
-					if ci == nights[-1]:
-						_vip(prop, rooms, ci, vip)
-						_special(code, prop, rooms, ci)
-			frappe.get_doc({"doctype": "Hotel Daily Numbering", "property": prop, "start_no": start_no,
-			                "start_night": start_night, "source_ref": "بيانات اصطناعية"}).insert(ignore_permissions=True)
-			save_settings(prop, "pricing_policy", {"daily_version": "06"})  # through the hotel's own readiness check
-			for ci in nights:
-				from datetime import UTC, datetime
+	for code, name, types, start_no, start_night, nights, plan, vip in HOTELS:
+		prop, rooms = base._hotel(code, name, types)
+		write_kv(prop, "daily_version", "04")
+		clear_cache()
+		for ci in nights:
+			with freeze_time(f"{ci} 10:00:00.123456", tick=True):  # the day itself: a booking is not made for a past date
+				if ci == (nights[0] if code == "TR44" else nights[-1]):
+					base._night(prop, rooms, plan, ci)
+				if ci == nights[-1]:
+					_vip(prop, rooms, ci, vip)
+					_special(code, prop, rooms, ci)
+		frappe.get_doc({"doctype": "Hotel Daily Numbering", "property": prop, "start_no": start_no,
+		                "start_night": start_night, "source_ref": "بيانات اصطناعية"}).insert(ignore_permissions=True)
+		if u2.readiness(prop)["errors"]:
+			raise ValueError(u2.readiness(prop)["errors"])
+		write_kv(prop, "daily_version", "06")
+		clear_cache()
+		for ci in nights:
+			from datetime import UTC, datetime
 
-				from frappe.utils import convert_utc_to_system_timezone, getdate
-				d = getdate(add_days(ci, 1))  # closed 02:30 the next morning in Cairo
-				closed = convert_utc_to_system_timezone(datetime(d.year, d.month, d.day, 0, 30, tzinfo=UTC)).replace(tzinfo=None)
-				daily = at(closed + timedelta(minutes=5), lambda c=closed, n=ci, p=prop: as_(auditor, hd.take_snapshot, p, n,
-				                                                                      closed_at=c))
-				at(closed + timedelta(hours=8), as_, approver, hd.approve_daily, daily)
-				written += _write(out, daily)
-			if code == "TR33":  # a room came back into service: the list is corrected whole
-				doc = frappe.get_doc("Hotel Daily", daily)
-				lists = u2.daily(doc)["lists"]
-				v = hd._unified_of(doc)["values"]
-				t = v[f"SR.OOO.{lists['OOO'][-1]}.STD"][0]
-				fix = at(closed + timedelta(hours=26), as_, auditor, hd.request_correction, daily,
-				         {"SR.OOO": lists["OOO"][:-1], f"RM.OOO.{t}": v[f"RM.OOO.{t}"][0] - 1,
-				          f"RM.VAC.{t}": v[f"RM.VAC.{t}"][0] + 1},
-				         "غرفة عادت للخدمة قبل الإقفال", "DEC-2026-101")
-				at(closed + timedelta(hours=28), as_, approver, hd.approve_daily, fix)
-				written += _write(out, fix)
-	finally:
-		frappe.defaults.set_global_default("kamra_daily_trial", "0")
+			from frappe.utils import convert_utc_to_system_timezone, getdate
+			d = getdate(add_days(ci, 1))  # closed 02:30 the next morning in Cairo
+			closed = convert_utc_to_system_timezone(datetime(d.year, d.month, d.day, 0, 30, tzinfo=UTC)).replace(tzinfo=None)
+			daily = at(closed + timedelta(minutes=5), lambda c=closed, n=ci, p=prop: as_(auditor, hd.take_snapshot, p, n,
+			                                                                      closed_at=c))
+			at(closed + timedelta(hours=8), as_, approver, hd.approve_daily, daily)
+			written += _write(out, daily)
+		if code == "TR33":  # a room came back into service: the list is corrected whole
+			doc = frappe.get_doc("Hotel Daily", daily)
+			lists = u2.daily(doc)["lists"]
+			v = hd._unified_of(doc)["values"]
+			t = v[f"SR.OOO.{lists['OOO'][-1]}.STD"][0]
+			fix = at(closed + timedelta(hours=26), as_, auditor, hd.request_correction, daily,
+			         {"SR.OOO": lists["OOO"][:-1], f"RM.OOO.{t}": v[f"RM.OOO.{t}"][0] - 1,
+			          f"RM.VAC.{t}": v[f"RM.VAC.{t}"][0] + 1},
+			         "غرفة عادت للخدمة قبل الإقفال", "DEC-2026-101")
+			at(closed + timedelta(hours=28), as_, approver, hd.approve_daily, fix)
+			written += _write(out, fix)
 	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a test site's sample build keeps its data
 	with open(f"{out}/sha256.txt", "w") as w:
 		for f in sorted(written):

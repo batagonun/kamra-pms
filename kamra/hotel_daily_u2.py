@@ -2,8 +2,9 @@
 day-use rooms, the VIP blocks and the working code (draft of the spec, second
 edition, approved by Batagonun as the basis for testing; not in force).
 
-A hotel issues it only after it is switched on (daily_version = 06), which
-waits for its start record and its room codes. Everything the draft does not
+It is the one form a hotel issues (decided 30 Dec 2026). A daily of the
+official site carries its start's number, GL-0001, and the code W6; one of any
+other site says it is a trial and carries T6. Everything the draft does not
 name stays as spec 05.2 has it, so the names, the times and the rules of the
 detail sheet come from hotel_daily_u1, which is left as it was.
 
@@ -48,7 +49,8 @@ LISTS = ("OOO", "COMP", "CNB", "DU")
 BOXES = {"OOO": 6, "COMP": 6, "CNB": 6, "DU": 5}
 BOX_CHARS, LIST_MAX, USES_MAX, COUNT_MAX = 5, 400, 99, 9999
 LAST_NO, LAST_REV, VIP_BLOCKS = 999999, 99, 4
-HASH_IDS = (*u1.HASH_IDS, "ID.UNPRINTED")
+HASH_IDS = (*u1.HASH_IDS, "ID.UNPRINTED", "ID.START")
+TRIAL, TRIAL_NOTE, START_NOTE = "TRIAL", "يومية تجريبية", "رقم البدء {0}"
 UNPRINTED = "أرقام غير مطبوعة: {0}"
 VIP_MORE = "كبار زوار غير مطبوعين: {0}"
 VIP_COUNT = "العدد: {0}"
@@ -88,6 +90,26 @@ def number_for(property: str, business_date) -> int:
 	return number
 
 
+def trial_start(property: str, business_date) -> None:
+	"""A training site counts by itself: from its first night, after the last
+	number an older form gave. The real start comes from WAFY's start file
+	(kamra.start) and takes nothing from here."""
+	from kamra.official_site import OFFICIAL, kind
+	if frappe.db.exists("Hotel Daily Numbering", property) or kind() == OFFICIAL:
+		return
+	last = frappe.db.sql("SELECT MAX(daily_no) FROM `tabHotel Daily` WHERE property = %s", property)[0][0]
+	frappe.get_doc({"doctype": "Hotel Daily Numbering", "property": property, "start_no": cint(last) + 1,
+	                "start_night": business_date, "source_ref": TRIAL}).insert(ignore_permissions=True)
+
+
+def site_start() -> str:
+	"""The start every daily of this site carries (06.0, 7): GL-0001 on the
+	hotel's official site, TRIAL on any other."""
+	from kamra.official_site import CANCELLED, DOCTYPE, OFFICIAL, kind
+	real = kind() in (OFFICIAL, CANCELLED)
+	return (frappe.db.get_single_value(DOCTYPE, "start_no") if real else None) or TRIAL
+
+
 # ------------------------------------------------------------ room codes (06.0, 3)
 
 def code_error(code) -> str | None:
@@ -121,10 +143,13 @@ def zeros_twin(code: str, others) -> str | None:
 
 def check_room(room) -> None:
 	"""Refuse a room whose printed code the daily could not carry, or that
-	another room of the hotel has. A hotel not on 06 keeps its numbers as they
-	are; a printed code given by hand is always checked."""
+	another room of the hotel has. A hotel WAFY does not know sends no daily
+	and keeps its numbers as they are; a printed code given by hand is always
+	checked."""
+	from kamra.hotel_daily import _version
 	from kamra.settings import get_setting
-	if not room.daily_code and str(get_setting(room.property, "daily_version") or "") != VERSION:
+	if not room.daily_code and (_version(room.property) != VERSION
+	                            or not get_setting(room.property, "central_property_code")):
 		return
 	code = room.daily_code or room.room_number
 	bad = code_error(code)
@@ -140,27 +165,17 @@ def check_room(room) -> None:
 		                .format(twin, code), title=_("Two room codes alike"), indicator="orange")
 
 
-# ------------------------------------------------------------ switching a hotel on
+# ------------------------------------------------------------ whether a hotel is ready
 
 def readiness(property: str) -> dict:
-	"""What still stops the hotel from issuing 06, and what a person should
-	look at though it does not stop it."""
+	"""What a daily of this hotel could not carry, and what a person should
+	look at though it stops nothing."""
 	from kamra.hotel_daily_u import room_types
 	from kamra.settings import get_setting
-	errors, warnings = [], []
+	errors, warnings, seen = [], [], {}
 	code = str(get_setting(property, "central_property_code") or "")
 	if not HOTEL_CODE.fullmatch(code):
 		errors.append(_("the hotel's code {0} is not 2 to 5 capital letters and digits").format(code or "-"))
-	start = frappe.db.get_value("Hotel Daily Numbering", property, ["start_no", "start_night"], as_dict=True)
-	if not start:
-		errors.append(_("the hotel has no start record for its numbering"))
-	else:  # dailies may have gone out since it was recorded
-		last_no, last_night = frappe.db.sql("""SELECT MAX(daily_no), MAX(business_date) FROM `tabHotel Daily`
-			WHERE property = %s AND IFNULL(spec_rev, '') != %s""", (property, SPEC_REV))[0]
-		if last_no and (cint(last_no) >= cint(start.start_no) or getdate(last_night) >= getdate(start.start_night)):
-			errors.append(_("the start record ({0} on {1}) is not after the last daily ({2} on {3})").format(
-				start.start_no, start.start_night, last_no, last_night))
-	seen = {}
 	for name, c in _rooms(property):
 		bad = code_error(c)
 		if bad:
@@ -172,29 +187,9 @@ def readiness(property: str) -> dict:
 			if twin:
 				warnings.append(_("the codes {0} and {1} differ only in the zeros before the number").format(twin, c))
 		seen[c] = name
-	for t in room_types(property).values():
-		if not t.std:
-			errors.append(_("the room type {0} is on none of the five rows of the page").format(t.local))
+	errors += [_("the room type {0} is on none of the five rows of the page").format(t.local)
+	           for t in room_types(property).values() if not t.std]
 	return {"errors": errors, "warnings": warnings}
-
-
-def switch(property: str, before: str | None, after: str | None) -> list:
-	"""The hotel's form changes: into 06 only when it is ready, and never out
-	of it once a night has its 06 number."""
-	from kamra.settings import write_kv
-	before, after = str(before or "04"), str(after or "04")
-	if before == after:
-		return []
-	if before == VERSION and frappe.db.exists("Hotel Daily", {"property": property, "spec_rev": SPEC_REV}):
-		frappe.throw(_("This hotel already issued dailies in 06, so it does not go back to {0}.").format(after))
-	if after != VERSION:
-		return []
-	ready = readiness(property)
-	if ready["errors"]:
-		frappe.throw(_("The hotel is not ready for 06: {0}.").format("; ".join(ready["errors"][:20])),
-		             title=_("Not ready"))
-	write_kv(property, "daily_version_before_06", before)
-	return ready["warnings"]
 
 
 # ------------------------------------------------------------ VIP (06.0, 9)
@@ -402,7 +397,8 @@ def daily(doc) -> dict:
 	       "ID.REVISION": (int(doc.revision) - 1, "int"),
 	       "ID.CATALOG_REV": (l1.get("ID.CATALOG_REV", (None,))[0], "code"),
 	       "ID.CLOSED_AT": (u1._utc(doc.closed_at), "time"), "ID.PREPARED_AT": (u1._utc(doc.prepared_at), "time"),
-	       "ID.APPROVED_AT": (u1._utc(doc.approved_at), "time"), "ID.ADJ_BASIS": (u1.ADJ_BASIS, "code")}
+	       "ID.APPROVED_AT": (u1._utc(doc.approved_at), "time"), "ID.ADJ_BASIS": (u1.ADJ_BASIS, "code"),
+	       "ID.START": (site_start(), "code")}
 	for k in ("ID.DU_BASIS", "ID.UNMAPPED_TYPES", "ID.OVERFLOW"):
 		if k in v:
 			ids[k] = v.pop(k)
@@ -429,6 +425,8 @@ def daily(doc) -> dict:
 	lines = [UNPRINTED.format(left)] if left else []
 	if night_closed(doc):
 		lines.append(CLOSED)
+	start = ids["ID.START"][0]
+	lines.append(TRIAL_NOTE if start == TRIAL else START_NOTE.format(start))
 	if len(vip) > VIP_BLOCKS:
 		lines.append(VIP_MORE.format(len(vip) - VIP_BLOCKS))
 	if "AP.DU_REVIEW" in l1:
@@ -505,7 +503,8 @@ def checks(values: dict, ids: dict, lists: dict, vip: list | None = None) -> tup
 
 def _head(kind: str, ids: dict) -> str:
 	date = str(ids["ID.BUSINESS_DATE"][0]).replace("-", "")[2:]
-	head = f"W6.{kind}.{ids['ID.HOTEL'][0] or ''}.{date}.{ids['ID.DAILY_NO'][0]}.R{ids['ID.REVISION'][0]}"
+	env = "T6" if ids["ID.START"][0] == TRIAL else "W6"
+	head = f"{env}.{kind}.{ids['ID.HOTEL'][0] or ''}.{date}.{ids['ID.DAILY_NO'][0]}.R{ids['ID.REVISION'][0]}"
 	left = ids.get("ID.UNPRINTED", (0,))[0]
 	return head + (f".X{left}" if kind == "U2" and left else "")
 
@@ -681,7 +680,7 @@ def page_html(printed: dict, qr: str | None = None, trial: bool = False) -> str:
 	if qr:
 		shapes.append(_qr_shape(qr, lay["qr"]["picture"], lay["qr"]["modules"], lay["qr"]["quiet"]))
 	out = ['<div class="pg">', _drawing(shapes, w, h), _logo(lay["logo"]), *out]
-	if trial and qr:
+	if trial:
 		t = lay["trial"]
 		out.append(_text(t["box"], t["text"], t["size"], t["bold"], t["align"]))
 	return _html("".join([*out, "</div>"]), w, h)
@@ -807,7 +806,7 @@ def to_xlsx(printed: dict, detail: dict, ids: dict, catalog: list, lists: dict, 
 			size, _s = _fit(str(cell.value), f["box"], f["size"], "text")
 			cell.font = cell.font.copy(sz=size)
 			cell.alignment = Alignment(horizontal=f["align"], vertical="center", wrap_text=True, readingOrder=2)
-	if trial and qr:
+	if trial:
 		ws["B1"].value = lay["trial"]["text"]
 	if qr:
 		img = XLImage(_qr_png(qr))
@@ -943,7 +942,7 @@ def files(name: str, want: tuple = ("xlsx", "pdf", "png")) -> dict:
 		ids = {k: x for k, x in ids.items() if k not in ("ID.HASH_P", "ID.HASH_D")}
 	more = bool(ids["ID.UNPRINTED"][0])
 	annex_qr = annex_payload(ids, lists) if more else None
-	trial = str(frappe.defaults.get_global_default("kamra_daily_trial") or "0") == "1"
+	trial = d["ids"]["ID.START"][0] == TRIAL
 	page = page_html(printed, qr, trial)
 	hotel_name = printed["ID.HOTEL_NAME"][0]
 	annex = annex_html(lists, ids, hotel_name, annex_qr) if more else None

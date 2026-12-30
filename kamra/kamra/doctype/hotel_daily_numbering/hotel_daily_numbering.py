@@ -19,6 +19,7 @@ class HotelDailyNumbering(Document):
 		before = self.get_doc_before_save()
 		if before and (cint(before.start_no), getdate(before.start_night)) == (self.start_no, self.start_night):
 			return
+		self.refuse_on_the_official_site()
 		self.refuse_if_locked()
 		self.after_the_earlier_dailies()
 		self.recorded_by, self.recorded_at = frappe.session.user, now_datetime()
@@ -28,8 +29,15 @@ class HotelDailyNumbering(Document):
 		renumber_prepared(self.property)
 
 	def on_trash(self):
+		self.refuse_on_the_official_site()
 		if frappe.db.exists("Hotel Daily", {"property": self.property, "spec_rev": "06.0"}):
 			frappe.throw(_("The start record is locked: dailies were counted from it."))
+
+	def refuse_on_the_official_site(self):
+		"""There the start is WAFY's, and only its start file sets it."""
+		from kamra.official_site import OFFICIAL, PREPARING, _tests_running, kind
+		if not self.flags.via_go_live and not _tests_running() and kind() in (OFFICIAL, PREPARING):
+			frappe.throw(_("The start of the real operation comes from WAFY's start file alone."))
 
 	def refuse_if_locked(self):
 		if frappe.db.exists("Hotel Daily", {"property": self.property, "spec_rev": "06.0",

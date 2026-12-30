@@ -600,20 +600,28 @@ def _unified_of(doc) -> dict | None:
 	return json.loads(doc.snapshot or "{}").get("__unified__")
 
 
+def old_forms_open() -> bool:
+	"""04, 05 and the count by the highest number are closed (decided 30 Dec
+	2026: U2 is the one form of the real operation, and none had begun). Their
+	dailies still open. Only a developer's test site issues them, so that the
+	tests which hold their code keep running."""
+	return bool(frappe.conf.get("allow_tests")) and not frappe.flags.site_kind_in_tests
+
+
 def _version(property: str) -> str:
-	"""The form the hotel issues: 04, 05 (layout U1) or 06 (layout U2)."""
-	from kamra.settings import get_setting
-	return str(get_setting(property, "daily_version") or "04").strip()
+	"""The form the hotel issues: 06 (layout U2)."""
+	from kamra.settings import read_kv
+	return str(read_kv(property, "daily_version") or "04").strip() if old_forms_open() else "06"
 
 
 def _version_of(doc) -> str:
-	"""The form of one daily. A daily taken in 06 stays in 06, and one taken
-	before the hotel moved to it stays in the form the hotel had then."""
+	"""The form of one daily. One taken in 04 or 05 stays in the form its hotel
+	had then."""
 	from kamra.settings import read_kv
 	if str(doc.spec_rev or "").startswith("06"):
 		return "06"
-	version = _version(doc.property)
-	return str(read_kv(doc.property, "daily_version_before_06") or "04") if version == "06" else version
+	had = str(read_kv(doc.property, "daily_version") or "04").strip()
+	return str(read_kv(doc.property, "daily_version_before_06") or "04") if had == "06" else had
 
 
 def renumber_prepared(property: str) -> None:
@@ -660,20 +668,15 @@ def take_snapshot(property: str, business_date: str, audit: str | None = None, c
 		return have
 	frappe.db.sql("SELECT name FROM `tabProperty` WHERE name = %s FOR UPDATE", property)
 	spec, spec_rev = "05", SPEC_REV
-	start = None
 	if _version(property) == "06":  # the night's own number, from the hotel's start record (06.0, 1)
 		from kamra.hotel_daily_u2 import SPEC_REV as SPEC_06
-		from kamra.hotel_daily_u2 import number_for
-		start = frappe.db.get_value("Hotel Daily Numbering", property, ["start_no", "start_night"], as_dict=True)
-		if not start or getdate(business_date) >= getdate(start.start_night):
-			spec, spec_rev, no = "06", SPEC_06, number_for(property, business_date)
-	if spec == "05":
+		from kamra.hotel_daily_u2 import number_for, trial_start
+		trial_start(property, business_date)
+		spec, spec_rev, no = "06", SPEC_06, number_for(property, business_date)
+	else:
 		last = frappe.db.sql("""SELECT COALESCE(MAX(daily_no), 0) FROM `tabHotel Daily`
 			WHERE property = %s AND revision = 1 AND IFNULL(spec_rev, '') != '06.0'""", property)[0][0]
 		no = cint(last) + 1
-		if start and no >= cint(start.start_no):  # a night before the start, in the form the hotel had then
-			frappe.throw(_("{0} is before the start of 06, and its number {1} would reach the start number {2}.")
-			             .format(business_date, no, start.start_no))
 	closed = now_datetime()
 	if audit:
 		closed = frappe.db.get_value("Night Audit Run", audit, "modified") or closed

@@ -459,7 +459,8 @@ del _user, _event, _fn, _current
 # a masked guest phone or email saved back keeps the stored one
 doc_events["*"] = {"before_validate": "kamra.guest_contact.keep_hidden_contact",
                    # an official site takes no operation before its start
-                   "before_insert": "kamra.official_site.hold_before_the_start"}
+                   "before_insert": "kamra.official_site.hold_before_the_start",
+                   "before_save": "kamra.official_site.hold_before_the_start"}
 # outside the official site a message reaches the hotel's own people only
 doc_events["Email Queue"] = {"before_insert": "kamra.official_site.hold_email"}
 # a phone signed up for alerts must not stop its user being deleted

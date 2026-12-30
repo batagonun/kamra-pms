@@ -529,3 +529,85 @@ Guests,الضيوف
 Notes,ملاحظات
 Logged on,تاريخ التسجيل
 Turnaways,الطلبات المرفوضة
+Only the system manager does this.,هذه الخطوة لمدير النظام وحده.
+Too many wrong passwords. Try again in ten minutes.,تكرر إدخال كلمة مرور خاطئة. أعد المحاولة بعد عشر دقائق.
+The codes are exchanged on a site being prepared.,يُتبادل الرمزان على موقع قيد التجهيز.
+WAFY's code is 16 letters and digits. Copy it again from WAFY.,رمز وافي 16 حرفًا ورقمًا. انسخه من وافي مرة أخرى.
+This is this site's own code. Type the one WAFY shows.,هذا رمز هذا الموقع نفسه. اكتب الرمز الظاهر في وافي.
+Type WAFY's short code on this site first.,اكتب رمز وافي المختصر على هذا الموقع أولًا.
+The start file does not hold what a start needs. Issue it again from WAFY.,ملف البدء ناقص البيانات. أصدره من وافي مرة أخرى.
+"A hotel starts on its official site, once its setup is there.",يبدأ الفندق على موقعه الرسمي بعد وصول إعداداته إليه.
+There is nothing to do for the training site.,لا إجراء مطلوبًا لموقع التدريب.
+Write why the start is cancelled.,اكتب سبب إلغاء البداية.
+There is no start to cancel on this site.,لا توجد بداية تُلغى على هذا الموقع.
+The password is wrong.,كلمة المرور غير صحيحة.
+Already started,بدأ التشغيل من قبل
+Not ready,غير جاهز
+room {0} is of type {1} here and {2} in WAFY,الغرفة {0} نوعها هنا {1} وفي وافي {2}
+Start file refused,رُفض ملف البدء
+the file is for the hotel {0} and this one is {1},الملف للفندق {0} وهذا الفندق {1}
+the file is for the daily {0} {1} and this site issues {2} {3},الملف لليومية {0} {1} وهذا الموقع يصدر {2} {3}
+the start is on {0} and that day has not come,تاريخ البدء {0} لم يحل بعد
+This site already started with {0}.,بدأ هذا الموقع من قبل برقم البدء {0}.
+The hotel cannot start: {0}.,لا يمكن بدء تشغيل الفندق: {0}.
+The training site is not this hotel's alone: {0}.,موقع التدريب ليس لهذا الفندق وحده: {0}.
+room {0} is in WAFY and not here,الغرفة {0} في وافي وليست هنا
+room {0} is here and not in WAFY,الغرفة {0} هنا وليست في وافي
+this site already started with {0},بدأ هذا الموقع من قبل برقم البدء {0}
+Not sent: this is not the hotel's official site.,لم تُرسل: هذا ليس الموقع الرسمي للفندق.
+The official site has not started yet: nothing is recorded on it before Go Live.,لم يبدأ الموقع الرسمي بعد: لا يُسجل عليه شيء قبل Go Live.
+The start of this site was cancelled: nothing more is recorded on it.,أُلغيت بداية هذا الموقع: لا يُسجل عليه شيء بعد ذلك.
+"The state of this site is being changed at this moment, so this was not recorded. Try again.",حالة هذا الموقع تتغير في هذه اللحظة، فلم تُسجل العملية. أعد المحاولة.
+Not recorded,لم تُسجل
+This is not a setup package of KAMRA.,هذا ليس ملف إعدادات من كامرا.
+The package was changed after it was made.,تغيّر ملف الإعدادات بعد إصداره.
+Only a training site becomes an archive.,لا يتحول إلى أرشيف إلا موقع تدريب.
+Training site,موقع تدريب
+Not started,لم يبدأ التشغيل
+Start cancelled,أُلغيت البداية
+Unknown tables,جداول غير مصنفة
+Fingerprint differs,البصمة مختلفة
+Not a new site,الموقع ليس جديدًا
+{0}: not sent. This is not the hotel's official site.,{0}: لم تُرسل. هذا ليس الموقع الرسمي للفندق.
+{0} is not a file of this site.,{0} ليس من ملفات هذا الموقع.
+missing,ناقص
+extra,زائد
+its lines differ,سطوره مختلفة
+There is no hotel {0} on this site.,لا يوجد فندق {0} على هذا الموقع.
+"Nobody said whether these are setup or operation, so nothing moves: {0}.",جداول لم يُحدد هل هي إعدادات أم تشغيل، فلم يُنقل شيء: {0}.
+This setup points to the training's operation: {0}.,هذه الإعدادات مرتبطة بعمليات تجريبية: {0}.
+The package was made by {0} and this site runs {1}. Both sites need the same version.,صدر الملف من الإصدار {0} وهذا الموقع على {1}. يلزم الإصدار نفسه في الموقعين.
+This site is already {0}.,حالة هذا الموقع بالفعل {0}.
+The official site starts on a new site. This one already has: {0}.,يُجهز الموقع الرسمي على موقع جديد. هذا الموقع به بالفعل: {0}.
+Setup differs,الإعدادات مختلفة
+The file {0} is missing from the disk.,الملف {0} غير موجود على القرص.
+{0} does not move.,{0} لا يُنقل.
+These point to something that did not move: {0}.,بيانات مرتبطة بما لم يُنقل: {0}.
+What arrived differs from the package: {0}.,ما وصل يختلف عن الملف: {0}.
+The file {0} in the package is not whole.,الملف {0} داخل الحزمة غير مكتمل.
+The start record is locked: dailies were counted from it.,سجل البداية مقفل: صدرت يوميات بترقيمه.
+The start of the real operation comes from WAFY's start file alone.,بداية التشغيل الفعلي تأتي من ملف البدء الصادر من وافي وحده.
+The start record is locked: a daily counted from it was approved.,سجل البداية مقفل: اعتُمدت يومية بترقيمه.
+The start number is a whole number from 1 to {0}.,رقم أول يومية عدد صحيح من 1 إلى {0}.
+"The start number comes after {0}, the last number this hotel issued.",رقم أول يومية يأتي بعد {0}، وهو آخر رقم أصدره الفندق.
+"The start night comes after the last night with a daily, {0}.",ليلة البداية تأتي بعد آخر ليلة لها يومية، {0}.
+"A daily was already taken for {0}, before that start night.",صدرت يومية لليلة {0} قبل ليلة البداية هذه.
+The kind of a site changes only through its own go-live steps.,لا تتغير حالة الموقع إلا بخطوات بدء التشغيل الفعلي نفسها.
+{0} has no start record for its dailies. Record the start number and night first.,الفندق {0} ليس له سجل بداية ليومياته. سجّل رقم أول يومية وليلتها أولًا.
+"{0} is before the start of this hotel's numbering, {1}.",{0} قبل بداية ترقيم هذا الفندق، {1}.
+The number of {0} would pass {1}. The central office gives a new start.,رقم {0} يتجاوز {1}. تحدد الإدارة المركزية بداية جديدة.
+a room code is text of 1 to 12 characters,كود الغرفة نص من 1 إلى 12 خانة
+"a room code is 1 to 12 of 0-9, A-Z, - and /, with no spaces or small letters",كود الغرفة من 1 إلى 12 خانة من الأرقام والحروف الإنجليزية الكبيرة والعلامتين - و/، بلا مسافات أو حروف صغيرة
+Two room codes alike,كودا غرفتين متشابهان
+Room {0}: {1}.,الغرفة {0}: {1}.
+The code {0} is already on room {1}.,الكود {0} مسجل بالفعل للغرفة {1}.
+This hotel also has a room {0}. {1} is another room: make sure both are real.,في الفندق أيضًا غرفة {0}، والغرفة {1} غيرها: تأكد أن الاثنتين موجودتان فعلًا.
+the room type {0} is on none of the five rows of the page,نوع الغرفة {0} ليس في أي من الصفوف الخمسة لليومية
+the hotel's code {0} is not 2 to 5 capital letters and digits,كود الفندق {0} ليس من 2 إلى 5 حروف كبيرة وأرقام
+room {0}: {1},الغرفة {0}: {1}
+rooms {0} and {1} have the same code {2},الغرفتان {0} و{1} لهما الكود نفسه {2}
+the codes {0} and {1} differ only in the zeros before the number,الكودان {0} و{1} لا يختلفان إلا في الأصفار التي قبل الرقم
+This is not a start file.,هذا ليس ملف بدء.
+The file is not whole.,الملف غير مكتمل.
+The file was not signed by the WAFY whose code is on this site.,الملف لم يوقعه برنامج وافي المسجل رمزه على هذا الموقع.
+The file was changed after WAFY signed it.,تغيّر الملف بعد أن وقعه وافي.

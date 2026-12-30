@@ -131,6 +131,14 @@ OPERATION = {
 
 LOGS = {"Agent Action Log", "Kamra Notification", "Kamra Notification Read"}
 
+# What a timer writes with nobody at the desk. It does not show that the hotel
+# operated, so it does not stop a start from being cancelled.
+BY_ITSELF = {
+	"Channel ARI Outbox", "Channel ARI State", "Daily KPI Snapshot", "ERPNext Sync Log", "Exchange Rate",
+	"HK Area Sheet", "HK Area Task", "HK Daily Assignment", "HK Section Sheet", "Hotel Daily Numbering",
+	"Housekeeping Task", "Outbound Webhook Delivery", "Print Job",
+}
+
 AGAIN = {
 	"Cashier PIN", "Kamra App", "Kamra Connect Settings", "Kamra Push Subscription", "Kamra Service Account",
 	"MCP OAuth Client", "MCP OAuth Grant", "Official Site",
@@ -161,9 +169,9 @@ CORE_CHILD_AGAIN = {"User Social Login", "User Session Display"}
 # Global defaults by the start of their key. A key of KAMRA's in none of them
 # stops the move too.
 DEFAULTS_SETUP = ("kamra_daily_columns", "kamra_wafy_std:", "kamra_wafy_label:", "kamra_catalog_rev:",
-                  "kamra_disabled_ui_languages")
+                  "kamra_disabled_ui_languages", "kamra_daily_qr")
 DEFAULTS_AGAIN = ("kamra_install_id", "kamra_telemetry_off", "kamra_registration", "kamra_synced_permission_types",
-                  "kamra_demo_rebuilding", "kamra_demo_mode", "kamra_mcp_extra_redirect_uris", "kamra_app_signing_keys",
+                  "kamra_daily_trial", "kamra_demo_rebuilding", "kamra_demo_mode", "kamra_mcp_extra_redirect_uris", "kamra_app_signing_keys",
                   "kamra_trust_unsigned_apps", "kamra_app_catalog_url")
 
 SYSTEM_SETTINGS = ("country", "language", "time_zone", "date_format", "time_format", "number_format",
