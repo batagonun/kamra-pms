@@ -597,6 +597,8 @@ def _summary(items: list, issues: list, digits: int = 2) -> list[dict]:
 	out = []
 	for cat, label in LABELS.items():
 		mine = [i for i in items if i["category"] == cat]
+		if cat in POST and not mine:  # deposits held, tills and supplier bills show only when the file has them
+			continue
 		out.append({
 			"category": cat, "label": label, "count": len(mine),
 			"total": _money(sum(i["amount"] for i in mine), digits),
