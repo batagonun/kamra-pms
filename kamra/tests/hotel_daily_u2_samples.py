@@ -108,7 +108,15 @@ def _write(out, name):
 	return [os.path.basename(stem) + e for e in made]
 
 
-def build(out: str = "/tmp/hotel-daily-u2") -> list[str]:
+def build(out: str = "/tmp/hotel-daily-u2", start: str = "TRIAL") -> list[str]:
+	"""With a start number, as GL-0001, the same nights as each hotel's real
+	dailies, counted from 000001; without one, as a training site's."""
+	from kamra import hotel_daily_u2 as u2
+	with patch.object(u2, "site_start", lambda: start):
+		return _build(out, start != u2.TRIAL)
+
+
+def _build(out: str, real: bool) -> list[str]:
 	from freezegun import freeze_time
 
 	from kamra import hotel_daily as hd
@@ -148,7 +156,7 @@ def build(out: str = "/tmp/hotel-daily-u2") -> list[str]:
 				if ci == nights[-1]:
 					_vip(prop, rooms, ci, vip)
 					_special(code, prop, rooms, ci)
-		frappe.get_doc({"doctype": "Hotel Daily Numbering", "property": prop, "start_no": start_no,
+		frappe.get_doc({"doctype": "Hotel Daily Numbering", "property": prop, "start_no": 1 if real else start_no,
 		                "start_night": start_night, "source_ref": "بيانات اصطناعية"}).insert(ignore_permissions=True)
 		if u2.readiness(prop)["errors"]:
 			raise ValueError(u2.readiness(prop)["errors"])
