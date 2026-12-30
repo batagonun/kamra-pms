@@ -5,6 +5,7 @@ day-use rooms, the VIP blocks, the supplementary list, both codes, and the
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
@@ -23,13 +24,12 @@ from kamra import hotel_daily_u as hu
 from kamra import hotel_daily_u1 as u1
 from kamra import hotel_daily_u2 as u2
 from kamra.settings import clear_cache, save_settings, write_kv
-from kamra.tests.audit_fixtures import ensure_role, ensure_user, make_reservation, make_room
+from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room
 from kamra.tests.test_hotel_daily import NIGHT_AUDITOR
 from kamra.tests.test_hotel_daily_u import UnifiedDailyFixtures
 from kamra.tests.test_teams_groups import APPROVER
 
-DESK06 = "u2.desk@test.local"
-VIP_READER = "u2.vip@test.local"
+DESK06 = "u2.front@test.local"
 
 
 def val(d, key):
@@ -284,6 +284,19 @@ class RoomCodeTestCase(U2Fixtures):
 		self.assertEqual(u2.room_code(room), "101")
 		self.assertEqual(u2.room_code(other.name), "0101")
 
+	def test_a_hotel_of_one_building_needs_no_printed_code(self):
+		"""Batagonun, 30 Dec 2026: no hotel has two buildings today. When one
+		has, the administration's letter goes before the number (A1204)."""
+		r = self.rooms(3, 101)
+		self.start()
+		self.assertEqual([x for x in frappe.get_all("Room", {"property": self.prop}, pluck="daily_code") if x], [])
+		self.assertEqual(u2.readiness(self.prop)["errors"], [])
+		self.block(r[0], "Maintenance")
+		self.assertEqual(u2.files(self.approved())["printed"]["BX.OOO.1"][0], "101")
+		frappe.db.set_value("Room", r[1], "daily_code", "A1204")
+		self.assertEqual(u2.readiness(self.prop)["errors"], [])
+		self.assertEqual(u2.room_code(r[1]), "A1204")
+
 	def test_a_hotel_not_on_06_keeps_its_room_numbers_free(self):
 		write_kv(self.prop, "daily_version", "05")
 		clear_cache()
@@ -357,12 +370,7 @@ class VipTestCase(U2Fixtures):
 	def setUp(self):
 		super().setUp()
 		self.start()
-		ensure_user(DESK06, ["Hotel Admin"])
-		ensure_role("UT VIP Reader")
-		ensure_user(VIP_READER, ["Hotel Admin", "UT VIP Reader"])
-		frappe.permissions.add_permission("Hotel Daily", "UT VIP Reader", 0)
-		frappe.db.set_value("Custom DocPerm", {"parent": "Hotel Daily", "role": "UT VIP Reader"}, "view_vip", 1)
-		frappe.clear_cache(doctype="Hotel Daily")
+		ensure_user(DESK06, ["Front Desk", "Night Auditor"])
 
 	def test_only_residents_of_the_night_are_listed_and_never_counted_twice(self):
 		r = self.rooms(4, 101)
@@ -402,7 +410,7 @@ class VipTestCase(U2Fixtures):
 		self.vip(r[0], "UT Secret Name", "UT Secret Post")
 		self.vip(r[1], "UT Other Name")
 		name = self.approved()
-		full = self.as_user(VIP_READER, u2.files, name)
+		full = self.as_user(APPROVER, u2.files, name)
 		self.assertIn("UT Secret Name", full["html"])
 		self.assertRegex(full["qr"], r"\.[0-9A-F]{24}$")
 		plain = self.as_user(DESK06, u2.files, name)
@@ -415,11 +423,29 @@ class VipTestCase(U2Fixtures):
 		self.as_user(DESK06, hd.daily_pdf, name)
 		with self.assertRaises(frappe.PermissionError):
 			self.as_user(DESK06, hd.daily_xlsx, name)
-		self.assertTrue(self.as_user(VIP_READER, hd.daily_xlsx, name)["content"])
+		self.assertTrue(self.as_user(APPROVER, hd.daily_xlsx, name)["content"])
 
-	def test_the_permission_is_closed_until_someone_gives_it(self):
-		self.assertEqual(frappe.get_all("DocPerm", filters={"parent": "Hotel Daily", "view_vip": 1}), [])
+	def test_only_the_roles_that_approve_the_daily_have_the_permission(self):
+		"""Batagonun, 30 Dec 2026: the VIPs are printed on the daily that goes to
+		the higher management. So who approves it issues it whole; no other role."""
+		self.assertEqual(set(frappe.get_all("DocPerm", filters={"parent": "Hotel Daily", "view_vip": 1}, pluck="role")),
+		                 hd.APPROVERS)
 		self.assertTrue(frappe.db.exists("Permission Type", {"doc_type": "Hotel Daily", "perm_type": "view_vip"}))
+
+	def test_the_approver_issues_the_whole_daily_in_every_form(self):
+		r = self.rooms(1, 101)
+		self.vip(r[0], "UT Secret Name", "UT Secret Post")
+		name = self.approved()
+		f = self.as_user(APPROVER, u2.files, name)
+		for want in ("UT Secret Name", "UT Secret Post"):
+			self.assertIn(want, f["html"])
+		self.assertEqual([f["printed"][f"VIP.1.{k}"][0] for k in ("ROOM", "NAME", "POSITION")],
+		                 ["101", "UT Secret Name", "UT Secret Post"])
+		got = self.as_user(APPROVER, hd.daily_xlsx, name)
+		ws = load_workbook(io.BytesIO(base64.b64decode(got["content"])))["اليومية الفندقية"]
+		self.assertIn("UT Secret Name", [c.value for row in ws.iter_rows() for c in row])
+		self.assertTrue(f["pdf"].startswith(b"%PDF"))
+		self.assertNotIn("UT Secret", f["qr"])
 
 	def test_the_fifth_vip_goes_to_the_detail_and_never_to_the_supplementary_list(self):
 		r = self.rooms(6, 101)
@@ -712,6 +738,42 @@ class ApprovalTestCase(U2Fixtures):
 		good = self.approve(self.take(add_days(self.d, -1)))
 		self.assertEqual(good["warnings"], [])
 
+	def test_the_closing_words_are_printed_on_a_closed_and_approved_night_only(self):
+		"""Batagonun, 30 Dec 2026, on the words the central office looks for."""
+		self.rooms(1, 101)
+		words = "أُقفلت الليلة والبيانات نهائية"
+		notes = lambda n: u2.daily(frappe.get_doc("Hotel Daily", n))["values"]["NOTES"][0] or ""
+		name = self.take()
+		self.assertNotIn(words, notes(name))  # prepared, not approved: still a draft
+		self.approve(name)
+		self.assertEqual(notes(name), f"• {words}")
+		f = u2.files(name)
+		self.assertIn(words, f["html"])
+		ws = load_workbook(io.BytesIO(f["xlsx"]))["اليومية الفندقية"]
+		self.assertIn(words, ws["C42"].value)
+
+	def test_the_closing_words_are_left_out_when_the_audit_closed_before_the_night_ended(self):
+		self.rooms(1, 101)
+		frappe.set_user(NIGHT_AUDITOR)  # nosemgrep: frappe-setuser -- the night auditor's own run
+		name = hd.take_snapshot(self.prop, self.d, closed_at=f"{self.d} 12:00:00")
+		frappe.set_user("Administrator")  # nosemgrep: frappe-setuser -- fixture
+		self.approve(name)
+		self.assertNotIn(u2.CLOSED, u2.files(name)["html"])
+
+	def test_the_closing_words_follow_the_unprinted_count_and_need_both_times(self):
+		doc = frappe._dict(status="Approved", business_date="2026-12-28", closed_at="2026-12-29 04:00:00",
+		                   approved_at="2026-12-29 12:00:00")
+		self.assertTrue(u2.night_closed(doc))
+		for bad in ({"status": "Prepared"}, {"status": "Rejected"}, {"closed_at": None}, {"approved_at": None},
+		            {"closed_at": "2026-12-28 20:00:00"}, {"approved_at": "2026-12-29 03:59:00"}):
+			self.assertFalse(u2.night_closed(frappe._dict(doc, **bad)), bad)
+		self.assertTrue(u2.night_closed(frappe._dict(doc, status="Superseded")))  # an issued copy stays as it went out
+		r = self.rooms(7, 201)
+		for room in r:
+			self.block(room, "Maintenance")
+		name = self.approved()
+		self.assertEqual(u2.files(name)["printed"]["NOTES"][0], f"• أرقام غير مطبوعة: 1 • {u2.CLOSED}")
+
 	def test_a_list_over_400_stops_the_approval_and_loses_nothing(self):
 		self.rooms(1, 101)
 		name = self.take()
@@ -768,10 +830,9 @@ class CorrectionTestCase(U2Fixtures):
 
 	def test_the_vip_list_is_corrected_whole_by_who_may_see_it_and_the_log_has_the_count(self):
 		change = {"VIP": [{"ROOM": "107", "NAME": "UT New Vip", "POSITION": "UT New Post"}]}
-		with self.assertRaises(frappe.PermissionError):
+		with patch.object(u2, "may_see_vip", lambda *a: False), self.assertRaises(frappe.PermissionError):
 			self.fix(change)
-		with patch.object(u2, "may_see_vip", lambda *a: True):
-			new = self.fix(change)
+		new = self.fix(change)
 		doc = frappe.get_doc("Hotel Daily", new)
 		self.assertEqual(json.loads(doc.vip_list)[0]["ROOM"], "107")
 		self.assertEqual(doc.correction_fields, "VIP")

@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-12-27 21:00:00.000000",
- "modified": "2026-12-29 21:00:00.000000",
+ "modified": "2026-12-30 08:00:00.000000",
  "doctype": "DocType",
  "editable_grid": 0,
  "engine": "InnoDB",
@@ -247,7 +247,7 @@
    "read_only": 1
   },
   {
-   "description": "Names, positions and rooms. Closed to every role until Permission Type view_vip is given.",
+   "description": "Names, positions and rooms. Printed on the daily by the roles that approve it (Permission Type view_vip); other roles see the count.",
    "fieldname": "vip_list",
    "fieldtype": "Long Text",
    "hidden": 1,
@@ -267,12 +267,14 @@
    "create": 1,
    "write": 1,
    "delete": 1,
-   "export": 1
+   "export": 1,
+   "view_vip": 1
   },
   {
    "role": "Hotel Admin",
    "read": 1,
-   "report": 1
+   "report": 1,
+   "view_vip": 1
   },
   {
    "role": "Front Desk",

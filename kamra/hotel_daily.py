@@ -763,7 +763,7 @@ def approve_daily(name: str) -> dict:
 	if version == "06":
 		if str(doc.business_date) >= u1._cairo(at)[:10]:
 			frappe.throw(_("The night of {0} is not over yet.").format(doc.business_date), title=_("Not closed yet"))
-		if not doc.closed_at or u1._cairo(doc.closed_at)[:10] <= str(doc.business_date):
+		if not doc.closed_at or u1._cairo(doc.closed_at)[:10] <= str(doc.business_date):  # as u2.night_closed
 			# the central office does not take this close as proof (06.0, 12.2): two people there declare it
 			warnings.append(_("the audit closed before the night ended, so the central office asks for a closing declaration"))
 	values["AP.PREPARED_ROLE"] = (_role_ar(doc.prepared_role), "text")

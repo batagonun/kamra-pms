@@ -14,8 +14,12 @@ What 06 changes here:
   a box of the page takes five, and whatever the page cannot take goes whole
   to the supplementary list (sections 3 and 5);
 - counts are whole or refused, never rounded or cut (section 4.6);
-- the VIPs' names, positions and rooms open only to Permission Type view_vip;
-  everyone else gets their count (section 9);
+- the VIPs' names, positions and rooms are printed on the daily that goes to
+  the higher management (Batagonun, 30 Dec 2026), so the roles that approve it
+  hold Permission Type view_vip and issue it whole; any other role gets their
+  count (section 9);
+- an approved daily of a night that really closed says so in its notes, in the
+  words the central office looks for (section 12.3);
 - the code carries the identity, how many numbers are not on the page, and 24
   of the fingerprint (section 6). Neither the code nor the date says the night
   was closed: that is ID.CLOSED_AT inside a sound file (section 12)."""
@@ -31,7 +35,7 @@ import re
 
 import frappe
 from frappe import _
-from frappe.utils import cint, getdate
+from frappe.utils import cint, get_datetime, getdate
 
 from kamra import hotel_daily_u1 as u1
 from kamra.hotel_daily_u1 import G1, LAYOUT_DIR, layout
@@ -47,6 +51,7 @@ HASH_IDS = (*u1.HASH_IDS, "ID.UNPRINTED")
 UNPRINTED = "أرقام غير مطبوعة: {0}"
 VIP_MORE = "كبار زوار غير مطبوعين: {0}"
 VIP_COUNT = "العدد: {0}"
+CLOSED = "أُقفلت الليلة والبيانات نهائية"
 ANNEX = "كشف أرقام الغرف"
 ANNEX_HEAD = ("م", "خارج الخدمة OOO", "المجانية COMP", "المعفاة CNB", "استخدام نهاري DU", "مرات استخدام DU")
 ANNEX_NOTE = "القوائم كاملة، ومنها المطبوع في الصفحة. تحل محل مربعات الصفحة ولا تُجمع عليها. رقم واحد في كل خانة"
@@ -326,6 +331,17 @@ def annex_pages(lists: dict, rows: int = ANNEX_ROWS) -> list:
 
 # ------------------------------------------------------------ the daily
 
+def night_closed(doc) -> bool:
+	"""Whether the daily may say its night is closed and its figures final: it
+	is approved, and the night audit closed the date after the night ended in
+	Cairo and not after the approval (06.0, 12.2). A revision that a later one
+	replaced keeps the words, as its copy went out with them."""
+	if doc.status not in ("Approved", "Superseded") or not doc.closed_at or not doc.approved_at:
+		return False
+	return (u1._cairo(doc.closed_at)[:10] > str(doc.business_date)
+	        and get_datetime(doc.closed_at) <= get_datetime(doc.approved_at))
+
+
 def daily(doc) -> dict:
 	"""The daily's fields in U2 from its snapshot, as hotel_daily_u1.daily
 	gives them for U1: the figures and the names together, the _id keys apart."""
@@ -370,6 +386,8 @@ def daily(doc) -> dict:
 		v[f"VIP.{n}.NAME"] = (x["NAME"], "text")
 		v[f"VIP.{n}.POSITION"] = (x["POSITION"], "text")
 	lines = [UNPRINTED.format(left)] if left else []
+	if night_closed(doc):
+		lines.append(CLOSED)
 	if len(vip) > VIP_BLOCKS:
 		lines.append(VIP_MORE.format(len(vip) - VIP_BLOCKS))
 	own = l1.get("EX.NOTE", (None,))[0]
