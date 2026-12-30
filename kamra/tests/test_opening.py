@@ -254,3 +254,12 @@ class TestTheFirstDay(OpeningCase):
 		with opening.entry(PROP_A):
 			res.save(ignore_permissions=True)
 		self.assertEqual({r.price_status for r in res.night_rates}, {"opening"})
+
+	def test_the_first_night_is_billed_at_that_price(self):
+		self.open()
+		from kamra.folio import post_room_night
+		post_room_night(self.stay("OLD-1"), T)
+		from kamra.hotel_daily_u import extract
+		v = {k: x[0] for k, x in extract(PROP_A, T, spec="06").items() if not k.startswith("__")}
+		# 4,000 for four nights with breakfast for two at 50 each
+		self.assertEqual((v["REV.HOTEL_GROSS"], v["REV.HOTEL_EX_FB"]), (100000, 90000))
