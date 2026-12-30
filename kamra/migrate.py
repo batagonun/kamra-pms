@@ -55,6 +55,11 @@ SYNONYMS = {
 	                   "confirmation number"],
 	# in-house guests need their room to check in
 	"room": ["room", "room no", "room number"],
+	# what the hotel daily counts a stay under (kamra.opening)
+	"guest_category": ["guest category", "guest category code",
+	                   "entitlement category", "guest class"],
+	"meal_plan": ["meal plan", "meal plan code", "board", "board basis"],
+	"company": ["company", "company name", "corporate", "contract party"],
 }
 REQUIRED = ("guest_name", "room_type", "check_in", "check_out")
 
@@ -210,6 +215,7 @@ def _normalize(property: str, csv_text: str, preset: str):
 		[r.get(mapping.get("check_in", ""), "") for r in raw]))
 	resolve, available = _room_type_resolver(property)
 	room_of = _room_resolver(property)
+	from kamra.opening import stay_terms
 
 	rows, issues = [], []
 	if missing:
@@ -254,6 +260,12 @@ def _normalize(property: str, csv_text: str, preset: str):
 			               "error": "; ".join(problems)})
 			continue
 		amount = re.sub(r"[^0-9.]", "", get("amount_after_tax") or "")
+		more, wrong = stay_terms(
+			property, get("guest_category"), get("meal_plan"), get("company"),
+			amount, live=status not in HISTORY)
+		if wrong:
+			issues.append({"row": i, "guest": guest, "error": "; ".join(wrong)})
+			continue
 		rows.append({
 			"guest_name": guest.strip(),
 			"phone": get("phone").strip() or None,
@@ -266,7 +278,7 @@ def _normalize(property: str, csv_text: str, preset: str):
 			"status": status,
 			"channel": get("channel").strip() or None,
 			"reservation_no": get("reservation_no").strip() or None,
-			"room": room,
+			"room": room, **more,
 		})
 	return headers, mapping, rows, issues, dayfirst
 
@@ -300,10 +312,12 @@ def preview_import(property: str, csv_text: str, preset: str = "auto"):
 def run_import(property: str, csv_text: str, preset: str = "auto"):
 	"""Import the file (see _run_import). Migrated stays are not new
 	business, so they never reach outbound webhook subscribers."""
+	from kamra.opening import entry
 	was_muted = frappe.flags.kamra_mute_webhooks
 	frappe.flags.kamra_mute_webhooks = True
 	try:
-		return _run_import(property, csv_text, preset)
+		with entry(property):
+			return _run_import(property, csv_text, preset)
 	finally:
 		frappe.flags.kamra_mute_webhooks = was_muted
 
@@ -321,6 +335,7 @@ def _run_import(property: str, csv_text: str, preset: str = "auto"):
 	by the old system and arrive as an opening balance (kamra.golive), so
 	check-in posts no one-time fees and checkout bills only Kamra's nights."""
 	from kamra.api import _find_or_create_guest
+	from kamra.opening import price_as_sold
 	_headers, _mapping, rows, issues, _dayfirst = _normalize(
 		property, csv_text, preset)
 
@@ -353,9 +368,14 @@ def _run_import(property: str, csv_text: str, preset: str = "auto"):
 				"channel": row["channel"],
 				"idempotency_key": key,
 				"auto_price": 0 if row["amount_after_tax"] else 1,
+				"meal_plan": row["meal_plan"],
+				"company": row["company"],
+				"booking_type": "Corporate" if row["company"] else None,
 			})
 			if row["amount_after_tax"]:
 				doc.amount_after_tax = row["amount_after_tax"]
+			if row["guest_category"]:
+				price_as_sold(doc, row["guest_category"])
 			if row["status"] in HISTORY:
 				# a past stay is a record, not a live booking: skip live
 				# validation (overbooking guard, blacklist) and stamp the

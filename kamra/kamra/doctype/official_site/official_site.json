@@ -12,6 +12,10 @@
   "archive_checks",
   "training_site",
   "training_state",
+  "opening_choice",
+  "opening_totals",
+  "opening_at",
+  "opening_by",
   "wafy_code",
   "start_no",
   "start_night",
@@ -75,6 +79,31 @@
    "fieldname": "training_state",
    "fieldtype": "Data",
    "label": "What became of the training site",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opening_choice",
+   "fieldtype": "Select",
+   "options": "\nStatement\nNone",
+   "label": "Opening balances",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opening_totals",
+   "fieldtype": "Long Text",
+   "label": "The opening statement's totals",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opening_at",
+   "fieldtype": "Datetime",
+   "label": "Opening settled at",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opening_by",
+   "fieldtype": "Data",
+   "label": "Opening settled by",
    "read_only": 1
   },
   {
@@ -159,7 +188,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-30 09:00:00.000000",
+ "modified": "2026-12-30 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Kamra",
  "name": "Official Site",

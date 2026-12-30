@@ -611,3 +611,24 @@ This is not a start file.,هذا ليس ملف بدء.
 The file is not whole.,الملف غير مكتمل.
 The file was not signed by the WAFY whose code is on this site.,الملف لم يوقعه برنامج وافي المسجل رمزه على هذا الموقع.
 The file was changed after WAFY signed it.,تغيّر الملف بعد أن وقعه وافي.
+Bookings to come,الحجوزات القادمة
+Guests in house and their balances,المقيمون وأرصدتهم
+Deposits on bookings,عربون الحجوزات
+Refundable security deposits,التأمينات المستردة
+Company bills and credits,فواتير الشركات وأرصدتها
+Cash floats,عهدة الصناديق
+Supplier bills,فواتير الموردين
+"Opening balances are entered before Go Live, and this site is {0}.",تُدخل الأرصدة الافتتاحية قبل Go Live، وحالة هذا الموقع {0}.
+Official,رسمي
+Archive,أرشيف
+{0} is not the hotel of this site.,{0} ليس فندق هذا الموقع.
+The total does not cover the meals of the plan for {0} night(s).,إجمالي الإقامة لا يغطي وجبات الخطة لعدد {0} ليلة.
+Type the count and the total of: {0}.,اكتب العدد والمجموع لبند: {0}.
+"the opening balances are not settled: type the statement's totals, or choose that there are none",الأرصدة الافتتاحية لم تُحسم: اكتب مجاميع الكشف، أو اختر أنه لا توجد أرصدة
+you chose no opening balances and KAMRA holds {0}: {1},اخترت أنه لا توجد أرصدة افتتاحية، وفي كامرا {0}: {1}
+{0}: the statement has {1} and KAMRA {2},{0}: العدد في الكشف {1} وفي كامرا {2}
+{0}: the statement's total is {1} and KAMRA's {2},{0}: مجموع الكشف {1} وفي كامرا {2}
+"{0} is in house and has no opening balance: add the row, even at 0",النزيل {0} مقيم وليس له رصيد افتتاحي: أضف سطره ولو بصفر
+"The opening is settled on a site being prepared, before Go Live.",تُحسم الأرصدة الافتتاحية على موقع قيد التجهيز، قبل Go Live.
+Choose the statement or that there are no opening balances.,اختر الكشف أو أنه لا توجد أرصدة افتتاحية.
+"The statement is empty. If there is nothing to open with, choose that there are none.",الكشف فارغ. إذا لم توجد أرصدة، فاختر أنه لا توجد أرصدة افتتاحية.

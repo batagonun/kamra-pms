@@ -25,7 +25,15 @@ button{margin-top:14px;padding:10px 22px;border:1px solid #000;background:#000;c
 <table><tr><th>رمز كامرا</th><td><span class="code" id="ours"></span></td></tr><tr><th>رمز وافي المسجل</th><td><span class="code" id="theirs"></span></td></tr></table>
 <label for="wafy">رمز وافي</label><input id="wafy" class="code" autocomplete="off" maxlength="24"><button id="pair" class="quiet">حفظ الرمز</button></section>
 
-<section id="press" hidden><h2>2. ملف البدء</h2>
+<section id="opening" hidden><h2>2. الأرصدة الافتتاحية</h2>
+<p>من مستندات الفندق الحقيقية فقط، ولا يُنقل شيء من التدريب. تُدخل الملفات من شاشة الإدخال الافتتاحي في كامرا، ثم تُكتب هنا مجاميع الكشف الورقي. لا يفتح الموقع إلا إذا تطابقت بالقرش.</p>
+<table><thead><tr><th>البند</th><th style="width:16%">عدد الكشف</th><th style="width:20%">مجموع الكشف</th><th style="width:26%">المدخل في كامرا</th></tr></thead><tbody id="sheet"></tbody></table>
+<p><b id="settled"></b></p><ul id="open"></ul>
+<button id="statement" class="quiet">حفظ مجاميع الكشف</button> <button id="none" class="quiet">لا توجد أرصدة افتتاحية</button>
+<details style="margin-top:14px"><summary>مسح المدخل وإعادة إدخال كشف مصحح</summary><p>يمسح كل ما أُدخل افتتاحيًا على هذا الموقع قبل بدئه، وتبقى الإعدادات.</p>
+<label for="word3">كلمة سرك</label><input id="word3" type="password" autocomplete="current-password"><button id="over" class="quiet">مسح المدخل</button></details></section>
+
+<section id="press" hidden><h2>3. ملف البدء</h2>
 <label for="file">الملف الذي أصدره وافي</label><input id="file" type="file" accept=".json,application/json">
 <div id="found" hidden><table id="facts"></table><div id="stops" class="box" hidden></div>
 <div id="go" class="box gray" hidden><p><b>بعد الضغط يصبح الفندق فعليًا من التاريخ المذكور، ويختفي الزر نهائيًا، ويتحول موقع التدريب إلى القراءة فقط.</b></p>
@@ -50,20 +58,34 @@ const say = (s, list) => { const b = $('said'); b.textContent = s || ''; if (lis
 const day = s => s ? s.slice(0, 10).split('-').reverse().join('/') : '';
 const rows = (t, list) => { t.replaceChildren(...list.map(([k, v]) => { const r = document.createElement('tr'), a = document.createElement('th'), b = document.createElement('td'); a.textContent = k; b.textContent = v ?? ''; r.append(a, b); return r; })); };
 async function call(name, body) {
-  const r = await fetch('/api/method/kamra.start.' + name, {method: body ? 'POST' : 'GET', headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-Frappe-CSRF-Token': token}, body: body && JSON.stringify(body)});
+  const r = await fetch('/api/method/kamra.' + (name.includes('.') ? name : 'start.' + name), {method: body ? 'POST' : 'GET', headers: {Accept: 'application/json', 'Content-Type': 'application/json', 'X-Frappe-CSRF-Token': token}, body: body && JSON.stringify(body)});
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j.message;
   let why = '';
   try { why = JSON.parse(j._server_messages).map(m => JSON.parse(m).message).join(' '); } catch (e) { /* no message was sent */ }
   throw new Error(why.replace(/<[^>]*>/g, '') || 'لم تتم الخطوة. أعد المحاولة.');
 }
-const doing = async (b, job) => { b.disabled = true; say(''); try { await job(); } catch (e) { say(e.message); } finally { b.disabled = false; $('word').value = $('word2').value = ''; } };
+const doing = async (b, job) => { b.disabled = true; say(''); try { await job(); } catch (e) { say(e.message); } finally { b.disabled = false; $('word').value = $('word2').value = $('word3').value = ''; } };
 const save = (s, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([s], {type: 'application/json'})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+const money = n => Number(n).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 3});
+let boxes = {};
+function opening(o) {
+  boxes = {};
+  const cell = x => { const d = document.createElement('td'); d.append(x); return d; };
+  $('sheet').replaceChildren(...Object.keys(o.labels).map(k => {
+    const r = document.createElement('tr'), h = document.createElement('th'), said = o.declared[k] || {}, here = o.entered[k], c = document.createElement('input'), t = document.createElement('input');
+    h.textContent = o.labels[k]; c.type = t.type = 'number'; c.min = 0; c.value = said.count || ''; t.step = 'any'; t.value = said.count ? said.total ?? '' : ''; c.ariaLabel = o.labels[k] + '، العدد'; t.ariaLabel = o.labels[k] + '، المجموع';
+    boxes[k] = [c, t]; r.append(h, cell(c), cell(here.total === null ? '' : t), cell(here.count + (here.total === null ? '' : '، ' + money(here.total)))); return r;
+  }));
+  $('settled').textContent = o.gaps.length ? 'لم تكتمل الأرصدة الافتتاحية:' : o.choice === 'None' ? 'لا توجد أرصدة افتتاحية.' : 'الكشف مطابق للمدخل في كامرا.';
+  $('open').replaceChildren(...o.gaps.map(g => { const l = document.createElement('li'); l.textContent = g; return l; }));
+}
 async function load() {
   const s = await call('state');
   $('what').textContent = [KIND[s.kind] || s.kind, s.property].filter(Boolean).join('، ');
-  show('training', s.kind === 'Training'); show('codes', s.kind === 'Preparing'); show('press', !!s.can_press); show('started', s.kind === 'Official' || s.kind === 'Cancelled'); show('cancelled', s.kind === 'Cancelled');
+  show('training', s.kind === 'Training'); show('codes', s.kind === 'Preparing'); show('opening', s.kind === 'Preparing'); show('press', !!s.can_press); show('started', s.kind === 'Official' || s.kind === 'Cancelled'); show('cancelled', s.kind === 'Cancelled');
   if (s.kind === 'Training') { const t = document.createElement('table'); rows(t, s.hotels.map(h => [h.name, h.errors.length ? h.errors.slice(0, 12).join('، ') : 'الغرف وأنواعها جاهزة لليومية'])); $('hotels').replaceChildren(t); }
+  if (s.opening) opening(s.opening);
   $('ours').textContent = s.kamra_code || ''; $('theirs').textContent = s.wafy_code || 'لم يُكتب بعد';
   if (s.start) rows($('record'), [['الحالة', s.kind === 'Official' ? 'فعلي منذ ' + day(s.start_night) : 'أُلغيت البداية'], ['رقم البدء', s.start], ['رقم أول يومية', s.first_number], ['ضغط الزر', s.opened_by], ['وقت الفتح', s.opened_at.slice(0, 16)], ['موقع التدريب', TRAINING[s.training] || s.training || 'جارٍ إقفاله']]);
   show('again', ['Official', 'Cancelled'].includes(s.kind) && !['Archived', 'Training again'].includes(s.training)); show('undo', s.kind === 'Official');
@@ -76,6 +98,10 @@ $('file').onchange = e => doing(e.target, async () => {
   const s = $('stops'); s.replaceChildren(); if (x.problems.length) { s.append('لا يمكن البدء قبل تصحيح ما يلي:'); const u = document.createElement('ul'); x.problems.forEach(p => { const l = document.createElement('li'); l.textContent = p; u.append(l); }); s.append(u); }
   show('stops', x.problems.length > 0); show('go', !x.problems.length && !x.already); show('found');
 });
+const settle = async (choice, totals) => { opening(await call('opening.settle', {choice, totals})); show('found', false); $('file').value = ''; };
+$('statement').onclick = e => doing(e.target, () => settle('Statement', Object.fromEntries(Object.entries(boxes).map(([k, [c, t]]) => [k, {count: c.value, total: t.value}]))));
+$('none').onclick = e => doing(e.target, () => settle('None'));
+$('over').onclick = e => doing(e.target, async () => { opening(await call('opening.start_over', {password: $('word3').value})); show('found', false); $('file').value = ''; });
 $('live').onclick = e => doing(e.target, async () => { await call('go_live', {start_file: text, password: $('word').value}); await load(); });
 $('cancel').onclick = e => doing(e.target, async () => {
   const r = await call('cancel_start', {reason: $('why').value, password: $('word2').value});

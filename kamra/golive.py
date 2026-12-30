@@ -14,6 +14,15 @@ Three files, each previewed before anything is written:
               transfer is (ledger.transfer_to_city_ledger).
     Deposit   an advance a future booking has already paid. An Advance
               payment on its folio (Deposit ledger).
+    Security deposit  refundable money the hotel holds for a stay. A
+              Security Deposit payment on its folio (Deposit ledger).
+    Cash float  what a till starts with, by its name in `Till`. The first
+              shift opens on it.
+    Supplier bill  an unpaid bill of a supplier (`Company`), with its number
+              and date. An approved bill in the payables.
+
+They are entered before Go Live (kamra.opening), whose totals are checked
+against the statement's before the button is shown.
 
 Every amount goes through the existing folio / ledger writers - no raw SQL
 writes, no second path. Nothing touches today's till: the money moved in
@@ -47,6 +56,9 @@ from kamra.migrate import (
 
 OPENING_LABEL = "Opening balance b/f from previous system"
 DEPOSIT_REF = "opening-deposit:"
+# inside the prefix above, so every report that leaves an opening deposit out
+# of the day's money leaves this one out too
+SECURITY_REF = DEPOSIT_REF + "held:"
 AR_KEY = "opening-ar:"
 CHANNEL = "Go-live opening balance"
 
@@ -57,7 +69,7 @@ TEMPLATES = {
 		"kamra-bookings.csv",
 		["Reservation No", "Guest Name", "Phone", "Email", "Room Type", "Room",
 		 "Check In", "Check Out", "Adults", "Children", "Total Amount",
-		 "Status", "Source"]),
+		 "Status", "Source", "Guest Category", "Meal Plan", "Company"]),
 	"companies": (
 		"kamra-companies.csv",
 		["Company Name", "Tax ID", "Contact Name", "Contact Phone",
@@ -70,7 +82,7 @@ TEMPLATES = {
 		"kamra-opening-balances.csv",
 		["Type", "Reservation No", "Guest Name", "Room", "Check In",
 		 "Check Out", "Room Type", "Company", "Invoice No", "Invoice Date",
-		 "Amount", "Mode"]),
+		 "Amount", "Mode", "Till"]),
 }
 
 
@@ -320,13 +332,14 @@ OPENING_SYNONYMS = {
 	              "departure date", "check out date"],
 	"room_type": ["room type", "room category"],
 	"company": ["company", "company name", "corporate", "account",
-	            "account name", "bill to"],
+	            "account name", "bill to", "supplier", "vendor"],
 	"invoice_no": ["invoice no", "invoice number", "invoice", "bill no",
 	               "bill number"],
 	"invoice_date": ["invoice date", "bill date", "date"],
 	"amount": ["amount", "balance", "outstanding", "closing balance",
 	           "amount due", "deposit", "deposit amount", "advance"],
 	"mode": ["mode", "payment mode", "paid by", "payment method"],
+	"till": ["till", "till name", "drawer", "cashier terminal"],
 }
 
 TYPES = {
@@ -336,10 +349,18 @@ TYPES = {
 	"accountsreceivable": "ar", "debtor": "ar", "invoice": "ar",
 	"deposit": "deposit", "advance": "deposit", "advancedeposit": "deposit",
 	"depositledger": "deposit",
+	"securitydeposit": "security", "refundabledeposit": "security",
+	"damagedeposit": "security",
+	"cashfloat": "float", "float": "float", "tillfloat": "float",
+	"supplierbill": "vendor", "supplier": "vendor", "vendorbill": "vendor",
+	"vendor": "vendor", "payable": "vendor", "accountspayable": "vendor",
 }
 LABELS = {"in_house": "In-house guest balances",
           "ar": "City ledger (AR) by company",
-          "deposit": "Advance deposits"}
+          "deposit": "Advance deposits",
+          "security": "Refundable security deposits",
+          "float": "Cash float by till",
+          "vendor": "Supplier bills"}
 DEPOSIT_STATUSES = ("Confirmed", "Pending Payment", "Held")
 
 
@@ -421,8 +442,9 @@ def _normalize_opening(property: str, csv_text: str):
 		who = row["guest_name"] or row["company"] or row["reservation_no"] or ""
 		problems = []
 		if not cat:
-			problems.append(f"unknown type '{get('type')}' (use In-house, "
-			                "City ledger or Deposit)")
+			problems.append(f"unknown type '{get('type')}' (use In-house, City "
+			                "ledger, Deposit, Security deposit, Cash float or "
+			                "Supplier bill)")
 		try:
 			amount = _amount(get("amount"))
 		except ValueError as e:
@@ -437,12 +459,13 @@ def _normalize_opening(property: str, csv_text: str):
 		if get("invoice_date") and not row["invoice_date"]:
 			problems.append("unreadable invoice date")
 
-		if not problems and cat in ("in_house", "deposit"):
-			statuses = ("Checked In",) if cat == "in_house" else DEPOSIT_STATUSES
+		if not problems and cat in ("in_house", "deposit", "security"):
+			statuses = {"in_house": ("Checked In",), "deposit": DEPOSIT_STATUSES,
+			            "security": ("Checked In", *DEPOSIT_STATUSES)}[cat]
 			res, err = _find_reservation(property, row, statuses)
 			if err:
 				problems.append(err)
-			if cat == "deposit":
+			if cat in ("deposit", "security"):
 				if amount is not None and amount <= 0:
 					problems.append("a deposit must be positive")
 				mode = get("mode") or "Bank Transfer"
@@ -487,6 +510,14 @@ def _normalize_opening(property: str, csv_text: str):
 					"check_in": row["check_in"], "check_out": row["check_out"],
 					"room_type": row["room_type"], "amount": _money(amount, digits),
 					"key": _ar_key(row), "rows": [i]})
+		elif not problems:
+			item, wrong = (_float_row if cat == "float" else _vendor_row)(
+				property, row, get("till"), _money(amount, digits))
+			problems += wrong
+			if item and any(x["category"] == cat and x["key"] == item["key"] for x in items):
+				problems.append("listed twice")
+			if not problems:
+				items.append({**item, "category": cat, "guest_name": None, "rows": [i]})
 		if problems:
 			issues.append({"row": i, "type": get("type"), "who": who,
 			               "error": "; ".join(problems)})
@@ -495,8 +526,52 @@ def _normalize_opening(property: str, csv_text: str):
 	return headers, mapping, items, issues, dayfirst
 
 
+def _float_row(property: str, _row: dict, till: str, amount: float) -> tuple:
+	"""A till by its name; with one till in the hotel the name may be left out."""
+	tills = frappe.get_all("Cashier Terminal", filters={"property": property, "disabled": 0},
+	                       fields=["name", "terminal_name"])
+	hits = [t for t in tills if till in (t.name, t.terminal_name)] if till else tills
+	if len(hits) != 1:
+		return None, [f"unknown till '{till}'" if till else "name the till"
+		              if tills else "set the till up first"]
+	if amount <= 0:
+		return None, ["a cash float must be positive"]
+	return {"key": hits[0].name, "company": hits[0].terminal_name, "amount": amount}, []
+
+
+def _vendor_row(property: str, row: dict, _till: str, amount: float) -> tuple:
+	vendor = frappe.db.get_value(
+		"Vendor", {"property": property, "vendor_name": row["company"] or ""},
+		["name", "vendor_name", "disabled"], as_dict=True)
+	wrong = []
+	if not vendor or vendor.disabled:
+		wrong.append(f"unknown supplier '{row['company'] or ''}' - add the supplier first")
+	if not row["invoice_no"]:
+		wrong.append("no bill number")
+	if not row["invoice_date"]:
+		wrong.append("no bill date")
+	elif getdate(row["invoice_date"]) > getdate(_business_date(property)):
+		wrong.append("the bill date is after today's business date")
+	if amount <= 0:
+		wrong.append("a supplier bill must be positive")
+	if wrong:
+		return None, wrong
+	return {"key": f"{vendor.name}|{row['invoice_no']}", "vendor": vendor.name, "company": vendor.vendor_name,
+	        "invoice_no": row["invoice_no"], "invoice_date": row["invoice_date"], "amount": amount}, []
+
+
 def _posted(property: str, item: dict) -> bool:
 	"""Is this item in Kamra already? The idempotency check."""
+	if item["category"] == "security":
+		return bool(frappe.db.exists("Folio Payment", {
+			"reference": SECURITY_REF + item["reservation"], "parenttype": "Folio"}))
+	if item["category"] == "float":
+		return _same(frappe.db.get_value("Cashier Terminal", item["key"], "default_float"),
+		             item["amount"], _digits(property))
+	if item["category"] == "vendor":
+		return bool(frappe.db.exists("Vendor Bill", {
+			"property": property, "vendor": item["vendor"], "bill_number": item["invoice_no"],
+			"status": ("!=", "Cancelled")}))
 	if item["category"] == "in_house":
 		return bool(_opening_lines(item["reservation"]))
 	if item["category"] == "deposit":
@@ -600,6 +675,46 @@ def _post_deposit(property: str, item: dict, bd: str):
 	                    update_modified=False)
 
 
+def _post_security(property: str, item: dict, bd: str):
+	"""Refundable money the hotel already holds: a Security Deposit payment on
+	the stay's folio and its record, as collect_deposit leaves them, but not
+	through today's till."""
+	from kamra.deposit import record_collected
+	from kamra.folio import _recalculate, open_folio
+	from kamra.ledger import record_payment_ledger
+	res = frappe.get_doc("Reservation", item["reservation"])
+	doc = frappe.get_doc("Folio", open_folio(res))
+	row = doc.append("payments", {
+		"posting_date": bd,
+		"payment_kind": "Security Deposit",
+		"mode": item["mode"],
+		"amount": item["amount"],
+		"reference": SECURITY_REF + res.name,
+	})
+	_recalculate(doc)
+	doc.save(ignore_permissions=True)
+	record_payment_ledger(doc, row.as_dict())
+	record_collected(res.name, item["amount"], item["mode"])
+
+
+def _post_float(_property: str, item: dict, _bd: str):
+	frappe.db.set_value("Cashier Terminal", item["key"], "default_float", item["amount"])
+
+
+def _post_vendor(property: str, item: dict, _bd: str):
+	"""A supplier's unpaid bill, under its own number and date, so the
+	expense stays in the month before the start."""
+	frappe.get_doc({
+		"doctype": "Vendor Bill", "property": property, "vendor": item["vendor"],
+		"vendor_name": item["company"], "bill_number": item["invoice_no"],
+		"bill_date": item["invoice_date"], "due_date": item["invoice_date"],
+		"expense_category": frappe.db.get_value("Vendor", item["vendor"], "expense_category") or "Other",
+		"description": OPENING_LABEL, "amount": item["amount"], "tax_rate": 0,
+		"status": "Approved", "entered_by": frappe.session.user,
+		"approved_by": frappe.session.user, "approved_on": now_datetime(),
+	}).insert(ignore_permissions=True)
+
+
 def _ar_room_type(property: str, wanted: str | None) -> str:
 	from kamra.migrate import _room_type_resolver
 	resolve, _names = _room_type_resolver(property)
@@ -693,12 +808,21 @@ def _post_ar_credit(property: str, item: dict):
 	                   reference=item["key"])
 
 
+POST = {"security": _post_security, "float": _post_float, "vendor": _post_vendor}
+
+
 @frappe.whitelist(methods=["POST"])
 @require_perm("Property", "go_live")
 def run_opening(property: str, csv_text: str):
 	"""Post the opening balances. Each item is posted once: a re-run of the
 	same file finds it in Kamra and skips it (and says so). Company bills
 	go in before company credits, so a credit settles the oldest bill."""
+	from kamra.opening import entry
+	with entry(property):
+		return _run_opening(property, csv_text)
+
+
+def _run_opening(property: str, csv_text: str):
 	_lock(property)
 	bd = _business_date(property)
 	_h, _m, items, issues, _d = _normalize_opening(property, csv_text)
@@ -706,7 +830,7 @@ def run_opening(property: str, csv_text: str):
 	totals = {c: 0.0 for c in LABELS}
 	already, errors = 0, list(issues)
 	order = sorted(items, key=lambda i: (
-		{"in_house": 0, "deposit": 1, "ar": 2}[i["category"]],
+		list(LABELS).index({"ar": "vendor", "vendor": "ar"}.get(i["category"], i["category"])),
 		i["amount"] < 0))
 	# carried-forward balances are bookkeeping, not new business: the
 	# placeholder stays and opening lines must not reach outbound webhook
@@ -725,6 +849,8 @@ def run_opening(property: str, csv_text: str):
 					_post_in_house(property, it, bd)
 				elif it["category"] == "deposit":
 					_post_deposit(property, it, bd)
+				elif it["category"] in POST:
+					POST[it["category"]](property, it, bd)
 				elif it["amount"] > 0:
 					_post_ar_invoice(property, it, bd)
 				else:
@@ -763,14 +889,28 @@ def _kamra_in_house(property: str) -> dict:
 	return {r.reservation: _money(r.amount, _digits(property)) for r in rows}
 
 
-def _kamra_deposits(property: str) -> dict:
+def _kamra_deposits(property: str, held: bool = False) -> dict:
+	"""reservation -> opening advance; with `held`, its refundable deposit."""
 	rows = frappe.db.sql(
 		"""SELECT f.reservation, SUM(fp.amount) AS amount
 		   FROM `tabFolio Payment` fp JOIN `tabFolio` f ON fp.parent = f.name
 		   WHERE f.property = %s AND fp.reference LIKE %s
+		     AND (fp.payment_kind = 'Security Deposit') = %s
 		   GROUP BY f.reservation""",
-		(property, DEPOSIT_REF + "%"), as_dict=True)
+		(property, DEPOSIT_REF + "%", int(held)), as_dict=True)
 	return {r.reservation: _money(r.amount, _digits(property)) for r in rows}
+
+
+def _kamra_floats(property: str) -> dict:
+	return {t.name: _money(t.default_float, _digits(property)) for t in frappe.get_all(
+		"Cashier Terminal", filters={"property": property, "disabled": 0, "default_float": (">", 0)},
+		fields=["name", "default_float"])}
+
+
+def _kamra_vendor(property: str) -> dict:
+	return {f"{b.vendor}|{b.bill_number}": _money(b.total, _digits(property)) for b in frappe.get_all(
+		"Vendor Bill", filters={"property": property, "status": ("!=", "Cancelled"), "description": OPENING_LABEL},
+		fields=["vendor", "bill_number", "total"])}
 
 
 def _kamra_ar(property: str) -> dict:
@@ -938,6 +1078,14 @@ def reconcile(property: str, opening_csv: str | None = None,
 			"matched": _same(c["file"], c["kamra"], d),
 		} for c in sorted(companies.values(), key=lambda c: c["company"])]
 		categories.append(ar)
+		for cat, there in (("security", _kamra_deposits(property, held=True)),
+		                   ("float", _kamra_floats(property)), ("vendor", _kamra_vendor(property))):
+			mine = {i["reservation"] if cat == "security" else i["key"]: i for i in items if i["category"] == cat}
+			if mine or (there and cat != "float"):  # a hotel's usual float is no opening balance by itself
+				categories.append(_compare(
+					cat, LABELS[cat], {k: i["amount"] for k, i in mine.items()},
+					{k: v for k, v in there.items() if cat != "float" or k in mine},
+					_guest if cat == "security" else lambda k, m=mine: m[k]["company"] if k in m else k, property))
 		if issues:
 			blockers += [f"Opening balances row {i['row']} ({i['who']}): "
 			             f"{i['error']}" for i in issues]

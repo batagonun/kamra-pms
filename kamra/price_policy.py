@@ -80,7 +80,7 @@ def guard(res) -> None:
 	free = (res.get("market_segment") or "") in FREE_SEGMENTS
 	needs = []
 	for r in rows:
-		if r.get("price_status") == "approved_exception":
+		if r.get("price_status") in ("approved_exception", "opening"):  # opening: sold before Go Live (kamra.opening)
 			continue
 		if free or not r.get("rate_plan_version") or r.get("price_status") == "needs_approval":
 			needs.append(r)

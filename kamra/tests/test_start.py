@@ -51,7 +51,7 @@ class StartCase(AuditTestCase):
 		write_kv(PROP_A, "central_property_code", "TR11")
 		clear_cache()
 		site.set_fields(kind=site.PREPARING, setup_property=PROP_A, training_site="no-such-site", wafy_code=None, start_no=None,
-		                start_file=None, start_sha256=None, opened_at=None, certificate=None)
+		                opening_choice="None", opening_totals=None, start_file=None, start_sha256=None, opened_at=None, certificate=None)
 		frappe.set_user(IT)
 		self.pair = start.exchange_codes(signed_file.code_of(WAFY).lower().replace("-", " "))
 
@@ -253,6 +253,7 @@ class TestUndoing(StartCase):
 
 	def opening(self):
 		frappe.flags.opening_entry = True
+		site.set_fields(opening_choice="Statement", opening_totals=json.dumps({"booking": {"count": 1, "total": None}}))
 		try:
 			return make_reservation(PROP_A, self.rt, today(), add_days(today(), 2), guest=make_guest("UT Opening"))
 		finally:
@@ -333,8 +334,9 @@ class TestTheWords(AuditTestCase):
 		app = frappe.get_app_path("kamra")
 		with open(os.path.join(app, "translations", "ar.csv"), encoding="utf-8") as f:
 			known = {r[0] for r in csv.reader(f) if r}
-		said = set(start.WHY.values())
-		for path in ("start.py", "official_site.py"):
+		from kamra import opening
+		said = {*start.WHY.values(), *opening.LABELS.values()}
+		for path in ("start.py", "official_site.py", "opening.py"):
 			with open(os.path.join(app, path), encoding="utf-8") as f:
 				said |= {n.args[0].value for n in ast.walk(ast.parse(f.read())) if isinstance(n, ast.Call)
 				         and getattr(n.func, "id", "") == "_" and isinstance(n.args[0], ast.Constant)}

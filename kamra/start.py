@@ -166,7 +166,8 @@ def _against(c: dict, property: str) -> list[str]:
 			c.get("spec"), c.get("layout"), SPEC_REV, LAYOUT))
 	if _cairo(now_datetime())[:10] < c["start_night"]:
 		bad.append(_("the start is on {0} and that day has not come").format(c["start_night"]))
-	return bad + room_differences(directory(property), c["rooms"]) + readiness(property)["errors"]
+	from kamra.opening import gaps
+	return bad + room_differences(directory(property), c["rooms"]) + readiness(property)["errors"] + gaps(property)
 
 
 def _summary(c: dict, property: str) -> dict:
@@ -216,9 +217,10 @@ def go_live(start_file: str, password: str) -> dict:
 	site.set_kind(site.OFFICIAL, start_no=c["start"], start_night=c["start_night"], first_number=c["first_number"],
 	              start_sha256=digest, start_file=start_file, opened_at=at, opened_by=frappe.session.user,
 	              trial_nights=cint(c.get("trial_nights")))
+	from kamra.opening import record
 	from kamra.savings import log_action
 	log_action("go_live", "Property", property, property,
-	           rationale=f"{c['start']}, {c['start_night']}, {c['first_number']}, {digest[:16]}")
+	           rationale=f"{c['start']}, {c['start_night']}, {c['first_number']}, {digest[:16]}, {record(property)}"[:500])
 	frappe.clear_cache()
 	frappe.db.after_commit.add(close_training)
 	return {**_summary(c, property), "already": False}
@@ -374,5 +376,7 @@ def state() -> dict:
 		out["hotels"] = [{"name": p, **readiness(p)} for p in frappe.get_all("Property", {"disabled": 0}, pluck="name")]
 	if doc.kind == site.PREPARING:
 		out["kamra_code"] = signed_file.code_of(_own_key())
+		from kamra.opening import view
+		out["opening"] = view(doc.setup_property)
 		frappe.db.commit()  # nosemgrep -- a GET that made this site's key on its first look keeps it
 	return out
