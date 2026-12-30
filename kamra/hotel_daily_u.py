@@ -468,8 +468,7 @@ def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED
 	put("PAY.DU", minor(du), "money")
 	if spec == "06":  # 06.0, 4.1: the page prints PAY.DU and the posted value stays beside it
 		return
-	put("REV.DU_PRINTED", minor(g["DU_POSTED"]) if du_basis == "POSTED" else
-	    minor(sum(flt(x.amount) for x in pay if x.du)), "money")
+	put("REV.DU_PRINTED", minor(g["DU_POSTED"]) if du_basis == "POSTED" else minor(du), "money")
 	put("RM.DU_ROOMS", cint(frappe.db.sql(
 		"""SELECT COUNT(*) FROM `tabReservation` WHERE property = %(p)s AND IFNULL(is_day_use, 0) = 1
 		AND status IN ('Checked In', 'Checked Out') AND check_in_date = %(d)s""",

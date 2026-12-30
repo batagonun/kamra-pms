@@ -1232,8 +1232,6 @@ def save_settings(property: str, module: str, changes) -> dict:
 	if "country" in changed or "currency" in changed:
 		frappe.clear_cache()
 	out = {"ok": True, "values": after_all, "changed": list(changed)}
-	if warnings:
-		out["warnings"] = warnings
 	if new_name:
 		out["renamed_to"] = new_name
 	return out
