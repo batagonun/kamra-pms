@@ -81,7 +81,7 @@ def _special(code, prop, rooms, ci):
 		for i, r in enumerate(rooms["STD"][1]):
 			frappe.db.set_value("Room", r, "daily_code", f"A{1000 + i}")
 		out = _free(rooms, "TRPL", 95) + rooms["DBL"][1][33:54]
-		alike = ["101", "0101", "101A", "101a", "B-12/3", "TOWER-1204", "TOWER-1205"]
+		alike = ["101", "0101", "101A", "101B", "B-12/3", "TOWER-1204", "TOWER-1205"]
 		for r, c in zip(out, alike, strict=False):
 			frappe.db.set_value("Room", r, "daily_code", c)
 		for i, r in enumerate(out):

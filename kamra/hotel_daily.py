@@ -734,9 +734,10 @@ def _approver(prepared_by: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 @require_perm("Night Audit Run", "read")
-def approve_daily(name: str) -> dict:
+def approve_daily(name: str, du_reason: str | None = None, du_note: str | None = None) -> dict:
 	"""Approve a prepared daily: its approval and fingerprint are fixed, and a
-	correction it carries replaces the revision before it, which stays."""
+	correction it carries replaces the revision before it, which stays. In 06 a
+	day-use count that differs from its list needs the approver's reason."""
 	doc = _doc(name)
 	_approver(doc.prepared_by)
 	if doc.status != "Prepared":
@@ -744,7 +745,7 @@ def approve_daily(name: str) -> dict:
 	values = _values(doc)
 	broken = checks(values)
 	from kamra import hotel_daily_u1 as u1
-	version, warnings = _version_of(doc), []
+	version, warnings, review = _version_of(doc), [], None
 	if version == "05":  # the hotel issues spec 05: its own conditions too
 		unified = {k: tuple(x) for k, x in ((_unified_of(doc) or {}).get("values") or {}).items()}
 		broken += u1.checks(unified, u1.ADJ_BASIS)
@@ -755,6 +756,9 @@ def approve_daily(name: str) -> dict:
 		broken += more
 	if broken:
 		frappe.throw(_("The daily does not add up: {0}.").format("; ".join(broken)), title=_("Checks failed"))
+	if version == "06":
+		gap = u2.du_gap(d["values"], d["lists"])
+		review = u2.du_review(gap, du_reason, du_note) if gap else None
 	user = frappe.session.user
 	at = now_datetime()
 	if doc.closed_at and get_datetime(at) < get_datetime(doc.closed_at):
@@ -775,6 +779,8 @@ def approve_daily(name: str) -> dict:
 	if cint(doc.revision) >= 2:
 		values["AP.CORRECTION_REF"] = (doc.correction_ref, "text")
 		values["AP.CORRECTION_FIELDS"] = (doc.correction_fields, "text")
+	if review:
+		values["AP.DU_REVIEW"], values["AP.DU_REVIEW_NOTE"] = (review[0], "code"), (review[1], "text")
 	values["ID.ISSUED_AT"] = (_utc(at), "time")
 	doc.snapshot = _store(values, _meta(doc), _unified_of(doc))
 	doc.hash, doc.hash_n = fingerprint(values), fingerprint(values, figures_only=True)
@@ -786,9 +792,31 @@ def approve_daily(name: str) -> dict:
 		old.status, old.superseded_by = "Superseded", doc.name
 		_write(old)
 	from kamra.savings import log_action
-	log_action("hotel_daily_approved", "Hotel Daily", name, doc.property, rationale=doc.hash_n[:16])
+	log_action("hotel_daily_approved", "Hotel Daily", name, doc.property,
+	           rationale=doc.hash_n[:16] + (f" DU {review[0]}: {review[1]}" if review else ""))
 	out = {"daily": name, "status": "Approved", "hash": doc.hash, "hash_n": doc.hash_n}
 	return {**out, "warnings": warnings} if version == "06" else out
+
+
+@frappe.whitelist(methods=["POST"])
+@require_perm("Night Audit Run", "read")
+def reject_correction(name: str, reason: str) -> dict:
+	"""Refuse a correction that waits for approval, by someone who could have
+	approved it. It stays with its reason, and its revision is free again, so
+	the right one can be asked for. The approved daily is untouched."""
+	doc = _doc(name)
+	_approver(doc.prepared_by)
+	if doc.status != "Prepared" or not doc.supersedes:
+		frappe.throw(_("Only a correction that waits for approval is refused."))
+	reason = " ".join((reason or "").split())
+	if len(reason) < 3:
+		frappe.throw(_("Write why the correction is refused."))
+	doc.status = "Rejected"
+	doc.daily_key, doc.number_key = f"{doc.daily_key}|{doc.name}", f"{doc.number_key}|{doc.name}"
+	_write(doc)
+	from kamra.savings import log_action
+	log_action("hotel_daily_rejected", "Hotel Daily", name, doc.property, rationale=reason[:140])
+	return {"daily": name, "status": "Rejected"}
 
 
 @frappe.whitelist(methods=["POST"])

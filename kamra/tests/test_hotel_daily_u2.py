@@ -207,13 +207,18 @@ class SwitchTestCase(U2Fixtures):
 			clear_cache()
 			self.assertTrue(u2.readiness(self.prop)["errors"], bad)
 
-	def test_the_switch_needs_every_room_code_acceptable_and_warns_of_case_twins(self):
+	def test_the_switch_needs_every_room_code_acceptable_and_warns_of_codes_alike(self):
 		self.start()
-		make_room(self.prop, self.rt, "101A")
-		frappe.db.set_value("Room", make_room(self.prop, self.rt, "102"), "daily_code", "101a")
+		make_room(self.prop, self.rt, "101")
+		make_room(self.prop, self.rt, "0101")
 		r = u2.readiness(self.prop)
 		self.assertEqual(r["errors"], [])
-		self.assertIn("101A", " ".join(r["warnings"]))
+		self.assertIn("0101", " ".join(r["warnings"]))
+		small = make_room(self.prop, self.rt, "102a")  # not on 06 yet, so it was taken
+		self.assertIn("102a", " ".join(u2.readiness(self.prop)["errors"]))
+		with self.assertRaisesRegex(frappe.ValidationError, "102a"):
+			self.switch()
+		frappe.delete_doc("Room", small, force=True)
 		make_room(self.prop, self.rt, "غرفة 5")
 		with self.assertRaisesRegex(frappe.ValidationError, "غرفة 5"):
 			self.switch()
@@ -268,10 +273,39 @@ class SwitchTestCase(U2Fixtures):
 
 class RoomCodeTestCase(U2Fixtures):
 	def test_the_codes_the_spec_takes_and_refuses(self):
-		for good in ("1", "101", "0101", "101A", "101a", "A1204", "B-12/3", "ABCDEFGHIJ12"):
-			self.assertIsNone(u2.code_error(good), good)
-		for bad in ("", None, 101, "10 1", "101 ", "ABCDEFGHIJ123", "١٠١", "أ101", "10.1", "101,102", "101_1"):
-			self.assertTrue(u2.code_error(bad), bad)
+		"""The same examples WAFY reads, so neither side changes alone."""
+		with open(os.path.join(u2.LAYOUT_DIR, "room_codes_06.json"), encoding="utf-8") as f:
+			ex = json.load(f)
+		for good in ex["accepted"]:
+			self.assertIsNone(u2.code_error(good), ascii(good))
+		for bad in (*(x["code"] for x in ex["refused"]), None, 101):
+			self.assertTrue(u2.code_error(bad), ascii(bad))
+		for a, b in ex["warn_together"]:
+			self.assertEqual(u2.zeros_twin(a, [b]), b)
+		for a, b in ex["different_rooms"]:
+			self.assertNotEqual(a, b)
+
+	def test_no_two_codes_the_rule_takes_are_one_to_the_database(self):
+		"""The reason for capital letters only: the database compares room
+		codes without the case of a letter."""
+		taken = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-/"
+		same = frappe.db.sql("SELECT COUNT(DISTINCT c) FROM (" + " UNION ALL ".join(
+			f"SELECT CONVERT('1{c}' USING utf8mb4) COLLATE utf8mb4_unicode_ci AS c" for c in taken) + ") t")[0][0]
+		self.assertEqual(same, len(taken))
+		self.assertTrue(frappe.db.sql("SELECT CONVERT('101a' USING utf8mb4) COLLATE utf8mb4_unicode_ci = '101A'")[0][0])
+
+	def test_a_code_refused_is_not_turned_into_another(self):
+		for bad in ("101a", "10 1", "١٠١", "101\u200f"):
+			with self.assertRaises(frappe.ValidationError, msg=ascii(bad)):
+				make_room(self.prop, self.rt, bad)
+		self.assertEqual(frappe.get_all("Room", {"property": self.prop}), [])
+
+	def test_zeros_before_a_number_make_another_room_and_are_said(self):
+		make_room(self.prop, self.rt, "101")
+		frappe.clear_messages()
+		make_room(self.prop, self.rt, "0101")
+		self.assertIn("0101", frappe.as_json(frappe.get_message_log()))
+		self.assertEqual(len(frappe.get_all("Room", {"property": self.prop})), 2)
 
 	def test_a_bad_or_repeated_code_is_refused_when_the_room_is_saved(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "code"):
@@ -589,7 +623,7 @@ class AnnexTestCase(U2Fixtures):
 		self.assertTrue(u2.list_errors(self.lists(OOO=full + ["401"])))
 
 	def test_the_faults_a_list_is_refused_for(self):
-		self.assertEqual(u2.list_errors(self.lists(OOO=["101", "0101", "101A", "101a"], DU=[("101", 1)])), [])
+		self.assertEqual(u2.list_errors(self.lists(OOO=["101", "0101", "101A"], DU=[("101", 1)])), [])
 		for bad in ({"OOO": ["101", "101"]}, {"COMP": ["10 1"]}, {"CNB": ["١٠١"]}, {"DU": [("101", 0)]},
 		            {"DU": [("101", 100)]}, {"DU": [("101", 1.5)]}, {"DU": [("101", 1), ("101", 2)]}):
 			self.assertTrue(u2.list_errors(self.lists(**bad)), bad)
@@ -856,6 +890,78 @@ class CorrectionTestCase(U2Fixtures):
 
 	def values(self, name):
 		return hd._unified_of(frappe.get_doc("Hotel Daily", name))["values"]
+
+	def approve_with(self, name, **kw):
+		noon = get_datetime(f"{add_days(self.d, 1)} 13:00:00")
+		with patch.object(hd, "now_datetime", lambda: noon):
+			return self.as_user(APPROVER, lambda: hd.approve_daily(name, **kw))
+
+	def test_a_day_use_count_that_differs_from_its_list_waits_for_a_reason(self):
+		new = self.fix({"RM.DU_ROOMS": 3})
+		for bad in ({}, {"du_reason": "COUNT_WRONG"}, {"du_reason": "OTHER"}, {"du_reason": "OTHER", "du_note": " x "},
+		            {"du_reason": "LIST_SHORT", "du_note": "x" * 141}):
+			with self.assertRaises(frappe.ValidationError, msg=bad):
+				self.approve_with(new, **bad)
+		self.assertEqual(frappe.db.get_value("Hotel Daily", new, "status"), "Prepared")
+		with self.assertRaises(frappe.PermissionError):  # who asked for it is not the reviewer
+			self.as_user(NIGHT_AUDITOR, lambda: hd.approve_daily(new, du_reason="LIST_SHORT"))
+		self.approve_with(new, du_reason="LIST_SHORT", du_note="UT sheet page 2")
+		f = u2.files(new)
+		self.assertEqual((f["printed"]["RM.DU_ROOMS"][0], self.values(new)["SR.DU"][0]), (3, "105"))  # both as they came
+		self.assertEqual(f["detail"]["AP.DU_REVIEW"][0], "LIST_SHORT")
+		notes = f["printed"]["NOTES"][0]
+		for word in ("العدد 3 والقائمة 1", "رقم ناقص من الكشف: UT sheet page 2", u1._name(APPROVER),
+		             f"{add_days(self.d, 1)}"):
+			self.assertIn(word, notes)
+			self.assertIn(word, load_workbook(io.BytesIO(f["xlsx"]))["اليومية الفندقية"]["C42"].value)
+		log = frappe.get_all("Agent Action Log", filters={"reference_name": new}, pluck="rationale",
+		                     order_by="creation desc", limit=1)
+		self.assertIn("LIST_SHORT", log[0])
+
+	def test_the_review_does_not_pass_to_the_next_revision(self):
+		new = self.fix({"RM.DU_ROOMS": 3})
+		self.approve_with(new, du_reason="OTHER", du_note="UT why")
+		again = self.fix({"RM.DU_ROOMS": 4}, name=new)
+		with self.assertRaisesRegex(frappe.ValidationError, "4"):
+			self.approve_with(again)
+		right = u2.daily(frappe.get_doc("Hotel Daily", again))["values"]
+		self.assertNotIn("AP.DU_REVIEW", right)
+
+	def test_a_count_and_a_list_that_agree_ask_for_nothing(self):
+		new = self.fix({"SR.DU": {"105": 1, "106": 1}, "RM.DU_ROOMS": 2})
+		self.approve_with(new, du_reason="LIST_SHORT")  # given by mistake: nothing to review, nothing kept
+		self.assertNotIn("AP.DU_REVIEW", u2.files(new)["detail"])
+
+	def test_a_wrong_count_is_refused_and_asked_for_again(self):
+		wrong = self.fix({"RM.DU_ROOMS": 3})
+		with self.assertRaises(frappe.ValidationError):
+			self.fix({"RM.DU_ROOMS": 1, "SR.OOO": ["102"]})  # one correction waits at a time
+		with self.assertRaises(frappe.PermissionError):
+			self.as_user(NIGHT_AUDITOR, hd.reject_correction, wrong, "UT wrong count")
+		with self.assertRaises(frappe.ValidationError):
+			self.as_user(APPROVER, hd.reject_correction, wrong, " ")
+		self.as_user(APPROVER, hd.reject_correction, wrong, "UT wrong count")
+		self.assertEqual([frappe.db.get_value("Hotel Daily", n, "status") for n in (wrong, self.name)],
+		                 ["Rejected", "Approved"])
+		with self.assertRaises(frappe.ValidationError):
+			self.approve_with(wrong, du_reason="LIST_SHORT")
+		with self.assertRaises(frappe.ValidationError):  # the approved daily is corrected, never refused
+			self.as_user(APPROVER, hd.reject_correction, self.name, "UT no")
+		new = self.fix({"SR.OOO": ["102"]})
+		self.assertEqual(frappe.db.get_value("Hotel Daily", new, "revision"), 2)
+		self.approve_with(new)
+
+	def test_a_use_with_no_room_is_counted_and_reviewed(self):
+		night = add_days(self.d, -1)
+		res = make_reservation(self.prop, self.rt, night, night, status="Checked In", is_day_use=1, room=self.r[8])
+		frappe.db.set_value("Reservation", res.name, "room", None)  # the desk needs one: an old or brought-in record
+		name = self.take(night)
+		noon = get_datetime(f"{self.d} 12:00:00")
+		with patch.object(hd, "now_datetime", lambda: noon):
+			with self.assertRaisesRegex(frappe.ValidationError, "1 .*0"):
+				self.as_user(APPROVER, hd.approve_daily, name)
+			self.as_user(APPROVER, lambda: hd.approve_daily(name, du_reason="NO_NUMBER"))
+		self.assertIn("غرفة بلا رقم مسجل", u2.files(name)["printed"]["NOTES"][0])
 
 	def test_a_correction_keeps_the_number_and_raises_the_revision(self):
 		new = self.fix({"SR.DU": {"105": 2, "106": 1}, "RM.DU_ROOMS": 2})

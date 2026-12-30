@@ -1,0 +1,127 @@
+{
+ "spec": "06.0 draft 4, section 3",
+ "rule": "1 to 12 of 0-9 A-Z - /, compared one by one; refused, never changed",
+ "accepted": [
+  "1",
+  "101",
+  "0101",
+  "101A",
+  "A1204",
+  "B1204",
+  "B-12/3",
+  "ABCDEFGHIJ12",
+  "000000000001",
+  "-",
+  "/"
+ ],
+ "refused": [
+  {
+   "code": "",
+   "why": "empty"
+  },
+  {
+   "code": "101a",
+   "why": "small letter"
+  },
+  {
+   "code": "a101",
+   "why": "small letter"
+  },
+  {
+   "code": "10 1",
+   "why": "space"
+  },
+  {
+   "code": "101 ",
+   "why": "space after"
+  },
+  {
+   "code": " 101",
+   "why": "space before"
+  },
+  {
+   "code": "101\u200f",
+   "why": "hidden mark"
+  },
+  {
+   "code": "\u200b101",
+   "why": "hidden mark"
+  },
+  {
+   "code": "101\n",
+   "why": "line end"
+  },
+  {
+   "code": "101\t",
+   "why": "tab"
+  },
+  {
+   "code": "\u0661\u0660\u0661",
+   "why": "Arabic digits"
+  },
+  {
+   "code": "\u06f1\u06f0\u06f1",
+   "why": "Persian digits"
+  },
+  {
+   "code": "\u0623101",
+   "why": "Arabic letter"
+  },
+  {
+   "code": "101\u00c9",
+   "why": "accented letter"
+  },
+  {
+   "code": "\uff11\uff10\uff11",
+   "why": "full-width digits"
+  },
+  {
+   "code": "\u0410101",
+   "why": "Cyrillic letter"
+  },
+  {
+   "code": "10.1",
+   "why": "point"
+  },
+  {
+   "code": "101,102",
+   "why": "comma"
+  },
+  {
+   "code": "101_1",
+   "why": "underscore"
+  },
+  {
+   "code": "ABCDEFGHIJ123",
+   "why": "13 characters"
+  }
+ ],
+ "different_rooms": [
+  [
+   "101",
+   "0101"
+  ],
+  [
+   "101",
+   "101A"
+  ],
+  [
+   "A1204",
+   "B1204"
+  ],
+  [
+   "1-01",
+   "101"
+  ]
+ ],
+ "warn_together": [
+  [
+   "101",
+   "0101"
+  ],
+  [
+   "0101",
+   "00101"
+  ]
+ ]
+}

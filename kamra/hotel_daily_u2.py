@@ -10,7 +10,8 @@ detail sheet come from hotel_daily_u1, which is left as it was.
 What 06 changes here:
 - the number is the start number plus the nights since the start night, so a
   closed or missing night keeps its own (section 1);
-- rooms go by a printed code, 1 to 12 letters and digits compared one by one;
+- rooms go by a printed code, 1 to 12 digits and capital letters compared one
+  by one, refused and never changed into another (Batagonun, 30 Dec 2026);
   a box of the page takes five, and whatever the page cannot take goes whole
   to the supplementary list (sections 3 and 5);
 - counts are whole or refused, never rounded or cut (section 4.6);
@@ -41,7 +42,7 @@ from kamra import hotel_daily_u1 as u1
 from kamra.hotel_daily_u1 import G1, LAYOUT_DIR, layout
 
 VERSION, SPEC_REV, LAYOUT = "06", "06.0", "U2"
-ROOM_CODE = re.compile(r"[0-9A-Za-z/-]{1,12}")
+ROOM_CODE = re.compile(r"[0-9A-Z/-]{1,12}")
 HOTEL_CODE = re.compile(r"[A-Z0-9]{2,5}")
 LISTS = ("OOO", "COMP", "CNB", "DU")
 BOXES = {"OOO": 6, "COMP": 6, "CNB": 6, "DU": 5}
@@ -52,6 +53,8 @@ UNPRINTED = "أرقام غير مطبوعة: {0}"
 VIP_MORE = "كبار زوار غير مطبوعين: {0}"
 VIP_COUNT = "العدد: {0}"
 CLOSED = "أُقفلت الليلة والبيانات نهائية"
+DU_REASONS = {"NO_NUMBER": "غرفة بلا رقم مسجل", "LIST_SHORT": "رقم ناقص من الكشف", "OTHER": None}
+DU_REVIEW = "مراجعة عدد غرف DU (العدد {0} والقائمة {1}): {2}. راجعها {3} في {4}"
 ANNEX = "كشف أرقام الغرف"
 ANNEX_HEAD = ("م", "خارج الخدمة OOO", "المجانية COMP", "المعفاة CNB", "استخدام نهاري DU", "مرات استخدام DU")
 ANNEX_NOTE = "القوائم كاملة، ومنها المطبوع في الصفحة. تحل محل مربعات الصفحة ولا تُجمع عليها. رقم واحد في كل خانة"
@@ -89,11 +92,13 @@ def number_for(property: str, business_date) -> int:
 
 def code_error(code) -> str | None:
 	"""Why a printed code is refused, or None. Nothing is trimmed, padded or
-	turned into another code: 101, 0101, 101A and 101a are four rooms."""
+	turned into another code: 101, 0101 and 101A are three rooms, and 101a is
+	refused, since the database here would take it for 101A. The examples both
+	programs read are in hotel_daily_layouts/room_codes_06.json."""
 	if not isinstance(code, str) or not code:
 		return _("a room code is text of 1 to 12 characters")
 	if not ROOM_CODE.fullmatch(code):
-		return _("a room code is 1 to 12 of 0-9, A-Z, a-z, - and /, with no spaces")
+		return _("a room code is 1 to 12 of 0-9, A-Z, - and /, with no spaces or small letters")
 	return None
 
 
@@ -108,6 +113,12 @@ def room_code(room: str) -> str:
 	return printed_code(frappe.db.get_value("Room", room, ["name", "room_number", "daily_code"], as_dict=True))
 
 
+def zeros_twin(code: str, others) -> str | None:
+	"""A code that is another room's with zeros before it (0101 beside 101):
+	two rooms, but someone should make sure they are."""
+	return next((c for c in others if c != code and c.lstrip("0") == code.lstrip("0")), None)
+
+
 def check_room(room) -> None:
 	"""Refuse a room whose printed code the daily could not carry, or that
 	another room of the hotel has. A hotel not on 06 keeps its numbers as they
@@ -119,9 +130,14 @@ def check_room(room) -> None:
 	bad = code_error(code)
 	if bad:
 		frappe.throw(_("Room {0}: {1}.").format(code, bad))
-	other = next((n for n, c in _rooms(room.property) if c == code and n != room.name), None)
+	rest = [(n, c) for n, c in _rooms(room.property) if n != room.name]
+	other = next((n for n, c in rest if c == code), None)
 	if other:
 		frappe.throw(_("The code {0} is already on room {1}.").format(code, other))
+	twin = zeros_twin(code, [c for _n, c in rest])
+	if twin:
+		frappe.msgprint(_("This hotel also has a room {0}. {1} is another room: make sure both are real.")
+		                .format(twin, code), title=_("Two room codes alike"), indicator="orange")
 
 
 # ------------------------------------------------------------ switching a hotel on
@@ -144,7 +160,7 @@ def readiness(property: str) -> dict:
 		if last_no and (cint(last_no) >= cint(start.start_no) or getdate(last_night) >= getdate(start.start_night)):
 			errors.append(_("the start record ({0} on {1}) is not after the last daily ({2} on {3})").format(
 				start.start_no, start.start_night, last_no, last_night))
-	seen, folded = {}, {}
+	seen = {}
 	for name, c in _rooms(property):
 		bad = code_error(c)
 		if bad:
@@ -152,10 +168,9 @@ def readiness(property: str) -> dict:
 		elif c in seen:
 			errors.append(_("rooms {0} and {1} have the same code {2}").format(seen[c], name, c))
 		else:
-			twin = folded.get(c.lower())
+			twin = zeros_twin(c, seen)
 			if twin:
-				warnings.append(_("the codes {0} and {1} differ only in the case of a letter").format(twin, c))
-			folded[c.lower()] = c
+				warnings.append(_("the codes {0} and {1} differ only in the zeros before the number").format(twin, c))
 		seen[c] = name
 	for t in room_types(property).values():
 		if not t.std:
@@ -342,6 +357,32 @@ def night_closed(doc) -> bool:
 	        and get_datetime(doc.closed_at) <= get_datetime(doc.approved_at))
 
 
+def du_gap(values: dict, lists: dict) -> tuple[int, int] | None:
+	"""The day-use rooms counted and listed when they differ, a use with no
+	room on it counted among them, or None. Both stay as they came."""
+	total = values.get("RM.DU_ROOMS", (None,))[0]
+	if total is None:
+		return None
+	counted = cint(total) + cint(values.get("RM.DU_NO_ROOM", (0,))[0])
+	return None if counted == len(lists["DU"]) else (counted, len(lists["DU"]))
+
+
+def du_review(gap: tuple[int, int], reason: str | None, note: str | None) -> tuple[str, str]:
+	"""The reason the approver gives for a count and a list that differ, as
+	(code, words). The approver never prepared the daily, so it is a second
+	person's. A count that is simply wrong is not a reason: it is corrected."""
+	reason, note = (reason or "").strip().upper(), " ".join((note or "").split())
+	if reason not in DU_REASONS:
+		frappe.throw(_("The day-use rooms are {0} and their list has {1}. Say why before approving: {2}. A wrong "
+		               "count is refused and corrected instead.").format(*gap, ", ".join(DU_REASONS)),
+		             title=_("Day use needs a review"))
+	if len(note) > 140:
+		frappe.throw(_("The reason is 140 characters at most, so it fits the notes of the page."))
+	if reason == "OTHER" and len(note) < 3:
+		frappe.throw(_("Write the reason the day-use count and list differ."), title=_("Day use needs a review"))
+	return reason, (DU_REASONS[reason] + (f": {note}" if note else "")) if DU_REASONS[reason] else note
+
+
 def daily(doc) -> dict:
 	"""The daily's fields in U2 from its snapshot, as hotel_daily_u1.daily
 	gives them for U1: the figures and the names together, the _id keys apart."""
@@ -390,6 +431,10 @@ def daily(doc) -> dict:
 		lines.append(CLOSED)
 	if len(vip) > VIP_BLOCKS:
 		lines.append(VIP_MORE.format(len(vip) - VIP_BLOCKS))
+	if "AP.DU_REVIEW" in l1:
+		v["AP.DU_REVIEW"], v["AP.DU_REVIEW_NOTE"] = l1["AP.DU_REVIEW"], l1["AP.DU_REVIEW_NOTE"]
+		lines.append(DU_REVIEW.format(*(du_gap(v, lists) or ("-", "-")), l1["AP.DU_REVIEW_NOTE"][0],
+		                              u1._name(doc.approved_by), u1._cairo(doc.approved_at)))
 	own = l1.get("EX.NOTE", (None,))[0]
 	if own:
 		lines.append(str(own))
@@ -450,9 +495,9 @@ def checks(values: dict, ids: dict, lists: dict, vip: list | None = None) -> tup
 		if x["ROOM"] and code_error(x["ROOM"]):
 			bad.append(_("VIP room {0}: {1}").format(x["ROOM"], code_error(x["ROOM"])))
 	said = []
-	total = values.get("RM.DU_ROOMS", (None,))[0]
-	if total is not None and total != len(lists["DU"]):
-		said.append(_("the day-use rooms are {0} and their list has {1}").format(total, len(lists["DU"])))
+	gap = du_gap(values, lists)
+	if gap:
+		said.append(_("the day-use rooms are {0} and their list has {1}").format(*gap))
 	return bad, said
 
 
