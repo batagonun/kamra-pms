@@ -54,6 +54,9 @@ def create_link(settings, *, amount: float, currency: str, reference: str,
 	}
 	base = ("https://sandbox.cashfree.com/pg" if settings.key_id.upper().startswith("TEST")
 	        else "https://api.cashfree.com/pg")
+	if "sandbox" not in base:
+		from kamra.official_site import refuse_outside
+		refuse_outside("Cashfree")
 	resp = requests.post(f"{base}/links", json=body, timeout=20, headers={
 		"x-client-id": settings.key_id, "x-client-secret": secret,
 		"x-api-version": API_VERSION, "x-idempotency-key": link_id})

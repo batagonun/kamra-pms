@@ -32,6 +32,9 @@ def urls(environment: str) -> dict:
 def token(s) -> str:
 	"""An access token for the property's ERP credentials, cached until a
 	minute before it expires."""
+	from kamra.official_site import outside_blocked
+	if s.environment not in (None, "", "Preprod") and outside_blocked():  # the authority's test system stays open
+		raise ETAError("Not sent: only the hotel's official site reaches the tax authority.")
 	key = f"kamra:eta_token:{s.name}:{s.environment}"
 	cached = frappe.cache.get_value(key)
 	if cached:

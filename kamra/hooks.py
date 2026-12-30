@@ -457,7 +457,11 @@ for _event, _fn in (("on_update", "end_sessions_if_disabled"), ("on_trash", "end
 	_user[_event] = ([_current] if isinstance(_current, str) else list(_current)) + [f"kamra.session_guard.{_fn}"]
 del _user, _event, _fn, _current
 # a masked guest phone or email saved back keeps the stored one
-doc_events["*"] = {"before_validate": "kamra.guest_contact.keep_hidden_contact"}
+doc_events["*"] = {"before_validate": "kamra.guest_contact.keep_hidden_contact",
+                   # an official site takes no operation before its start
+                   "before_insert": "kamra.official_site.hold_before_the_start"}
+# outside the official site a message reaches the hotel's own people only
+doc_events["Email Queue"] = {"before_insert": "kamra.official_site.hold_email"}
 # a phone signed up for alerts must not stop its user being deleted
 # (added to the User hooks, never assigned: the session guard lives there too)
 _user = doc_events.setdefault("User", {})
@@ -627,6 +631,8 @@ before_request = [
 	"kamra.demo_guard.block_while_rebuilding",
 	# a masked guest phone or email sent back means "unchanged"
 	"kamra.guest_contact.drop_masked_input",
+	# the training site after its hotel went live is read only
+	"kamra.official_site.keep_archive_read_only",
 ]
 after_request = [
 	"kamra.mcp_http.after_request",
@@ -639,7 +645,9 @@ after_request = [
 # Job Events
 # ----------
 # a job queued by a user who has since been switched off doesn't run
-before_job = ["kamra.session_guard.skip_job_of_disabled_user"]
+before_job = ["kamra.session_guard.skip_job_of_disabled_user",
+              # none runs on an archive, nor KAMRA's own before a site's start
+              "kamra.official_site.skip_job"]
 # after_job = ["kamra.utils.after_job"]
 
 # User Data Protection

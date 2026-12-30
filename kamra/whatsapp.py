@@ -52,6 +52,9 @@ def _post_graph(conn, payload: dict) -> tuple[bool, str]:
 	"""One Meta Cloud API call. Split out so tests can intercept."""
 	import requests
 
+	from kamra.official_site import outside_blocked
+	if outside_blocked():
+		return False, "not sent: this is not the hotel's official site"
 	token = conn.get_password("credentials", raise_exception=False)
 	if not (token and conn.external_account_id):
 		return False, "connection missing token or phone number ID"

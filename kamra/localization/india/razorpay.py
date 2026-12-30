@@ -42,6 +42,9 @@ def create_link(settings, *, amount: float, currency: str, reference: str,
 		"reminder_enable": True,
 		"notes": notes,
 	}
+	if not str(settings.key_id).startswith("rzp_test_"):
+		from kamra.official_site import refuse_outside
+		refuse_outside("Razorpay")
 	resp = requests.post(API, json=body, auth=(settings.key_id, secret), timeout=20)
 	if resp.status_code >= 400:
 		try:

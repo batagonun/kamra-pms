@@ -124,8 +124,8 @@ class AsteriskAdapter(PbxAdapter):
 		last error."""
 		from kamra.webhooks import safe_request
 		try:
-			r = safe_request(method, self._base() + path, private_ok=private_allowed(), params=params, json=body,
-			                 auth=self._auth(), timeout=TIMEOUT, allow_redirects=False)
+			r = safe_request(method, self._base() + path, private_ok=private_allowed(), staff_only=True,
+			                 params=params, json=body, auth=self._auth(), timeout=TIMEOUT, allow_redirects=False)
 		except requests.RequestException as exc:
 			raise AsteriskError(f"Asterisk did not answer: {exc.__class__.__name__}") from exc
 		if r.status_code >= 300:

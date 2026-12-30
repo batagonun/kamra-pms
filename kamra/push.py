@@ -114,7 +114,7 @@ def allowed_endpoint(url: str) -> bool:
 
 def _post(url: str, data: bytes, headers: dict) -> int:
 	from kamra.webhooks import safe_post
-	return safe_post(url, data=data, headers=headers, timeout=10, allow_redirects=False).status_code
+	return safe_post(url, data=data, headers=headers, timeout=10, allow_redirects=False, staff_only=True).status_code
 
 
 def send(sub: dict, message: dict, topic: str | None = None) -> bool:

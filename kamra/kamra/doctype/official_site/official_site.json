@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "creation": "2026-12-30 09:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "kind",
+  "marked_at",
+  "marked_by",
+  "setup_property",
+  "setup_hash",
+  "archive_checks"
+ ],
+ "fields": [
+  {
+   "description": "Training until the hotel goes live. It is set by the go-live steps, never by hand.",
+   "fieldname": "kind",
+   "fieldtype": "Select",
+   "label": "Kind of site",
+   "options": "\nTraining\nPreparing\nOfficial\nArchive",
+   "read_only": 1
+  },
+  {
+   "fieldname": "marked_at",
+   "fieldtype": "Datetime",
+   "label": "Since",
+   "read_only": 1
+  },
+  {
+   "fieldname": "marked_by",
+   "fieldtype": "Data",
+   "label": "By",
+   "read_only": 1
+  },
+  {
+   "fieldname": "setup_property",
+   "fieldtype": "Data",
+   "label": "Hotel whose setup was moved",
+   "read_only": 1
+  },
+  {
+   "fieldname": "setup_hash",
+   "fieldtype": "Data",
+   "label": "Fingerprint of the setup moved",
+   "read_only": 1
+  },
+  {
+   "fieldname": "archive_checks",
+   "fieldtype": "Long Text",
+   "label": "Counts and checksums when it was archived",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-30 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Kamra",
+ "name": "Official Site",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "role": "Hotel Admin"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

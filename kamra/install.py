@@ -25,6 +25,8 @@ def after_install():
 	ensure_mcp_roles()
 	ensure_user_fields()
 	ensure_role_profiles()
+	from kamra.official_site import mark_training
+	mark_training()
 
 
 def after_migrate():
@@ -40,6 +42,8 @@ def after_migrate():
 	ensure_role_profiles()
 	from kamra.entitlement_categories import seed_categories
 	seed_categories()
+	from kamra.official_site import mark_training
+	mark_training()
 
 
 def ensure_user_fields():

@@ -191,12 +191,17 @@ def _guarded_adapter(private_ok: bool = False):
 	return Adapter()
 
 
-def safe_request(method: str, url: str, private_ok: bool = False, **kwargs):
+def safe_request(method: str, url: str, private_ok: bool = False, staff_only: bool = False, **kwargs):
 	"""requests.request for a URL that passed validate_target_url, refusing a
 	connect that lands on a non-public address (DNS rebinding). private_ok
 	lets a private address through (a device on the hotel's own network,
-	kamra.pbx); loopback, link-local and cloud metadata stay refused."""
+	kamra.pbx); loopback, link-local and cloud metadata stay refused.
+	A site that is not the hotel's official one sends nothing out, unless the
+	call only reaches the hotel's own devices (private_ok) or people (staff_only)."""
 	import requests
+	if not (private_ok or staff_only):
+		from kamra.official_site import refuse_outside
+		refuse_outside(urlsplit(url).hostname or url)
 	if _allow_private():
 		return requests.request(method, url, **kwargs)
 	with requests.Session() as s:
