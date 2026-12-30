@@ -60,6 +60,7 @@ SYNONYMS = {
 	                   "entitlement category", "guest class"],
 	"meal_plan": ["meal plan", "meal plan code", "board", "board basis"],
 	"company": ["company", "company name", "corporate", "contract party"],
+	"stay_kind": ["stay kind"],
 }
 REQUIRED = ("guest_name", "room_type", "check_in", "check_out")
 
@@ -262,7 +263,7 @@ def _normalize(property: str, csv_text: str, preset: str):
 		amount = re.sub(r"[^0-9.]", "", get("amount_after_tax") or "")
 		more, wrong = stay_terms(
 			property, get("guest_category"), get("meal_plan"), get("company"),
-			amount, live=status not in HISTORY)
+			amount, get("stay_kind"), live=status not in HISTORY)
 		if wrong:
 			issues.append({"row": i, "guest": guest, "error": "; ".join(wrong)})
 			continue
@@ -367,14 +368,15 @@ def _run_import(property: str, csv_text: str, preset: str = "auto"):
 				"source": "PMS",
 				"channel": row["channel"],
 				"idempotency_key": key,
-				"auto_price": 0 if row["amount_after_tax"] else 1,
+				"auto_price": 0 if row["amount_after_tax"] or row["market_segment"] else 1,
+				"market_segment": row["market_segment"],
 				"meal_plan": row["meal_plan"],
 				"company": row["company"],
 				"booking_type": "Corporate" if row["company"] else None,
 			})
 			if row["amount_after_tax"]:
 				doc.amount_after_tax = row["amount_after_tax"]
-			if row["guest_category"]:
+			if row["guest_category"] or row["market_segment"]:
 				price_as_sold(doc, row["guest_category"])
 			if row["status"] in HISTORY:
 				# a past stay is a record, not a live booking: skip live

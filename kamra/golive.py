@@ -69,7 +69,7 @@ TEMPLATES = {
 		"kamra-bookings.csv",
 		["Reservation No", "Guest Name", "Phone", "Email", "Room Type", "Room",
 		 "Check In", "Check Out", "Adults", "Children", "Total Amount",
-		 "Status", "Source", "Guest Category", "Meal Plan", "Company"]),
+		 "Status", "Source", "Guest Category", "Meal Plan", "Company", "Stay Kind"]),
 	"companies": (
 		"kamra-companies.csv",
 		["Company Name", "Tax ID", "Contact Name", "Contact Phone",

@@ -23,6 +23,7 @@ from kamra import site_tables as st
 
 NONE, STATEMENT = "None", "Statement"
 OPENING_PRICE = "opening"  # Reservation Night Rate.price_status: sold before Go Live
+FREE = {"COMP": "Complimentary", "HU": "House Use"}  # the file's Stay Kind: a night nobody pays for
 MEALS = {"RO": None, "EP": "EP", "BB": "CP", "CP": "CP", "HB": "MAP", "MAP": "MAP", "FB": "AP", "AP": "AP"}
 LABELS = {
 	"booking": "Bookings to come",
@@ -60,13 +61,19 @@ def entry(property: str):
 
 # ------------------------------------------------------------ what the daily needs of a stay
 
-def stay_terms(property: str, category: str, meal: str, company: str, sold_at: str, live: bool) -> tuple[dict, list[str]]:
+def stay_terms(property: str, category: str, meal: str, company: str, sold_at: str,
+               free: str, live: bool) -> tuple[dict, list[str]]:
 	"""A booking row's guest category, meal plan and party, as KAMRA knows
 	them. While a site is prepared a value that is not known, or a live stay
 	with no category, stops the row: the daily counts by them. In any other
 	import they are left out, as they were before the file had them."""
 	strict = site.kind() == site.PREPARING and not site._tests_running()
-	out, wrong = {"guest_category": None, "meal_plan": None, "company": None}, []
+	out, wrong = {"guest_category": None, "meal_plan": None, "company": None, "market_segment": None}, []
+	free = (free or "").strip().upper()
+	if free in FREE:
+		out["market_segment"] = FREE[free]
+	elif free:
+		wrong.append(f"unknown stay kind '{free}' (COMP, HU or blank)")
 	category, meal, company = (category or "").strip(), (meal or "").strip().upper(), (company or "").strip()
 	if category:
 		code = frappe.db.get_value("Entitlement Category", {"code": category.upper()}, "name") or \
@@ -77,9 +84,11 @@ def stay_terms(property: str, category: str, meal: str, company: str, sold_at: s
 			out["guest_category"] = code
 		else:
 			wrong.append(why)
-	elif live:
+	elif live and free != "HU":
 		wrong.append("no guest category")
-	if live and not flt(sold_at):
+	if free in FREE and flt(sold_at):
+		wrong.append("a complimentary or house use stay has no price")
+	if live and free not in FREE and not flt(sold_at):
 		wrong.append("no total amount: write what the whole stay was sold at")
 	if meal:
 		plan = MEALS[meal] and frappe.db.get_value(
@@ -96,11 +105,18 @@ def stay_terms(property: str, category: str, meal: str, company: str, sold_at: s
 	return out, wrong if strict else []
 
 
-def price_as_sold(doc, category: str) -> None:
+def price_as_sold(doc, category: str | None) -> None:
 	"""The nights of a stay sold before the start: its category on each, and
 	the price it was sold at, split evenly. The meals of its plan come out of
 	the total first, so the daily keeps food apart from rooms."""
 	total = flt(doc.amount_after_tax)
+	if doc.market_segment in FREE.values():
+		doc.meal_plan = None  # its meals are not billed either
+		nights = (frappe.utils.getdate(doc.check_out_date) - frappe.utils.getdate(doc.check_in_date)).days
+		doc.set("night_rates", [{"stay_date": frappe.utils.add_days(doc.check_in_date, i), "rate": 0, "gst_rate": 0,
+		                         "meal_amount": 0, "entitlement_category": category, "price_scope": "Opening",
+		                         "price_status": OPENING_PRICE} for i in range(max(nights, 1))])
+		return
 	if total <= 0 or doc.get("auto_price"):
 		return
 	from kamra.channel_manager import lock_channel_rates

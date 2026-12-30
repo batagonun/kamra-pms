@@ -263,3 +263,24 @@ class TestTheFirstDay(OpeningCase):
 		v = {k: x[0] for k, x in extract(PROP_A, T, spec="06").items() if not k.startswith("__")}
 		# 4,000 for four nights with breakfast for two at 50 each
 		self.assertEqual((v["REV.HOTEL_GROSS"], v["REV.HOTEL_EX_FB"]), (100000, 90000))
+
+	def test_a_stay_nobody_pays_for_is_counted_as_what_it_is(self):
+		head, house, coming = self.BOOKINGS
+		rows = ((*head, "Stay Kind"), (*house, ""), (*coming, ""),
+		        ("OLD-3", "UT Comp", "DBL", "102", add_days(T, -1), add_days(T, 1), 1, "", "In house", "PO", "BB", "", "COMP"),
+		        ("OLD-4", "UT House Use", "DBL", "1204", add_days(T, -1), add_days(T, 1), 1, "", "In house", "", "", "", "HU"))
+		balances = (*self.BALANCES, *(("In-house", no, "", "", "", "0", "", "") for no in ("OLD-3", "OLD-4")))
+		out = migrate.preview_import(PROP_A, csv(rows[0], (*rows[3][:7], 500, *rows[3][8:12], "COMP"), (*rows[4][:12], "FREE")))
+		self.assertIn("has no price", out["issues"][0]["error"])
+		self.assertIn("unknown stay kind", out["issues"][1]["error"])
+		a, b = self.enter(rows, balances)
+		self.assertEqual((a["errors"], b["errors"]), ([], []))
+		self.settle(totals={**self.TOTALS, "in_house": {"count": 3, "total": 350.25}})
+		self.press()
+		frappe.set_user("Administrator")
+		from kamra.folio import post_room_night
+		from kamra.hotel_daily_u import extract
+		for no in ("OLD-3", "OLD-4"):
+			post_room_night(self.stay(no), T)
+		v = {k: x[0] for k, x in extract(PROP_A, T, spec="06").items() if not k.startswith("__")}
+		self.assertEqual((v["RM.OCC.DBL"], v["RM.HU.DBL"], v["RM.COMP.DBL"], v["REV.HOTEL_GROSS"]), (2, 1, 1, 0))
