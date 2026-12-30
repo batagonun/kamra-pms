@@ -23,6 +23,9 @@ from kamra import hotel_daily as hd
 from kamra import hotel_daily_u as hu
 from kamra import hotel_daily_u1 as u1
 from kamra import hotel_daily_u2 as u2
+from kamra.deposit import REFUND_REASON
+from kamra.folio import open_folio
+from kamra.golive import DEPOSIT_REF
 from kamra.settings import clear_cache, save_settings, write_kv
 from kamra.tests.audit_fixtures import ensure_user, make_reservation, make_room
 from kamra.tests.test_hotel_daily import NIGHT_AUDITOR
@@ -346,6 +349,57 @@ class DayUseTestCase(U2Fixtures):
 		self.assertNotIn("REV.DU_PRINTED", {**f["printed"], **f["detail"]})
 		self.assertEqual(u2.shown(50000, "money"), "500.00")
 		self.assertEqual(u2.shown(123456789, "money"), "1,234,567.89")
+
+	def paid(self, res, amount, kind="Payment", mode="Cash", **kw):
+		folio = frappe.get_doc("Folio", frappe.db.get_value("Folio", {"reservation": res.name})
+		                       or open_folio(res))
+		row = folio.append("payments", {"posting_date": self.d, "amount": amount, "mode": mode,
+		                                "payment_kind": kind, **kw})
+		row.db_insert()
+		return row
+
+	def money(self, spec="06"):
+		v = hu.extract(self.prop, self.d, spec=spec)
+		return val(v, "PAY.DU"), val(v, "PAY.DAY")
+
+	def test_money_given_back_is_taken_off_what_was_collected(self):
+		res = self.day_use(self.rooms(1, 101)[0])
+		paid = self.paid(res, 500)
+		self.paid(res, -200, "Refund", refund_of=paid.name)
+		self.assertEqual(self.money(), (30000, 30000))
+		self.assertEqual(self.money("05"), (30000, 30000))
+
+	def test_a_bill_moved_to_a_company_is_not_money_collected(self):
+		res = self.day_use(self.rooms(1, 101)[0])
+		self.paid(res, 500)
+		self.paid(res, -200, "Refund")
+		self.paid(res, 600, mode="Company Credit")
+		self.assertEqual(self.money(), (30000, 30000))
+
+	def test_deposits_held_and_deposits_brought_over_are_not_money_collected(self):
+		res = self.day_use(self.rooms(1, 101)[0])
+		held = self.paid(res, 1000, "Security Deposit")
+		self.paid(res, -400, "Refund", refund_of=held.name)
+		self.paid(res, -300, "Refund", deposit_reservation=res.name)
+		self.paid(res, -300, "Refund", reference=f"{REFUND_REASON} UT-1")
+		self.paid(res, 250, "Advance", reference=DEPOSIT_REF + res.name)
+		self.assertEqual(self.money(), (0, 0))
+		self.paid(res, 500)
+		self.assertEqual(self.money(), (50000, 50000))
+
+	def test_a_day_that_gave_back_more_than_it_took_is_below_zero(self):
+		res = self.day_use(self.rooms(1, 101)[0])
+		self.paid(res, -200, "Refund")
+		self.assertEqual(self.money(), (-20000, -20000))
+		self.assertEqual(u2.shown(-20000, "money"), "-200.00")
+
+	def test_a_night_guest_is_in_the_day_and_not_in_day_use(self):
+		r = self.rooms(2, 101)
+		self.paid(self.day_use(r[0]), 500)
+		guest = frappe.get_doc("Reservation", self.guest(r[1], "PO"))
+		self.paid(guest, 900)
+		self.paid(guest, -100, "Refund")
+		self.assertEqual(self.money(), (50000, 130000))
 
 	def test_no_day_use_is_a_zero_in_the_first_box_and_the_others_stay_empty(self):
 		self.start()

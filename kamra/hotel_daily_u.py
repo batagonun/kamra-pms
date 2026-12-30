@@ -463,15 +463,9 @@ def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED
 		note(alerts, f"منها تسويات عن ليالٍ سابقة: {sum(settled.values()):.2f}")
 	put("REC.POSTED_TODAY", minor(posted), "money")
 	# collections, apart from revenue: what came in on the day
-	pay = frappe.db.sql(
-		"""SELECT IFNULL(r.is_day_use, 0) AS du,
-		          SUM(CASE WHEN fp.payment_kind = 'Refund' THEN -fp.amount ELSE fp.amount END) AS amount
-		FROM `tabFolio Payment` fp JOIN `tabFolio` f ON f.name = fp.parent
-		LEFT JOIN `tabReservation` r ON r.name = f.reservation
-		WHERE f.property = %(p)s AND fp.posting_date = %(d)s AND fp.payment_kind != 'Security Deposit'
-		GROUP BY IFNULL(r.is_day_use, 0)""", {"p": property, "d": date}, as_dict=True)
-	put("PAY.DAY", minor(sum(flt(x.amount) for x in pay)), "money")
-	put("PAY.DU", minor(sum(flt(x.amount) for x in pay if x.du)), "money")
+	day, du = money_in(property, date)
+	put("PAY.DAY", minor(day), "money")
+	put("PAY.DU", minor(du), "money")
 	if spec == "06":  # 06.0, 4.1: the page prints PAY.DU and the posted value stays beside it
 		return
 	put("REV.DU_PRINTED", minor(g["DU_POSTED"]) if du_basis == "POSTED" else
@@ -480,6 +474,35 @@ def revenue(property: str, date: str, put, alerts: list, du_basis: str = "POSTED
 		"""SELECT COUNT(*) FROM `tabReservation` WHERE property = %(p)s AND IFNULL(is_day_use, 0) = 1
 		AND status IN ('Checked In', 'Checked Out') AND check_in_date = %(d)s""",
 		{"p": property, "d": date})[0][0]), "int")
+
+
+def money_in(property: str, date: str) -> tuple[float, float]:
+	"""Money taken on the folios on a day, (all, day use), less what was given
+	back. A refund is a negative row already, so the rows are only added.
+	Left out: a bill moved to a company account (Company Credit: the company
+	pays later), a security deposit and its refund (held, not earned), and a
+	deposit brought over at go-live (the old system took it). The first and
+	the last are left out by cashier.collections too."""
+	from kamra.deposit import REFUND_REASON
+	from kamra.golive import DEPOSIT_REF
+	rows = frappe.db.sql(
+		"""SELECT IFNULL(r.is_day_use, 0) AS du, SUM(fp.amount) AS amount
+		FROM `tabFolio Payment` fp
+		JOIN `tabFolio` f ON f.name = fp.parent AND fp.parenttype = 'Folio'
+		LEFT JOIN `tabReservation` r ON r.name = f.reservation
+		LEFT JOIN `tabFolio Payment` undone ON undone.name = fp.refund_of
+		WHERE f.property = %(p)s AND fp.posting_date = %(d)s
+		AND fp.payment_kind != 'Security Deposit'
+		AND IFNULL(fp.mode, '') != 'Company Credit'
+		AND IFNULL(fp.reference, '') NOT LIKE %(opening)s
+		AND NOT (fp.payment_kind = 'Refund' AND (
+			IFNULL(fp.deposit_reservation, '') != ''
+			OR IFNULL(fp.reference, '') LIKE %(deposit_back)s
+			OR IFNULL(undone.payment_kind, '') = 'Security Deposit'))
+		GROUP BY IFNULL(r.is_day_use, 0)""",
+		{"p": property, "d": date, "opening": DEPOSIT_REF + "%", "deposit_back": REFUND_REASON + "%"},
+		as_dict=True)
+	return sum(flt(x.amount) for x in rows), sum(flt(x.amount) for x in rows if x.du)
 
 
 def day_use_rooms(property: str, date: str, put, alerts: list) -> None:
